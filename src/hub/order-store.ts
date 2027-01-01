@@ -76,3 +76,14 @@ export function emitPaid(x: HubContext, o: OrderRow): void {
   })
 }
 
+/* ── 바꾸기 ── */
+/** 주문의 상태를 바꾸고 revision 을 올린다. 바뀐 주문을 돌려준다 */
+export function moveOrderTo(x: HubContext, o: OrderRow, event: string, to: OrderStatus, more: Record<string, SqlStorageValue> = {}): OrderRow {
+  x.sql.update('orders', { order_id: o.order_id }, { status: x.next('order', o.status, event, to), revision: o.revision + 1, ...more })
+  return findOrder(x, o.order_id)!
+}
+/** 돈을 안 받은 주문을 닫는다 */
+export function cancelUnpaidOrder(x: HubContext, o: OrderRow, event: 'customer.changed' | 'session.ended', reason: string): void {
+  const closed = moveOrderTo(x, o, event, 'CANCELLED', { cancel_reason: reason, cancelled_at: x.now })
+  x.emit('order.cancelled', o.order_id, closed.revision, [kioskOf(o)], { orderId: o.order_id, number: null, reason })
+}
