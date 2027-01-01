@@ -116,4 +116,11 @@ describe('주문 만들기', () => {
     expect(await k.call('GET', '/v1/stores/burger/stock')).toEqual({ stock: [] })
   })
 
+  it('주문을 만든 뒤 품절되면 결제를 시작하지 않는다', async () => {
+    const t = await tablet(), s = await staff(t), k = await kiosk(), { order } = await ordered(k)
+    await s.call('PUT', '/v1/stores/coffee/stock/item%3Aame', { soldOut: true, until: null })
+    await k.fails('SOLD_OUT', 'POST', `/v1/orders/${order.orderId}/payments`, { method: 'TERMINAL_CARD', expectedAmountWon: order.totalWon })
+    expect(await s.call('PUT', '/v1/stores/coffee/stock/item%3Aame', { soldOut: false })).toEqual({ targetKey: 'item:ame', soldOut: false, until: null })
+  })
+
 })
