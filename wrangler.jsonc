@@ -23,4 +23,20 @@
     { "binding": "DB", "database_name": "ordernow", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
 
+  "env": {
+    // 프론트가 함께 쓰는 개발 서버. npm run deploy:dev
+    "dev": {
+      "name": "ordernow-server-dev",
+      "vars": {
+        "DEMO": "on",
+        "MOCK_STAFF": "on",
+        "PHOTO_BASE_URL": "https://order-now-kiosk.github.io/dummy-api/"
+      },
+      "durable_objects": { "bindings": [{ "name": "STORE_HUB", "class_name": "StoreHub" }] },
+      "d1_databases": [
+        // npx wrangler d1 create ordernow-dev 가 알려 주는 번호로 바꾼다
+        { "binding": "DB", "database_name": "ordernow-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+      ]
+    }
+  }
 }
