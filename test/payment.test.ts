@@ -46,5 +46,15 @@ describe('같은 요청이 여러 번 온다', () => {
       .rejects.toThrow(/UNIQUE/)
   })
 
+  it('같은 키에 다른 내용이면 KEY_REUSED, 거절도 같은 답으로 기억한다', async () => {
+    const k = await kiosk(), { order } = await ordered(k), url = `/v1/orders/${order.orderId}/payments`, card = { method: 'TERMINAL_CARD', expectedAmountWon: order.totalWon }
+    const a = await k.call<PaymentAttempt>('POST', url, card, { key: 'payment-key-number-1' })
+    await k.fails('KEY_REUSED', 'POST', url, { ...card, method: 'CASH' }, { key: 'payment-key-number-1' })
+    await k.fails('PAYMENT_IN_PROGRESS', 'POST', url, card, { key: 'payment-key-number-2' })
+    await k.call('POST', `${url}/${a.attemptId}/cancel`, { reason: 'BACK' })
+    await k.fails('PAYMENT_IN_PROGRESS', 'POST', url, card, { key: 'payment-key-number-2' })
+    expect(await k.call('POST', url, card, { key: 'payment-key-number-3' })).toMatchObject({ status: 'AWAITING_CARD' })
+  })
+
 })
 
