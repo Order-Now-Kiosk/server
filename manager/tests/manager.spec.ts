@@ -27,9 +27,32 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
     ).toBeTruthy();
   };
   p.on("dialog", (d) => d.accept());
-  await p.goto("/");
+  await p.goto("/manager/");
+  await expect(p.locator("img.logo").first()).toHaveAttribute(
+    "src",
+    "/manager/assets/ordernow.svg",
+  );
+  await expect(p.locator('link[rel="icon"]')).toHaveAttribute(
+    "href",
+    "/manager/favicon.svg",
+  );
+  await p.evaluate(() => document.fonts.ready.then(() => true));
+  expect(
+    await p.evaluate(() =>
+      Array.from(document.fonts).some(
+        (f) => f.family === "Pretendard" && f.status === "loaded",
+      ),
+    ),
+  ).toBe(true);
   await expect(p).toHaveTitle("Order Now 매장 관리");
   await p.getByLabel("휴대폰 번호").waitFor();
+  expect(
+    await p.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((r) => new URL(r.name).pathname),
+    ),
+  ).toContain("/manager/assets/font/PretendardVariable.woff2");
   await shot("login");
   await p.getByLabel("휴대폰 번호").fill("01000000000");
   await click("인증번호 받기");
@@ -46,6 +69,17 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await p.getByLabel("매장 선택").selectOption("coffee");
   await go("메뉴 관리");
   await p.getByRole("switch").first().waitFor();
+  await expect(p).toHaveURL(/\/manager\/menu$/);
+  await expect(p.locator(".open img").first()).toHaveJSProperty(
+    "complete",
+    true,
+  );
+  expect(
+    await p
+      .locator(".open img")
+      .first()
+      .evaluate((el) => (el as HTMLImageElement).naturalWidth),
+  ).toBeGreaterThan(0);
   await shot("menu");
   const sw = p.getByRole("switch").first(),
     was = await sw.getAttribute("aria-checked");
@@ -149,6 +183,10 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   });
   await shot("small-menu");
   await click("로그아웃");
+  await expect(p.getByLabel("휴대폰 번호")).toBeVisible();
+  const direct = await p.goto("/manager/menu");
+  expect(direct?.ok()).toBe(true);
+  await p.reload();
   await expect(p.getByLabel("휴대폰 번호")).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -38,7 +38,11 @@ const Menu = lazy(() => import("./Catalog").then((m) => ({ default: m.Menu }))),
 import { Settings, Devices, Payments } from "./Operations";
 import "./style.css";
 const logo = (
-  <img src="/assets/ordernow.svg" className="logo" alt="Order Now" />
+  <img
+    src={import.meta.env.BASE_URL + "assets/ordernow.svg"}
+    className="logo"
+    alt="Order Now"
+  />
 );
 function Login() {
   const [phone, setPhone] = useState(""),
@@ -410,7 +414,7 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queries}>
-    <BrowserRouter>
+    <BrowserRouter basename="/manager">
       <App />
     </BrowserRouter>
   </QueryClientProvider>,

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @font-face {
   font-family: Pretendard;
+  /* Vite가 public 파일 주소 앞에 base를 붙인다. */
   src: url("/assets/font/PretendardVariable.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
