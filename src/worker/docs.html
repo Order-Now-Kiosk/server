@@ -80,7 +80,7 @@
       body: body && JSON.stringify(body),
     })
     const answer = await r.json()
-    if (!r.ok) throw new Error(`${r.status} ${answer.error?.code ?? ''}`)
+    if (!r.ok) throw new Error(`${r.status} ${answer.code ?? ''}`)
     return answer
   }
 
