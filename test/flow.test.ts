@@ -73,4 +73,17 @@ describe('메뉴를 고르고 담고 결제한다', () => {
     expect((await k.call<Receipt>('GET', `/v1/orders/${order.orderId}/receipt`)).cardName).toBeNull()
   })
 
+  it('세 매장의 값이 계약의 메뉴판과 같다', async () => {
+    for (const [storeId, item] of [['burger', 'burger'], ['korean', 'korean']] as const) {
+      const k = await kiosk(storeId), session = await start(k, storeId), catalog = await k.call<Catalog>('GET', session.catalogUrl)
+      expect(catalog.storeId, item).toBe(storeId)
+      let cart = { cartId: session.cartId, revision: 1, totalWon: 0 }, expected = 0
+      for (const i of catalog.items.filter(i => i.active && i.groupIds.every(g => catalog.groups.find(x => x.groupId === g)!.min === 0)).slice(0, 3)) {
+        cart = await change(k, cart, { op: 'ADD', lines: [{ itemId: i.itemId, options: {}, quantity: 1 }] })
+        expected += i.priceWon
+        expect(cart.totalWon).toBe(expected)
+      }
+      expect(expected).toBeGreaterThan(0)
+    }
+  })
 })
