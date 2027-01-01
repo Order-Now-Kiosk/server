@@ -164,6 +164,17 @@ export class StoreHub extends DurableObject<Env> {
     }
   }
 
+  /* ── 실시간 연결 ── */
+  /** 우리 Worker 가 토큰을 확인하고 넘긴 WebSocket 연결만 온다 */
+  override async fetch(request: Request): Promise<Response> {
+    const { actor, storeId, after } = JSON.parse(decodeURIComponent(request.headers.get(SOCKET_HEADER)!)) as SocketRequest
+    const store = await this.open(storeId), { 0: client, 1: server } = new WebSocketPair()
+    this.doOverdueJobs(store)
+    this.ctx.acceptWebSocket(server)
+    welcome(new HubContext(this.sql, store, this.catalogs, Date.now(), actor, ''), server, actor, after)
+    this.afterChange()
+    return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': 'ordernow.v1' } })
+  }
   /* ── 준비 ── */
   private createTables(): void {
     this.ctx.storage.transactionSync(() => {
