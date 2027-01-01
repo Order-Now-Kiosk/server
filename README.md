@@ -68,10 +68,13 @@ npm run check        # 계약 읽기 → 타입 검사 → 시험
 
 주소: `https://ordernow-server-dev.order-now-server.workers.dev`
 
-코드를 고친 뒤에는 이것만 합니다. `dev`에 합친 코드만 올립니다.
+`dev`에 합친 코드만 올립니다. Node 24와 pnpm 11을 사용합니다.
+`deploy:dev`는 [매장 관리 웹](docs/MANAGER.md)을 새로 빌드한 뒤 API와 함께 올립니다.
+빌드가 실패하면 배포하지 않습니다.
 
 ```bash
-npm run check && npm run deploy:dev
+pnpm --dir manager install --frozen-lockfile
+npm run check && npm run check:manager && npm run deploy:dev
 ```
 
 다 올린 뒤 `npm run try -- https://ordernow-server-dev.order-now-server.workers.dev`로 주문 하나를 해 봅니다.

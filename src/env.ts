@@ -4,6 +4,7 @@ import type { StoreHub } from './hub/store-hub'
 export interface Env {
   STORE_HUB: DurableObjectNamespace<StoreHub>
   DB: D1Database
+  ASSETS: Fetcher
   /** 토큰에 서명하는 비밀 값 */
   TOKEN_SECRET: string
   /** PIN 을 바꿔 적을 때 섞는 비밀 값 */

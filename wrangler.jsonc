@@ -4,6 +4,8 @@
   "name": "ordernow-server",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // 매장 관리 웹의 빌드 결과만 제공한다. 화면 경로는 Worker가 처리한다.
+  "assets": { "directory": "./static", "binding": "ASSETS", "html_handling": "none" },
   "observability": { "enabled": true },
 
   // 기본값은 운영용이라 체험 기능이 모두 꺼져 있다.
