@@ -1,0 +1,94 @@
+# 프론트에서 쓰는 법
+
+메뉴 고르기 → 담기 → 결제 → 번호까지 됩니다. 요청과 답의 모양은 더미 서버와 같은 계약(`contracts/openapi.yaml`)을 따르므로, **주소만 바꾸면** 됩니다.
+
+## 키오스크 화면 붙이기
+
+1. 서버를 켭니다. ([README](../README.md)의 "내 컴퓨터에서 켜기")
+2. `kiosk` 레포에서 `npm run dev`
+3. `http://127.0.0.1:5173/?store=coffee&api=http://127.0.0.1:8787`
+
+`?api=` 주소는 그 브라우저에 남습니다. 더미로 돌아가려면 `?api=`처럼 비워서 엽니다.
+서버가 `/ordernow.json`을 주므로 키오스크가 스스로 등록하고 모의 카드 단말기를 씁니다.
+
+| | coffee | burger | korean |
+|---|---|---|---|
+| 키오스크 등록 번호 | 11111111 | 22222222 | 33333333 |
+| 직원 태블릿 | 11111118 | 22222228 | 33333338 |
+| 번호판 | 11111119 | 22222229 | 33333339 |
+
+직원 PIN은 모두 `000000`입니다. 체험용(`DEMO=on`)에서만 통합니다.
+
+## 부르는 순서
+
+실제로 도는 예제는 [`tools/try-order.mjs`](../tools/try-order.mjs)입니다.
+
+| 할 일 | API |
+|---|---|
+| 기기 등록 (처음 한 번) | `POST /v1/devices` |
+| 토큰 (15분마다) | `POST /v1/devices/{deviceId}/token` |
+| 상태 보고 (60초마다) | `POST /v1/devices/{deviceId}/heartbeat` |
+| 실시간 알림 | `GET /v1/stores/{storeId}/events` (WebSocket) |
+| 손님이 첫 화면을 누름 | `POST /v1/sessions` |
+| 메뉴판, 배치 | 세션 답의 `catalogUrl`, `layoutUrl` |
+| 담기, 고치기, 빼기, 되돌리기 | `POST /v1/carts/{cartId}/commands` |
+| 금액 확인 | `POST /v1/orders` |
+| 결제 시작 | `POST /v1/orders/{orderId}/payments` |
+| 단말기 결과 (`CARD_READ`, 그다음 `APPROVED` 등) | `POST …/payments/{attemptId}/result` |
+| 번호 | `order.accepted` 알림 |
+| 영수증 | `GET /v1/orders/{orderId}/receipt` |
+| 끝 | `DELETE /v1/sessions/{sessionId}?reason=DONE` |
+
+## 꼭 지킬 것
+
+- **`Idempotency-Key`**: 바꾸는 요청마다 새 값 하나. 답을 못 받아 다시 보낼 때는 **같은 값**. 그래야 두 번 결제되지 않습니다. 장바구니 명령은 `actionId`와 같은 값입니다.
+- **`X-Client`**: `kiosk/1.0.0`처럼 적습니다. 없으면 400입니다.
+- **`expectedRevision`**: 화면이 보고 있는 장바구니의 `revision`. 다르면 `CART_CHANGED`가 오고 아무것도 바뀌지 않습니다.
+- **결제 결과를 모를 때**(`UNKNOWN`): 새 결제를 만들지 말고 단말기에 다시 묻습니다. 단말기가 없는 거래라고 하면 `NOT_FOUND`를 올립니다.
+- 오류는 늘 `{code, message, requestId}`입니다. `message`는 손님에게 보여도 되는 문장입니다. 문제를 물을 때 `requestId`를 알려 주세요.
+- 기기의 시계가 1분 넘게 틀리면 토큰을 못 받습니다(`UNAUTHENTICATED`).
+
+## 모의 직원
+
+직원 태블릿 화면이 아직 없어서 서버가 직원 일을 대신합니다(`MOCK_STAFF=on`).
+
+| 일 | 걸리는 시간 |
+|---|---|
+| 주문 접수 → 번호 | 1.2초 |
+| 음식 나왔어요 | 접수하고 20초 |
+| 찾아감 | 나오고 3분 |
+| 현금 받음 | 8초 |
+| 부르면 감 → 도와드림 | 4초 → 12초 |
+
+직원 화면을 만들 때는 `.dev.vars`에서 `MOCK_STAFF=off`로 바꾸면 직접 눌러 볼 수 있습니다.
+
+## 되는 API (33개)
+
+- 기기·직원: registerDevice, issueDeviceToken, reportHealth, listStaff, unlockStaff
+- 메뉴: getCatalog, getLayout, getStock, setStock
+- 장바구니: startSession, endSession, getCart, changeCart
+- 주문·결제: createOrder, getOrder, getReceipt, cancelUnpaidOrder, startPayment, getPayment, reportPaymentResult, cancelPayment, confirmCash
+- 매장: listStoreOrders, acceptOrder, moveOrder, recallOrder, getBoard, openEvents
+- 도움: callStaff, listHelp, claimHelp, completeHelp, cancelHelp
+
+나머지 계약의 API는 `404 NOT_FOUND`이고 답에 `x-ordernow-note: not-implemented-yet` 머리글이 붙습니다.
+
+## 더미와 다른 점
+
+- 말로 주문, 휴대폰 이어서 주문, 새 배치, 앱 결제는 꺼 두었습니다. `capabilities`가 `false`라서 화면에서 단추가 사라집니다.
+- 휴대폰 앱은 아직 붙을 수 없습니다. 손님 로그인(`/v1/auth/*`)이 없습니다.
+- `/__dummy/*` 조작 주소가 없습니다.
+- 메뉴 사진은 더미 서버의 것을 가리킵니다.
+
+## 키오스크 화면 시험 결과 (2027-01-01, kiosk 레포 그대로)
+
+`E2E_API=http://127.0.0.1:8787 npm run e2e`
+
+| 파일 | 통과 | 통과 못 한 까닭 |
+|---|---|---|
+| order | 24 / 24 | |
+| pay | 16 / 17 | 점주 로그인과 환불이 아직 없음 |
+| trouble, shop, screens | 15 / 30 | 13개는 점주·손님 로그인, 더미 조작 주소, 이어서 주문이 없어서. 1개는 음성을 꺼 두어서. 1개는 아래 문제 |
+| phone, speak | 안 돌려 봄 | 휴대폰, 음성 단계에서 |
+
+**키오스크에서 볼 것 하나.** `trouble`의 "카드를 읽은 뒤에 끊기면 가리지 않고, 이어지면 번호를 준다"는 `CARD_READ`를 보내는 도중에 인터넷이 끊기면 실패합니다. `state/ledger.ts`의 `sendAll`이 줄 맨 앞의 `CARD_READ`만 다시 보내다 보니 `APPROVED`의 `unreached`가 불리지 않아, "결제는 됐어요" 대신 "결제를 확인하고 있어요"가 계속 보입니다. 더미 서버도 앞에 중계기를 두어 답이 조금 늦어지면 똑같이 실패합니다. 다시 이어지면 번호는 제대로 나옵니다.

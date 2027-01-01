@@ -1,0 +1,19 @@
+import type { StoreHub } from './hub/store-hub'
+
+/** wrangler.jsonc 와 .dev.vars 에서 오는 것 */
+export interface Env {
+  STORE_HUB: DurableObjectNamespace<StoreHub>
+  DB: D1Database
+  /** 토큰에 서명하는 비밀 값 */
+  TOKEN_SECRET: string
+  /** PIN 을 바꿔 적을 때 섞는 비밀 값 */
+  PIN_SECRET: string
+  /** on 이면 체험용: 안내 파일(/ordernow.json)을 주고 체험용 등록 번호를 받는다 */
+  DEMO: string
+  /** on 이면 직원 화면이 없어도 서버가 접수, 나왔어요, 현금 받기를 대신한다 */
+  MOCK_STAFF: string
+  /** 메뉴판에 적힌 사진 주소 앞에 붙인다 */
+  PHOTO_BASE_URL: string
+}
+
+export const isOn = (flag: string | undefined) => flag === 'on'

@@ -1,0 +1,795 @@
+{
+  "about": "상태 이름과 바뀌는 때. 표에 없는 변화는 409 로 거절한다. from 이 배열이면 그중 어디서든 된다. 서버 상태는 StoreHub 안에서 한 묶음으로 바꾸고, effect 의 이벤트와 보낼 일도 같은 묶음에 적는다. previous 는 끊기기 전에 보던 화면이다.",
+  "machines": {
+    "order": {
+      "title": "주문",
+      "initial": "PAYMENT_PENDING",
+      "final": [
+        "PICKED_UP",
+        "CANCELLED"
+      ],
+      "states": {
+        "PAYMENT_PENDING": "결제 전. 품목과 금액이 굳었다.",
+        "ACCEPTANCE_PENDING": "돈을 받았고 매장이 아직 못 받았다. 번호가 없다.",
+        "ACCEPTED": "매장이 받았다. 만들고 있다. 이때 번호를 준다.",
+        "READY": "다 됐다. 번호판과 휴대폰으로 부른다.",
+        "PICKED_UP": "손님에게 건넸다.",
+        "CANCELLED": "끝난 주문. 돈을 받았으면 환불 기록이 따로 있다."
+      },
+      "transitions": [
+        {
+          "from": "PAYMENT_PENDING",
+          "event": "payment.succeeded",
+          "to": "ACCEPTANCE_PENDING",
+          "guard": "결제 금액 = 주문 금액",
+          "effect": "장바구니를 닫는다. outbox 에 STAFF_ACCEPT 를 적고 직원 화면에 보낸다. order.paid"
+        },
+        {
+          "from": "PAYMENT_PENDING",
+          "event": "customer.changed",
+          "to": "CANCELLED",
+          "guard": "살아 있는 결제 시도가 없다",
+          "effect": "장바구니를 다시 고칠 수 있게 한다"
+        },
+        {
+          "from": "PAYMENT_PENDING",
+          "event": "session.ended",
+          "to": "CANCELLED",
+          "guard": "살아 있는 결제 시도가 없다",
+          "effect": "인계한 주문이면 인계를 RELEASED 로 바꾼다"
+        },
+        {
+          "from": "ACCEPTANCE_PENDING",
+          "event": "staff_tablet.acked",
+          "to": "ACCEPTED",
+          "guard": "직원 화면이 주문을 저장했다고 답했다",
+          "effect": "번호를 하나 준다. order.accepted, 앱 주문이면 푸시"
+        },
+        {
+          "from": "ACCEPTANCE_PENDING",
+          "event": "no_ack_30s",
+          "to": "ACCEPTANCE_PENDING",
+          "effect": "직원 화면에 소리와 경고. 2·4·8·16·30초, 이후 30초마다 같은 주문 번호로 다시 보낸다. order.acceptance_delayed. ‘다시 접수하기’는 이 재전송을 바로 한 번 더 하는 단추다"
+        },
+        {
+          "from": "ACCEPTANCE_PENDING",
+          "event": "no_ack_3m",
+          "to": "ACCEPTANCE_PENDING",
+          "effect": "MANAGER 에게 푸시. 자동으로 취소하지 않는다"
+        },
+        {
+          "from": [
+            "ACCEPTANCE_PENDING",
+            "ACCEPTED",
+            "READY"
+          ],
+          "event": "refund.requested",
+          "to": "CANCELLED",
+          "guard": "MANAGER 이상, PIN 확인",
+          "effect": "환불을 만든다. 번호를 닫는다. order.cancelled, 앱 주문이면 푸시"
+        },
+        {
+          "from": "CANCELLED",
+          "event": "refund.requested",
+          "to": "CANCELLED",
+          "guard": "마지막 환불이 FAILED 이거나 맞지 않는 승인을 돌려준다. MANAGER 이상, PIN 확인",
+          "effect": "새 환불을 만든다. 번호와 취소 알림은 다시 만들지 않는다"
+        },
+        {
+          "from": "ACCEPTED",
+          "event": "staff.ready",
+          "to": "READY",
+          "effect": "창구를 적는다. order.ready, 앱 주문이면 푸시와 진동"
+        },
+        {
+          "from": "READY",
+          "event": "staff.recall",
+          "to": "READY",
+          "effect": "recallCount + 1. 번호는 그대로. order.recalled, 앱 주문이면 다시 푸시"
+        },
+        {
+          "from": "READY",
+          "event": "staff.undo_ready",
+          "to": "ACCEPTED",
+          "guard": "잘못 눌렀을 때",
+          "effect": "order.accepted 를 다시 보낸다"
+        },
+        {
+          "from": "READY",
+          "event": "staff.picked_up",
+          "to": "PICKED_UP",
+          "effect": "번호를 닫는다. 위젯은 ‘주문하기’로 돌아간다. order.picked_up"
+        }
+      ]
+    },
+    "paymentAttempt": {
+      "title": "결제 시도",
+      "initial": [
+        "AWAITING_CARD",
+        "AWAITING_CASH",
+        "PROCESSING"
+      ],
+      "initialNote": "처음 상태는 결제 방법이 정한다. TERMINAL_CARD 는 AWAITING_CARD, CASH 는 AWAITING_CASH, APP_CARD 는 PROCESSING.",
+      "final": [
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "states": {
+        "AWAITING_CARD": "카드를 기다린다. 아직 취소할 수 있다.",
+        "AWAITING_CASH": "직원이 현금을 받으러 간다.",
+        "PROCESSING": "카드를 읽었거나 결제사에 물었다. 취소할 수 없다.",
+        "SUCCEEDED": "돈을 받았다.",
+        "FAILED": "거절이 확정됐다. 돈은 나가지 않았다.",
+        "UNKNOWN": "결과를 모른다. 확인될 때까지 새로 결제할 수 없다.",
+        "CANCELLED": "카드를 읽기 전에 그만뒀다."
+      },
+      "transitions": [
+        {
+          "from": "AWAITING_CARD",
+          "event": "bridge.card_read",
+          "to": "PROCESSING",
+          "effect": "취소와 ‘이전’을 막는다"
+        },
+        {
+          "from": "AWAITING_CARD",
+          "event": "customer.back",
+          "to": "CANCELLED",
+          "guard": "단말기가 취소됐다고 답했다",
+          "effect": "결제 방법 화면으로"
+        },
+        {
+          "from": "AWAITING_CARD",
+          "event": "cart.changed",
+          "to": "CANCELLED",
+          "guard": "단말기가 취소됐다고 답했다",
+          "effect": "주문을 닫고 주문 확인 화면으로. 담은 메뉴가 없으면 메뉴 화면으로"
+        },
+        {
+          "from": "AWAITING_CARD",
+          "event": "no_card_60s",
+          "to": "CANCELLED",
+          "effect": "결제 방법 화면으로",
+          "guard": "단말기가 TIMEOUT 이나 취소됐다고 답했다. 그 사이 카드를 읽었다고 답하면 PROCESSING 으로 간다"
+        },
+        {
+          "from": "AWAITING_CASH",
+          "event": "staff.cash_received",
+          "to": "SUCCEEDED",
+          "guard": "받은 돈 ≥ 금액",
+          "effect": "도움 요청 CASH 를 끝낸다"
+        },
+        {
+          "from": "AWAITING_CASH",
+          "event": "customer.back",
+          "to": "CANCELLED",
+          "effect": "도움 요청 CASH 를 끝낸다. 결제 방법 화면으로"
+        },
+        {
+          "from": "PROCESSING",
+          "event": "bridge.approved",
+          "to": "SUCCEEDED",
+          "guard": "금액과 단말기가 같고 거래번호가 처음이다"
+        },
+        {
+          "from": "PROCESSING",
+          "event": "bridge.declined",
+          "to": "FAILED",
+          "effect": "돈은 나가지 않았다고 먼저 말한다"
+        },
+        {
+          "from": "PROCESSING",
+          "event": "provider.approved",
+          "to": "SUCCEEDED",
+          "guard": "APP_CARD. 결제사에 다시 조회한 금액이 같다"
+        },
+        {
+          "from": "PROCESSING",
+          "event": "provider.declined",
+          "to": "FAILED",
+          "guard": "APP_CARD",
+          "effect": "돈은 나가지 않았다고 먼저 말한다"
+        },
+        {
+          "from": "PROCESSING",
+          "event": "no_result",
+          "to": "UNKNOWN",
+          "effect": "결제한 키오스크가 2·4·8·16·30초 뒤, 이후 30초마다 terminal.last 로 묻는다. 화면이 첫 화면으로 가도 뒤에서 계속한다. 조회를 못 하는 단말기(supportsInquiry:false)는 묻지 않고 바로 매니저 확인 목록에 올린다. 앱 결제는 서버가 결제사에 묻는다. 우리가 취소 전문을 따로 보내지 않는다",
+          "guard": "30초 동안 답이 없거나, 기기가 NO_RESULT 또는 카드를 읽은 뒤의 TIMEOUT 을 올렸다"
+        },
+        {
+          "from": "UNKNOWN",
+          "event": "inquiry.approved",
+          "to": "SUCCEEDED",
+          "guard": "금액과 단말기가 같다"
+        },
+        {
+          "from": "UNKNOWN",
+          "event": "inquiry.not_found",
+          "to": "FAILED",
+          "guard": "기기가 NOT_FOUND 를 올렸다(terminal.last 의 confirmedNone:true). found:false 만으로는 바꾸지 않는다"
+        },
+        {
+          "from": "UNKNOWN",
+          "event": "unresolved_5m",
+          "to": "UNKNOWN",
+          "effect": "담당자에게 알린다. 직원 화면에 ‘결제 결과 확인 중’"
+        },
+        {
+          "from": "UNKNOWN",
+          "event": "manager.resolved",
+          "to": "SUCCEEDED",
+          "guard": "단말기 매출 내역과 맞춰 봤다. PIN 확인",
+          "effect": "누가 확인했는지 남긴다"
+        },
+        {
+          "from": "UNKNOWN",
+          "event": "manager.resolved_failed",
+          "to": "FAILED",
+          "guard": "단말기 매출 내역에 없다. PIN 확인",
+          "effect": "누가 확인했는지 남긴다"
+        },
+        {
+          "from": "CANCELLED",
+          "event": "bridge.approved",
+          "to": "CANCELLED",
+          "effect": "상태는 그대로 둔다. payment_conflicts 에 LATE_APPROVAL 을 적고 매니저에게 알린다"
+        },
+        {
+          "from": "FAILED",
+          "event": "bridge.approved",
+          "to": "FAILED",
+          "effect": "상태는 그대로 둔다. payment_conflicts 에 LATE_APPROVAL 을 적고 매니저에게 알린다"
+        }
+      ]
+    },
+    "refund": {
+      "title": "환불",
+      "initial": "PENDING",
+      "final": [
+        "SUCCEEDED",
+        "FAILED"
+      ],
+      "states": {
+        "PENDING": "돌려 드리고 있다.",
+        "SUCCEEDED": "돌려 드렸다.",
+        "FAILED": "안 됐다. 직원 확인 목록에 남는다."
+      },
+      "transitions": [
+        {
+          "from": "PENDING",
+          "event": "provider.refunded",
+          "to": "SUCCEEDED",
+          "effect": "refund.changed",
+          "guard": "카드 주문은 결제한 키오스크가 terminal.refund 를 마치고 reportRefundResult 를 보낸 때"
+        },
+        {
+          "from": "PENDING",
+          "event": "staff.cash_returned",
+          "to": "SUCCEEDED",
+          "guard": "현금 주문",
+          "effect": "refund.changed"
+        },
+        {
+          "from": "PENDING",
+          "event": "provider.rejected",
+          "to": "FAILED",
+          "effect": "직원 화면에 남기고 다시 요청할 수 있게 한다"
+        },
+        {
+          "from": "PENDING",
+          "event": "device_silent_10m",
+          "to": "PENDING",
+          "effect": "키오스크나 단말기가 답하지 않는다. 직원 확인 목록에 올린다. 돌려줬는지 모르므로 FAILED 로 바꾸지 않는다"
+        }
+      ]
+    },
+    "handoff": {
+      "title": "휴대폰 → 키오스크 인계",
+      "initial": "PENDING",
+      "final": [
+        "COMPLETED",
+        "RELEASED",
+        "DECLINED",
+        "EXPIRED",
+        "CANCELLED"
+      ],
+      "states": {
+        "PENDING": "앱이 보냈고 키오스크가 아직 안 받았다. 60초.",
+        "CLAIMED": "키오스크가 받았다. 앱에서는 고칠 수 없다. 아직 결제 전이다. QR코드로 넘기면 PENDING 없이 여기서 시작한다.",
+        "COMPLETED": "결제까지 끝났다.",
+        "RELEASED": "앱으로 되돌렸다. 키오스크에서 고친 내용까지 돌아온다.",
+        "DECLINED": "키오스크를 쓰고 있어 받지 않았다.",
+        "EXPIRED": "60초가 지났다.",
+        "CANCELLED": "앱이 그만뒀다."
+      },
+      "transitions": [
+        {
+          "from": "PENDING",
+          "event": "kiosk.claim",
+          "to": "CLAIMED",
+          "guard": "같은 기기, 같은 연결 참조, 만료 전, 키오스크에 담은 메뉴나 고르던 옵션이 없다",
+          "effect": "장바구니를 키오스크 세션에 붙이고 앱에서 잠근다. handoff.changed"
+        },
+        {
+          "from": "PENDING",
+          "event": "kiosk.decline",
+          "to": "DECLINED",
+          "effect": "앱에 ‘다른 손님이 주문하고 있어요’. handoff.changed"
+        },
+        {
+          "from": "PENDING",
+          "event": "expired_60s",
+          "to": "EXPIRED"
+        },
+        {
+          "from": "PENDING",
+          "event": "app.cancel",
+          "to": "CANCELLED"
+        },
+        {
+          "from": "CLAIMED",
+          "event": "order.paid",
+          "to": "COMPLETED",
+          "effect": "앱 장바구니를 비운다"
+        },
+        {
+          "from": "CLAIMED",
+          "event": "app.release",
+          "to": "RELEASED",
+          "guard": "카드를 기다리는 시도가 없다",
+          "effect": "키오스크를 첫 화면으로. 최신 내용이 앱에 열린다. handoff.changed"
+        },
+        {
+          "from": "CLAIMED",
+          "event": "app.release",
+          "to": "CLAIMED",
+          "guard": "카드를 기다리는 시도가 있다",
+          "effect": "키오스크에 handoff.release_requested 를 보낸다"
+        },
+        {
+          "from": "CLAIMED",
+          "event": "terminal.cancelled",
+          "to": "RELEASED",
+          "guard": "되가져오기를 받은 키오스크가 단말기 대기를 거뒀다(cancelPayment HANDOFF_RELEASED)",
+          "effect": "주문을 닫고 키오스크를 첫 화면으로. 최신 내용이 앱에 열린다. handoff.changed"
+        },
+        {
+          "from": "CLAIMED",
+          "event": "session.ended",
+          "to": "RELEASED",
+          "guard": "카드를 읽기 전. 카드를 기다리던 시도는 먼저 취소한다",
+          "effect": "최신 내용이 앱에 열린다. handoff.changed"
+        }
+      ]
+    },
+    "helpRequest": {
+      "title": "도움 요청",
+      "initial": "NEW",
+      "final": [
+        "DONE"
+      ],
+      "states": {
+        "NEW": "아무도 맡지 않았다.",
+        "COMING": "직원이 가고 있다.",
+        "DONE": "끝났다. 손님이 한 말을 지운다."
+      },
+      "transitions": [
+        {
+          "from": "NEW",
+          "event": "staff.claim",
+          "to": "COMING",
+          "effect": "손님 화면에 ‘직원이 가고 있어요’. help.changed"
+        },
+        {
+          "from": "NEW",
+          "event": "unclaimed_30s",
+          "to": "NEW",
+          "effect": "직원 화면에 소리로 다시 알린다"
+        },
+        {
+          "from": [
+            "NEW",
+            "COMING"
+          ],
+          "event": "staff.complete",
+          "to": "DONE",
+          "effect": "손님 화면은 이어서 주문. 멈춘 시간이 다시 간다. help.changed"
+        },
+        {
+          "from": [
+            "NEW",
+            "COMING"
+          ],
+          "event": "auto_resolved",
+          "to": "DONE",
+          "guard": "CARD_LEFT 는 카드를 빼면, CASH 는 돈을 받거나 그만두면",
+          "effect": "help.changed"
+        },
+        {
+          "from": [
+            "NEW",
+            "COMING"
+          ],
+          "event": "customer.cancel",
+          "to": "DONE",
+          "guard": "HELP 와 BRING",
+          "effect": "손님이 ‘잘못 불렀어요. 취소할게요’를 눌렀다. 직원 화면에서 바로 사라진다. help.changed"
+        },
+        {
+          "from": "NEW",
+          "event": "session.ended",
+          "to": "NEW",
+          "effect": "customerLeft 를 켠다. 직원 화면에 ‘손님이 첫 화면으로 갔어요’. help.changed"
+        },
+        {
+          "from": "COMING",
+          "event": "session.ended",
+          "to": "COMING",
+          "effect": "customerLeft 를 켠다. 직원 화면에 ‘손님이 첫 화면으로 갔어요’. help.changed"
+        }
+      ]
+    },
+    "kioskScreen": {
+      "title": "키오스크 화면",
+      "initial": "idle",
+      "final": [],
+      "states": {
+        "idle": "첫 화면. 매장·포장을 고른다.",
+        "kinds": "음식 종류 (크게, 천천히)",
+        "menu": "메뉴",
+        "option": "선택. 천천히는 한 번에 하나씩 묻는다.",
+        "more": "더 드실 거 있으세요? (천천히)",
+        "review": "주문 확인",
+        "pay": "결제 방법",
+        "card": "카드 기다리기",
+        "cash": "현금 받으러 가는 중",
+        "fail": "결제 거절",
+        "late": "결제 결과를 모르거나, 결제됐는데 매장이 아직 못 받았다. 시간을 세지 않는다",
+        "done": "번호",
+        "void": "주문 취소와 환불 안내",
+        "closed": "주문을 받지 않을 때. 인터넷이 끊긴 것과 같은 화면이다",
+        "offline": "인터넷 끊김"
+      },
+      "transitions": [
+        {
+          "from": "idle",
+          "event": "touch.dine",
+          "to": "menu",
+          "guard": "기본, 편안하게",
+          "effect": "세션을 만든다"
+        },
+        {
+          "from": "idle",
+          "event": "touch.dine",
+          "to": "kinds",
+          "guard": "크게, 천천히",
+          "effect": "세션을 만든다"
+        },
+        {
+          "from": [
+            "idle",
+            "kinds",
+            "menu"
+          ],
+          "event": "handoff.claimed",
+          "to": "card",
+          "effect": "휴대폰에서 고른 매장·포장을 쓴다. 이어서 주문과 카드 결제 시도를 만들고 단말기에 금액을 보낸다",
+          "guard": "담은 메뉴, 고르던 옵션, 떠 있는 창이 없다. 값과 품절이 앱에서 본 것과 같다"
+        },
+        {
+          "from": [
+            "idle",
+            "kinds",
+            "menu"
+          ],
+          "event": "handoff.claimed",
+          "to": "review",
+          "guard": "값이 바뀌었거나 품절된 것이 있다",
+          "effect": "주문을 만들지 않는다. 무엇이 바뀌었는지 먼저 보이고 손님이 ‘결제하기’를 누르게 한다"
+        },
+        {
+          "from": "kinds",
+          "event": "touch.category",
+          "to": "menu"
+        },
+        {
+          "from": "menu",
+          "event": "touch.item",
+          "to": "option",
+          "guard": "고를 것이 있거나 천천히"
+        },
+        {
+          "from": "menu",
+          "event": "touch.item",
+          "to": "menu",
+          "guard": "고를 것이 없다",
+          "effect": "바로 담는다"
+        },
+        {
+          "from": "option",
+          "event": "cart.added",
+          "to": "menu",
+          "guard": "기본, 편안하게, 크게"
+        },
+        {
+          "from": "option",
+          "event": "cart.added",
+          "to": "more",
+          "guard": "천천히"
+        },
+        {
+          "from": "option",
+          "event": "touch.back",
+          "to": "menu"
+        },
+        {
+          "from": "more",
+          "event": "touch.yes",
+          "to": "kinds"
+        },
+        {
+          "from": "more",
+          "event": "touch.no",
+          "to": "pay",
+          "guard": "품절된 선택이 남은 줄이 없다",
+          "effect": "주문과 카드 결제 시도를 만들고 단말기에 금액을 보낸다. 카드 넣는 곳에 불을 켠다"
+        },
+        {
+          "from": [
+            "kinds",
+            "menu"
+          ],
+          "event": "touch.review",
+          "to": "review",
+          "guard": "담은 메뉴가 있다"
+        },
+        {
+          "from": "review",
+          "event": "touch.more",
+          "to": "menu"
+        },
+        {
+          "from": "review",
+          "event": "touch.pay",
+          "to": "pay",
+          "guard": "품절된 선택이 남은 줄이 없다. 있으면 그 자리에서 다시 고르게 한다",
+          "effect": "주문과 카드 결제 시도를 만들고 단말기에 금액을 보낸다. 카드 넣는 곳에 불을 켠다"
+        },
+        {
+          "from": [
+            "review",
+            "more"
+          ],
+          "event": "cart.emptied",
+          "to": "review",
+          "effect": "‘담은 메뉴가 없어요’와 ‘메뉴 고르기’를 보인다. 화면을 옮기지 않는다"
+        },
+        {
+          "from": "pay",
+          "event": "touch.card",
+          "to": "card",
+          "effect": "만들어 둔 결제 시도를 그대로 쓴다. 이때부터 60초를 센다"
+        },
+        {
+          "from": "pay",
+          "event": "card.read",
+          "to": "card",
+          "effect": "‘카드’를 누르지 않고 바로 꽂았다. 카드로 내겠다는 뜻으로 보고 ‘결제하고 있어요’를 보인다"
+        },
+        {
+          "from": "pay",
+          "event": "touch.cash",
+          "to": "cash",
+          "effect": "단말기를 거두고 카드 결제 시도를 취소한 뒤, 결제 시도 CASH 와 도움 요청 CASH 를 만든다"
+        },
+        {
+          "from": "pay",
+          "event": "touch.back",
+          "to": "review",
+          "effect": "단말기를 거두고 결제 시도를 취소한다"
+        },
+        {
+          "from": "card",
+          "event": "touch.back",
+          "to": "pay",
+          "guard": "카드를 읽기 전",
+          "effect": "결제 시도는 그대로 둔다. 결제 방법 화면도 카드를 기다린다"
+        },
+        {
+          "from": "card",
+          "event": "no_card_60s",
+          "to": "pay",
+          "effect": "결제 시도를 취소하고, 결제 방법 화면이 새 시도로 다시 기다린다"
+        },
+        {
+          "from": [
+            "pay",
+            "card"
+          ],
+          "event": "cart.changed",
+          "to": "review",
+          "guard": "카드를 읽기 전",
+          "effect": "품절로 줄이 빠졌거나 선택을 다시 골라야 할 때. 단말기 대기를 거두고 결제 시도와 주문을 취소한다"
+        },
+        {
+          "from": "card",
+          "event": "payment.failed",
+          "to": "fail",
+          "effect": "카드를 빼라고 한다"
+        },
+        {
+          "from": "card",
+          "event": "payment.succeeded",
+          "to": "late",
+          "guard": "매장이 2초 안에 받지 않았다"
+        },
+        {
+          "from": "card",
+          "event": "order.accepted",
+          "to": "done"
+        },
+        {
+          "from": "card",
+          "event": "payment.unknown",
+          "to": "late",
+          "effect": "‘결제를 확인하고 있어요. 다시 결제하지 마세요’"
+        },
+        {
+          "from": "cash",
+          "event": "touch.back",
+          "to": "pay",
+          "effect": "결제 시도를 취소한다"
+        },
+        {
+          "from": "cash",
+          "event": "order.accepted",
+          "to": "done",
+          "effect": "종이 번호표를 뽑는다"
+        },
+        {
+          "from": "fail",
+          "event": "card.removed",
+          "to": "fail",
+          "effect": "‘다른 카드로 다시 하기’와 ‘다른 방법으로 낼게요’를 보인다"
+        },
+        {
+          "from": "fail",
+          "event": "touch.retry",
+          "to": "card"
+        },
+        {
+          "from": "fail",
+          "event": "touch.other",
+          "to": "pay"
+        },
+        {
+          "from": "late",
+          "event": "order.accepted",
+          "to": "done"
+        },
+        {
+          "from": "late",
+          "event": "order.cancelled",
+          "to": "void"
+        },
+        {
+          "from": "late",
+          "event": "payment.failed",
+          "to": "fail",
+          "guard": "물어보니 거래가 없다",
+          "effect": "돈은 나가지 않았다고 먼저 말한다"
+        },
+        {
+          "from": "late",
+          "event": "unresolved_5m",
+          "to": "late",
+          "effect": "직원을 저절로 부르고 “직원이 확인해 드릴게요. 다시 결제하지 마세요”로 바꾼다. 저절로 첫 화면으로 가지 않는다"
+        },
+        {
+          "from": "late",
+          "event": "help.completed",
+          "to": "idle",
+          "effect": "직원이 ‘도와드렸어요’를 눌렀다. 화면만 비우고 결과 확인은 뒤에서 계속한다"
+        },
+        {
+          "from": "done",
+          "event": "card.clear",
+          "to": "done",
+          "guard": "매장이 받았고, 꽂힌 카드가 없다(방금 뺐거나, 번호가 나오기 전에 이미 뺐거나, 대서 냈다). 종이 번호표 손님",
+          "effect": "번호표와 영수증을 주문마다 한 번 뽑는다"
+        },
+        {
+          "from": "done",
+          "event": "taken_15s",
+          "to": "idle",
+          "guard": "종이가 나온 뒤. 카드와 번호표를 모두 챙겼다. 소리 안내 중이면 45초",
+          "effect": "세션을 끝낸다"
+        },
+        {
+          "from": "done",
+          "event": "untaken_20s",
+          "to": "idle",
+          "guard": "종이가 나온 뒤 번호표를 챙기지 않은 채 20초. 종이가 없는 주문은 번호를 보인 때부터 센다. 카드가 꽂혀 있으면 넘어가지 않는다",
+          "effect": "세션을 끝낸다"
+        },
+        {
+          "from": "void",
+          "event": "touch.ok",
+          "to": "idle",
+          "effect": "세션을 끝낸다"
+        },
+        {
+          "from": [
+            "kinds",
+            "menu",
+            "option",
+            "more",
+            "review",
+            "pay"
+          ],
+          "event": "idle_120s",
+          "to": "idle",
+          "guard": "직원을 부르지 않았다. 100초에 ‘시간 더 쓰기’를 보였다",
+          "effect": "세션을 끝낸다"
+        },
+        {
+          "from": [
+            "kinds",
+            "menu",
+            "option",
+            "more",
+            "review",
+            "pay"
+          ],
+          "event": "touch.home",
+          "to": "idle",
+          "guard": "담은 메뉴가 있으면 먼저 묻는다",
+          "effect": "세션을 끝낸다"
+        },
+        {
+          "from": "idle",
+          "event": "accepting.closed",
+          "to": "closed",
+          "effect": "첫 화면을 ‘지금은 여기서 주문할 수 없어요’로 바꾸고 NFC 태그와 QR코드 읽는 창을 끈다. 켜질 때와 새로고침한 뒤에는 reportHealth 의 답으로 정한다. 주문하던 중이면 첫 화면으로 돌아왔을 때 바꾼다"
+        },
+        {
+          "from": "closed",
+          "event": "accepting.open",
+          "to": "idle",
+          "effect": "저절로 돌아온다. 누를 것은 없다"
+        },
+        {
+          "from": [
+            "idle",
+            "kinds",
+            "menu",
+            "option",
+            "more",
+            "review",
+            "pay"
+          ],
+          "event": "network.lost_10s",
+          "to": "offline",
+          "effect": "담은 메뉴와 고르던 옵션을 그대로 두고 주문할 수 없다는 화면으로 가린다"
+        },
+        {
+          "from": "card",
+          "event": "network.lost_10s",
+          "to": "offline",
+          "guard": "카드를 읽기 전",
+          "effect": "단말기 대기를 먼저 거둔다. 읽은 뒤면 가리지 않고 결과를 기기에 저장한다"
+        },
+        {
+          "from": "offline",
+          "event": "network.back",
+          "to": "previous",
+          "effect": "먼저 확인하지 못한 결제를 조회하고 값과 품절을 다시 본다. 보던 화면과 고르던 옵션으로 돌아간다. 카드 화면이었으면 결제 방법으로 간다"
+        }
+      ]
+    }
+  },
+  "guards": {
+    "note": "화면이나 창이 바뀐 뒤 잠깐은 누름을 받지 않는다. 켜고 끄는 단추는 짧은 두 번째 누름을 무시한다. 값은 packages/ui/order-now.tokens.json 의 motion.tapGuardMs 를 본다."
+  }
+}

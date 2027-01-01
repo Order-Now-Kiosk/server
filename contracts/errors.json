@@ -1,0 +1,320 @@
+{
+  "about": "서버가 돌려주는 오류. 응답 본문은 {code, message, requestId, diffs?, errors?, currentRevision?, retryAfterSec?} 하나로 통일한다. message 에는 screen 문구가 들어간다. 손님 화면은 HTTP 상태가 아니라 code 를 보고 할 일을 고른다. 모르는 code 는 http 4xx 면 INVALID_REQUEST, 5xx 면 INTERNAL 처럼 다룬다.",
+  "errors": [
+    {
+      "code": "INVALID_REQUEST",
+      "http": 400,
+      "when": "본문이나 값의 모양이 다르다. errors[]에 어느 칸인지 적는다.",
+      "screen": "다시 한 번 눌러 주세요.",
+      "client": "같은 요청을 다시 보내지 않는다. 기록을 남기고 지금 화면을 유지한다."
+    },
+    {
+      "code": "UNAUTHENTICATED",
+      "http": 401,
+      "when": "토큰이 없거나 끝났다.",
+      "screen": "",
+      "client": "기기는 서명으로, 앱은 refresh 로 토큰을 새로 받고 한 번만 다시 보낸다. 손님에게는 보이지 않는다."
+    },
+    {
+      "code": "FORBIDDEN",
+      "http": 403,
+      "when": "역할이 모자라거나 다른 지점의 것이다.",
+      "screen": "이 일은 매니저가 할 수 있어요.",
+      "client": "직원 화면은 단추를 숨기고, 눌렀다면 이 문구를 보인다."
+    },
+    {
+      "code": "DEVICE_REVOKED",
+      "http": 403,
+      "when": "끊은 기기다.",
+      "screen": "지금은 여기서 주문할 수 없어요. 계산대에서 도와드릴게요.",
+      "client": "새 손님을 받지 않고 등록 화면으로 간다."
+    },
+    {
+      "code": "PIN_REJECTED",
+      "http": 401,
+      "when": "직원 PIN 이 틀렸다. 5번이면 10분 잠근다.",
+      "screen": "번호가 달라요. 다시 눌러 주세요.",
+      "client": "남은 횟수를 보인다. 잠기면 retryAfterSec 동안 막는다."
+    },
+    {
+      "code": "CODE_REJECTED",
+      "http": 401,
+      "when": "문자로 받은 번호나 기기 등록 번호가 틀렸거나 시간이 지났다.",
+      "screen": "번호가 달라요. 다시 확인해 주세요.",
+      "client": "다시 받기 단추를 보인다."
+    },
+    {
+      "code": "NOT_FOUND",
+      "http": 404,
+      "when": "없거나 볼 수 없는 것이다. 남의 주문도 이 코드로 답한다.",
+      "screen": "찾을 수 없어요.",
+      "client": "목록을 새로 읽는다."
+    },
+    {
+      "code": "CART_CHANGED",
+      "http": 409,
+      "when": "expectedRevision 이 지금 버전과 다르다.",
+      "screen": "",
+      "client": "장바구니를 다시 읽어 보여 준다. 손님이 한 행동을 자동으로 다시 하지 않는다."
+    },
+    {
+      "code": "CART_LOCKED",
+      "http": 409,
+      "when": "키오스크로 넘긴 장바구니를 앱에서 고치거나 결제하려 했다.",
+      "screen": "키오스크로 넘긴 메뉴예요. 여기서 바꾸려면 먼저 되돌려 주세요.",
+      "client": "‘휴대폰으로 되돌리기’를 보인다."
+    },
+    {
+      "code": "UNDO_CONFLICT",
+      "http": 409,
+      "when": "되돌릴 줄이 그 사이에 또 바뀌었다.",
+      "screen": "그 사이에 메뉴가 바뀌었어요. 담은 메뉴에서 고쳐 주세요.",
+      "client": "담은 메뉴 화면을 연다."
+    },
+    {
+      "code": "EMPTY_CART",
+      "http": 422,
+      "when": "담은 메뉴가 없는데 주문이나 인계를 만들려 했다.",
+      "screen": "담은 메뉴가 없어요. 메뉴를 골라 주세요.",
+      "client": "카드 대기를 끄고 메뉴 화면으로 간다."
+    },
+    {
+      "code": "OPTION_REQUIRED",
+      "http": 422,
+      "when": "꼭 골라야 하는 것을 안 골랐다. errors[].field 에 묶음 번호가 있다.",
+      "screen": "하나만 더 골라 주세요.",
+      "client": "빠진 묶음으로 옮겨 테두리를 켠다."
+    },
+    {
+      "code": "OPTION_UNAVAILABLE",
+      "http": 422,
+      "when": "이 상품에 없는 선택지이거나 함께 고를 수 없다.",
+      "screen": "그건 고를 수 없어요.",
+      "client": "비슷한 것으로 바꾸지 않는다."
+    },
+    {
+      "code": "QUANTITY_LIMIT",
+      "http": 422,
+      "when": "한 줄에 20개를 넘었다.",
+      "screen": "한 번에 20개까지 담을 수 있어요.",
+      "client": "＋를 끈다."
+    },
+    {
+      "code": "SOLD_OUT",
+      "http": 409,
+      "when": "상품이나 선택지가 품절이다. diffs[]에 줄이 있다.",
+      "screen": "방금 다 팔렸어요. 다른 걸로 골라 주세요.",
+      "client": "그 줄만 다시 고르게 하고 나머지는 둔다."
+    },
+    {
+      "code": "QUOTE_CHANGED",
+      "http": 409,
+      "when": "확인한 금액이나 버전이 지금과 다르다. diffs[]에 줄마다 앞뒤 금액과 까닭이 있다.",
+      "screen": "값이 바뀐 메뉴가 있어요. 확인해 주세요.",
+      "client": "바뀐 줄을 표시한 주문 확인 화면을 연다. 결제 시도는 만들지 않는다."
+    },
+    {
+      "code": "MENU_CHANGED",
+      "http": 409,
+      "when": "담아 둔 상품이 새 메뉴판에 없다.",
+      "screen": "이제 팔지 않는 메뉴가 있어요.",
+      "client": "그 줄을 표시하고 빼기와 다른 메뉴 고르기를 보인다."
+    },
+    {
+      "code": "STORE_CLOSED",
+      "http": 409,
+      "when": "영업시간이 아니거나, 쉬는 날이거나, 매장이나 이 키오스크를 멈췄다. 까닭은 reportHealth 의 accepting 에 있다.",
+      "screen": "지금은 주문을 받지 않아요.",
+      "client": "첫 화면에 다음 영업 시작을 보인다."
+    },
+    {
+      "code": "PREORDER_UNAVAILABLE",
+      "http": 409,
+      "when": "매장 밖에서 하는 주문(atStore:false)인데 미리 주문을 받지 않는 지점이다. 매장 안에서 하는 앱 결제와는 관계없다.",
+      "screen": "이 매장은 매장에서 결제할 수 있어요.",
+      "client": "‘매장에서 카드로 낼게요’만 남긴다."
+    },
+    {
+      "code": "SESSION_EXPIRED",
+      "http": 410,
+      "when": "끝났거나 30분 동안 쓰지 않은 세션이다.",
+      "screen": "처음부터 다시 골라 주세요.",
+      "client": "키오스크는 첫 화면으로, 앱은 새 세션을 만들고 담은 메뉴를 다시 담는다."
+    },
+    {
+      "code": "DEVICE_BUSY",
+      "http": 409,
+      "when": "키오스크에 담은 메뉴나 고르던 옵션이 있거나 다른 휴대폰 주문을 받고 있다.",
+      "screen": "키오스크에서 다른 손님이 주문하고 있어요. 잠시 뒤에 다시 대 주세요.",
+      "client": "앱 장바구니는 그대로 둔다."
+    },
+    {
+      "code": "DEVICE_MISMATCH",
+      "http": 409,
+      "when": "다른 지점 기기에 휴대폰을 댔다.",
+      "screen": "다른 매장 기기예요. 고른 메뉴는 그대로 있어요.",
+      "client": "매장 확인 화면으로 갈 수 있게 한다."
+    },
+    {
+      "code": "HANDOFF_EXPIRED",
+      "http": 410,
+      "when": "인계나 연결 참조, QR코드의 60초가 지났거나 이미 쓴 QR코드다.",
+      "screen": "시간이 지났어요. 휴대폰을 다시 대 주세요.",
+      "client": "새 연결 참조를 받는다. QR코드였으면 키오스크가 이 문장을 말하고 앱에는 이미 새 QR코드가 떠 있다."
+    },
+    {
+      "code": "HANDOFF_CLOSED",
+      "http": 409,
+      "when": "이미 끝났거나 되돌린 인계다.",
+      "screen": "이미 끝난 주문이에요.",
+      "client": "인계를 다시 조회해 지금 상태를 보인다."
+    },
+    {
+      "code": "PAYMENT_IN_PROGRESS",
+      "http": 409,
+      "when": "이 주문에 카드 대기·진행 중·결과 확인 중인 결제가 있다.",
+      "screen": "결제를 확인하고 있어요. 다시 결제하지 마세요.",
+      "client": "새 시도를 만들지 않고 있는 시도를 조회한다."
+    },
+    {
+      "code": "ALREADY_PAID",
+      "http": 409,
+      "when": "이미 돈을 받은 주문이다.",
+      "screen": "이미 결제했어요.",
+      "client": "주문을 조회해 번호나 ‘확인 중’을 보인다."
+    },
+    {
+      "code": "CARD_ALREADY_READ",
+      "http": 409,
+      "when": "카드를 읽은 뒤에 취소하려 했다.",
+      "screen": "결제하고 있어요. 카드를 그대로 두세요.",
+      "client": "결과를 기다린다."
+    },
+    {
+      "code": "PAYMENT_DECLINED",
+      "http": 402,
+      "when": "앱 카드 결제가 거절됐다. 돈은 나가지 않았다.",
+      "screen": "이 카드로는 결제가 안 됐어요. 돈은 나가지 않았어요.",
+      "client": "다른 카드와 매장에서 내기를 보인다. 담은 메뉴는 그대로 둔다."
+    },
+    {
+      "code": "PAYMENT_METHOD_UNAVAILABLE",
+      "http": 409,
+      "when": "이 지점이나 기기에서 받지 않는 결제 방법이다.",
+      "screen": "여기서는 다른 방법으로 내 주세요.",
+      "client": "받을 수 있는 방법만 보인다."
+    },
+    {
+      "code": "ORDER_STATE",
+      "http": 409,
+      "when": "지금 상태에서 할 수 없는 일이거나, 그 사이 다른 직원이 바꿨다(expectedRevision 이 다르다). 예: 이미 건넨 주문을 다시 부르기.",
+      "screen": "이미 끝난 주문이에요.",
+      "client": "주문을 다시 읽는다."
+    },
+    {
+      "code": "ALREADY_CLAIMED",
+      "http": 409,
+      "when": "다른 직원이 먼저 맡은 도움 요청이다.",
+      "screen": "다른 직원이 가고 있어요.",
+      "client": "요청 목록을 새로 읽는다."
+    },
+    {
+      "code": "REFUND_IN_PROGRESS",
+      "http": 409,
+      "when": "이미 환불했거나 환불하고 있다.",
+      "screen": "이미 돌려 드리고 있어요.",
+      "client": "환불 상태를 조회한다."
+    },
+    {
+      "code": "LAYOUT_CHANGED",
+      "http": 409,
+      "when": "다른 직원이 먼저 공개했다.",
+      "screen": "다른 직원이 먼저 바꿨어요. 내용을 확인해 주세요.",
+      "client": "내 시안은 그대로 두고 차이를 보인다."
+    },
+    {
+      "code": "DRAFT_CHANGED",
+      "http": 412,
+      "when": "If-Match 가 지금 시안과 다르다.",
+      "screen": "다른 직원이 고치고 있어요. 새로 불러올까요?",
+      "client": "바뀐 블록 번호를 errors[]로 보인다."
+    },
+    {
+      "code": "PROTECTED_AREA",
+      "http": 422,
+      "when": "결제·장바구니·직원 부르기 자리를 가리거나 지운 배치다.",
+      "screen": "결제와 직원 부르기 자리는 비워 두어야 해요.",
+      "client": "해당 블록으로 옮긴다."
+    },
+    {
+      "code": "LAYOUT_INVALID",
+      "http": 422,
+      "when": "블록 수, 제목 길이, 색 대비, 없는 메뉴 같은 규칙에 걸렸다. errors[]에 블록과 칸이 있다.",
+      "screen": "고쳐야 할 곳이 있어요.",
+      "client": "errors[]의 블록을 차례로 표시한다."
+    },
+    {
+      "code": "LABEL_CONFLICT",
+      "http": 422,
+      "when": "쉬운 이름이 다른 메뉴와 같다.",
+      "screen": "이름이 같은 메뉴가 있어요.",
+      "client": "두 칸을 함께 표시한다."
+    },
+    {
+      "code": "PHOTO_REJECTED",
+      "http": 422,
+      "when": "사진 크기, 형식, 투명 배경이 맞지 않는다.",
+      "screen": "배경이 투명한 PNG나 WebP 사진을 올려 주세요.",
+      "client": "까닭을 errors[]로 보인다."
+    },
+    {
+      "code": "KEY_REUSED",
+      "http": 409,
+      "when": "같은 Idempotency-Key 로 다른 내용을 보냈다.",
+      "screen": "",
+      "client": "클라이언트 결함이다. 새 키를 만들지 말고 기록을 남긴다."
+    },
+    {
+      "code": "RATE_LIMITED",
+      "http": 429,
+      "when": "너무 자주 불렀다.",
+      "screen": "잠시 뒤에 다시 해 주세요.",
+      "client": "retryAfterSec 뒤에 한 번 다시 보낸다."
+    },
+    {
+      "code": "UPGRADE_REQUIRED",
+      "http": 426,
+      "when": "지원이 끝난 앱이나 키오스크 버전이다.",
+      "screen": "앱을 새로 받아 주세요.",
+      "client": "앱은 받는 곳을 연다. 키오스크는 새 손님을 받지 않고 업데이트한다."
+    },
+    {
+      "code": "VOICE_TIMEOUT",
+      "http": 503,
+      "when": "말을 알아듣는 데 4초가 넘었다.",
+      "screen": "잘 못 들었어요. 화면에서 골라 주세요.",
+      "client": "지금 화면을 그대로 둔다. 늦게 온 답은 버린다."
+    },
+    {
+      "code": "VOICE_UNAVAILABLE",
+      "http": 503,
+      "when": "말로 주문을 꺼 두었거나, 기기의 모델이 켜지지 않았거나, OpenAI 를 쓰는 지점에서 그 서비스가 멈췄다.",
+      "screen": "지금은 말로 주문할 수 없어요. 화면에서 골라 주세요.",
+      "client": "‘말로 주문’ 단추를 감춘다. 나머지는 그대로 된다."
+    },
+    {
+      "code": "PROVIDER_ERROR",
+      "http": 502,
+      "when": "결제사나 문자 회사 같은 바깥 서비스가 답하지 않는다.",
+      "screen": "잠시 뒤에 다시 해 주세요.",
+      "client": "결제였다면 새로 시도하지 말고 시도 조회로 간다."
+    },
+    {
+      "code": "INTERNAL",
+      "http": 500,
+      "when": "서버 잘못이다.",
+      "screen": "연결이 잠깐 끊겼어요. 담은 메뉴는 그대로 있어요.",
+      "client": "같은 Idempotency-Key 로 1초, 3초 뒤 다시 보낸다."
+    }
+  ]
+}

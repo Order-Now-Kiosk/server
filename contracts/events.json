@@ -1,0 +1,1902 @@
+{
+  "about": "서버가 먼저 알려 주는 것 세 가지. ① realtime: 매장 안 화면이 WebSocket 으로 받는다. ② push: 앱이 꺼져 있어도 온다. ③ analytics: 지표를 세는 기록. 셋 다 이름·전화번호·카드·손님이 한 말을 넣지 않는다(예외: help.changed 의 askedText 는 직원에게만 가고 도움이 끝나면 지운다).",
+  "transport": {
+    "url": "GET /v1/stores/{storeId}/events?after={seq} (WebSocket). 키오스크, 직원 화면, 번호판이 쓴다",
+    "appUrl": "GET /v1/me/events?storeId={storeId} (WebSocket). 앱이 켜져 있고 끝나지 않은 주문이나 인계가 있을 때만 연다. 그 손님의 것만 온다. after 는 없고, 붙은 뒤 조회로 맞춘다. 앱이 꺼져 있으면 push 가 맡는다",
+    "auth": "Sec-WebSocket-Protocol: ordernow.v1, bearer.{accessToken}. 토큰이 끝나기 전에 {\"type\":\"auth\",\"accessToken\":\"…\"}을 보내 이어 간다.",
+    "envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "type",
+        "entityId",
+        "revision",
+        "at",
+        "data"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "type": {
+          "type": "string"
+        },
+        "entityId": {
+          "type": "string"
+        },
+        "revision": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "data": {
+          "type": "object"
+        }
+      }
+    },
+    "rules": [
+      "연결하면 서버가 after 뒤의 이벤트를 차례로 보낸다. 1,000건 넘게 밀렸거나 이미 지운 번호면 snapshot 이벤트 하나로 지금 상태를 준다. 그 snapshot 의 seq 다음부터 이어서 받는다. 하던 주문이 있는 키오스크는 getCart 와 getOrder 로 다시 맞춘다.",
+      "같은 entityId 에서 가진 것보다 revision 이 낮으면 버린다. 같은 이벤트가 두 번 와도 결과가 같아야 한다.",
+      "받는 쪽은 마지막 seq 를 저장한다. 끊기면 1·2·5·10초, 이후 10초마다 다시 붙는다.",
+      "25초마다 \"ping\"을 보내고 \"pong\"을 받는다. Durable Object 의 자동 응답(setWebSocketAutoResponse)을 쓴다.",
+      "직원 화면은 order.paid 를 저장한 뒤 POST /v1/orders/{orderId}/acceptance 로 답한다. 이 답이 있어야 번호가 나온다.",
+      "번호판은 10초 넘게 끊기면 GET /v1/stores/{storeId}/board 를 5초마다 읽는다."
+    ]
+  },
+  "realtime": [
+    {
+      "type": "snapshot",
+      "to": [
+        "kiosk",
+        "staff",
+        "display"
+      ],
+      "when": "처음 붙었거나 너무 많이 밀렸을 때. 직원 화면은 snapshot 이 비어 있고 listStoreOrders, listHelp, listUnresolved, getStock 을 다시 부른다.",
+      "data": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "role",
+              "snapshot"
+            ],
+            "properties": {
+              "role": {
+                "const": "KIOSK"
+              },
+              "snapshot": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "handoff",
+                  "helpRequest",
+                  "refunds",
+                  "soldOut"
+                ],
+                "properties": {
+                  "handoff": {
+                    "description": "아직 안 받은 인계",
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "handoffId",
+                          "connectRef",
+                          "itemCount",
+                          "totalWon",
+                          "expiresAt"
+                        ],
+                        "properties": {
+                          "handoffId": {
+                            "type": "string"
+                          },
+                          "connectRef": {
+                            "type": "string"
+                          },
+                          "itemCount": {
+                            "type": "integer"
+                          },
+                          "totalWon": {
+                            "type": "integer"
+                          },
+                          "expiresAt": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "helpRequest": {
+                    "description": "이 기기에서 부른 것 가운데 끝나지 않은 것. askedText 는 null",
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "helpId",
+                          "kind",
+                          "deviceId",
+                          "deviceLabel",
+                          "status",
+                          "step",
+                          "askedText",
+                          "amountWon",
+                          "itemCount",
+                          "orderId",
+                          "assigneeName",
+                          "customerLeft",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "helpId": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "HELP",
+                              "CASH",
+                              "BRING",
+                              "CARD_LEFT"
+                            ]
+                          },
+                          "deviceId": {
+                            "type": "string"
+                          },
+                          "deviceLabel": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "NEW",
+                              "COMING",
+                              "DONE"
+                            ]
+                          },
+                          "step": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "askedText": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "amountWon": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "itemCount": {
+                            "type": "integer"
+                          },
+                          "orderId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "assigneeName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "customerLeft": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "refunds": {
+                    "type": "array",
+                    "description": "이 기기의 단말기로 취소해야 하는 것",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "refundId",
+                        "orderId",
+                        "amountWon",
+                        "terminal"
+                      ],
+                      "properties": {
+                        "refundId": {
+                          "type": "string"
+                        },
+                        "orderId": {
+                          "type": "string"
+                        },
+                        "amountWon": {
+                          "type": "integer"
+                        },
+                        "terminal": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "terminalTxId",
+                            "approvalNo",
+                            "approvedOn"
+                          ],
+                          "properties": {
+                            "terminalTxId": {
+                              "type": "string"
+                            },
+                            "approvalNo": {
+                              "type": "string"
+                            },
+                            "approvedOn": {
+                              "type": "string",
+                              "description": "승인된 날. 매장 시간대의 YYYY-MM-DD"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "soldOut": {
+                    "type": "array",
+                    "description": "지금 품절인 targetKey 전부",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "role",
+              "snapshot"
+            ],
+            "properties": {
+              "role": {
+                "const": "STAFF_TABLET"
+              },
+              "snapshot": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "role",
+              "snapshot"
+            ],
+            "properties": {
+              "role": {
+                "const": "DISPLAY"
+              },
+              "snapshot": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "preparing",
+                  "ready",
+                  "waiting"
+                ],
+                "properties": {
+                  "preparing": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "ready": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "number",
+                        "counter",
+                        "readyAt"
+                      ],
+                      "properties": {
+                        "number": {
+                          "type": "integer"
+                        },
+                        "counter": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "readyAt": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "waiting": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "discriminator": {
+          "propertyName": "role"
+        }
+      },
+      "example": {
+        "role": "DISPLAY",
+        "snapshot": {
+          "preparing": [
+            126,
+            127
+          ],
+          "ready": [
+            {
+              "number": 125,
+              "counter": "2번 창구",
+              "readyAt": "2026-12-31T03:00:12.000Z"
+            }
+          ],
+          "waiting": []
+        }
+      }
+    },
+    {
+      "type": "order.paid",
+      "to": [
+        "staff"
+      ],
+      "when": "돈을 받았다. 직원 화면은 저장하고 답한다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "deviceLabel",
+          "channel",
+          "fulfillment",
+          "totalWon",
+          "paidAt",
+          "lines"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "deviceLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel": {
+            "enum": [
+              "KIOSK",
+              "APP"
+            ]
+          },
+          "fulfillment": {
+            "enum": [
+              "DINE_IN",
+              "TAKEOUT"
+            ]
+          },
+          "totalWon": {
+            "type": "integer"
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "easyName",
+                "optionLabels",
+                "quantity"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "easyName": {
+                  "type": "string"
+                },
+                "optionLabels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "quantity": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "example": {
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "deviceLabel": "3번 키오스크",
+        "channel": "KIOSK",
+        "fulfillment": "TAKEOUT",
+        "totalWon": 4000,
+        "paidAt": "2026-12-31T03:00:12.000Z",
+        "lines": [
+          {
+            "name": "아메리카노",
+            "easyName": "아메리카노",
+            "optionLabels": [
+              "아이스",
+              "그란데"
+            ],
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "type": "order.acceptance_delayed",
+      "to": [
+        "staff"
+      ],
+      "when": "30초 동안 직원 화면이 답하지 않았다. 소리로 알리고 맨 위에 둔다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "paidAt",
+          "attempts"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer"
+          }
+        }
+      },
+      "example": {
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "paidAt": "2026-12-31T03:00:12.000Z",
+        "attempts": 5
+      }
+    },
+    {
+      "type": "order.accepted",
+      "to": [
+        "kiosk",
+        "staff",
+        "display",
+        "app"
+      ],
+      "when": "매장이 받아 번호가 나왔다. READY 를 되돌렸을 때도 온다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "number",
+          "fulfillment"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 101,
+            "maximum": 999
+          },
+          "fulfillment": {
+            "enum": [
+              "DINE_IN",
+              "TAKEOUT"
+            ]
+          }
+        }
+      },
+      "example": {
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "number": 128,
+        "fulfillment": "TAKEOUT"
+      }
+    },
+    {
+      "type": "order.ready",
+      "to": [
+        "staff",
+        "display",
+        "app",
+        "kiosk"
+      ],
+      "when": "음식이 나왔다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "number",
+          "counter"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 101,
+            "maximum": 999
+          },
+          "counter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "example": {
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "number": 128,
+        "counter": "2번 창구"
+      }
+    },
+    {
+      "type": "order.recalled",
+      "to": [
+        "staff",
+        "display",
+        "app"
+      ],
+      "when": "같은 번호를 다시 불렀다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "number",
+          "counter",
+          "recallCount"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 101,
+            "maximum": 999
+          },
+          "counter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recallCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "example": {
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "number": 128,
+        "counter": "2번 창구",
+        "recallCount": 1
+      }
+    },
+    {
+      "type": "order.picked_up",
+      "to": [
+        "staff",
+        "display",
+        "app"
+      ],
+      "when": "건네 드렸다. 번호를 내린다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "number"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 101,
+            "maximum": 999
+          }
+        }
+      },
+      "example": {
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "number": 128
+      }
+    },
+    {
+      "type": "order.cancelled",
+      "to": [
+        "kiosk",
+        "staff",
+        "display",
+        "app"
+      ],
+      "when": "주문을 취소했다. 돈을 받은 주문이면 refund.changed 가 따로 온다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "number",
+          "reason"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 101,
+            "maximum": 999
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "number": 128,
+        "reason": "재료가 떨어졌어요"
+      }
+    },
+    {
+      "type": "payment.changed",
+      "to": [
+        "kiosk",
+        "staff",
+        "app"
+      ],
+      "when": "결제 시도 상태가 바뀌었다. 직원 화면은 UNKNOWN 만 보인다. 앱 결제와 앱에서 넘긴 주문은 앱에도 간다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderId",
+          "attemptId",
+          "method",
+          "status",
+          "amountWon",
+          "deviceLabel"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "attemptId": {
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "TERMINAL_CARD",
+              "APP_CARD",
+              "CASH"
+            ]
+          },
+          "status": {
+            "enum": [
+              "AWAITING_CARD",
+              "AWAITING_CASH",
+              "PROCESSING",
+              "SUCCEEDED",
+              "FAILED",
+              "UNKNOWN",
+              "CANCELLED"
+            ]
+          },
+          "amountWon": {
+            "type": "integer"
+          },
+          "deviceLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "example": {
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "attemptId": "att_01KDT4QZ8M0000000000000001",
+        "method": "TERMINAL_CARD",
+        "status": "UNKNOWN",
+        "amountWon": 4000,
+        "deviceLabel": "3번 키오스크"
+      }
+    },
+    {
+      "type": "refund.changed",
+      "to": [
+        "kiosk",
+        "staff",
+        "app"
+      ],
+      "when": "환불이 시작됐거나 끝났다. 카드 주문이면 결제한 키오스크 한 대가 terminal 값으로 단말기에 취소를 보낸다. 손님이 쓰는 중이어도 화면은 그대로 둔다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "refundId",
+          "orderId",
+          "status",
+          "amountWon",
+          "terminal"
+        ],
+        "properties": {
+          "refundId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ]
+          },
+          "amountWon": {
+            "type": "integer"
+          },
+          "terminal": {
+            "description": "결제한 키오스크에 PENDING 을 보낼 때만 있다. 직원 화면, 앱, 다른 키오스크에는 null",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "terminalTxId",
+                  "approvalNo",
+                  "approvedOn"
+                ],
+                "properties": {
+                  "terminalTxId": {
+                    "type": "string"
+                  },
+                  "approvalNo": {
+                    "type": "string"
+                  },
+                  "approvedOn": {
+                    "type": "string",
+                    "description": "승인된 날. 매장 시간대의 YYYY-MM-DD"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "example": {
+        "refundId": "ref_01KDT4QZ8M0000000000000001",
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "status": "SUCCEEDED",
+        "amountWon": 4000,
+        "terminal": null
+      }
+    },
+    {
+      "type": "handoff.pending",
+      "to": [
+        "kiosk"
+      ],
+      "when": "휴대폰이 태그를 읽고 주문을 보냈다. 키오스크는 받거나 거절한다. QR코드로 넘길 때는 오지 않는다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "handoffId",
+          "connectRef",
+          "itemCount",
+          "totalWon",
+          "expiresAt"
+        ],
+        "properties": {
+          "handoffId": {
+            "type": "string"
+          },
+          "connectRef": {
+            "type": "string"
+          },
+          "itemCount": {
+            "type": "integer"
+          },
+          "totalWon": {
+            "type": "integer"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "handoffId": "hof_01KDT4QZ8M0000000000000007",
+        "connectRef": "q3Vd7mXn0aKf2TzPLr8YwA",
+        "itemCount": 1,
+        "totalWon": 4000,
+        "expiresAt": "2026-12-31T03:01:00.000Z"
+      }
+    },
+    {
+      "type": "handoff.changed",
+      "to": [
+        "kiosk",
+        "app"
+      ],
+      "when": "인계 상태가 바뀌었다. QR코드로 넘기면 키오스크가 읽은 순간 CLAIMED 로 처음 온다. 앱은 여기서 handoffId 를 알게 된다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "handoffId",
+          "status",
+          "currentOrderId"
+        ],
+        "properties": {
+          "handoffId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "CLAIMED",
+              "COMPLETED",
+              "RELEASED",
+              "DECLINED",
+              "EXPIRED",
+              "CANCELLED"
+            ]
+          },
+          "currentOrderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "example": {
+        "handoffId": "hof_01KDT4QZ8M0000000000000007",
+        "status": "CLAIMED",
+        "currentOrderId": null
+      }
+    },
+    {
+      "type": "handoff.release_requested",
+      "to": [
+        "kiosk"
+      ],
+      "when": "손님이 앱에서 ‘휴대폰에서 메뉴 고치기’를 눌렀는데 카드를 기다리고 있다. 키오스크는 terminal.cancel 을 하고 cancelPayment(HANDOFF_RELEASED)를 부른다. 10초 안에 답하지 못하면 앱은 “키오스크에서 ‘이전’을 눌러 주세요”라고 말한다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "handoffId",
+          "orderId",
+          "attemptId"
+        ],
+        "properties": {
+          "handoffId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "attemptId": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "handoffId": "hof_01KDT4QZ8M0000000000000007",
+        "orderId": "ord_01KDT4QZ8M0000000000000009",
+        "attemptId": "att_01KDT4QZ8M0000000000000001"
+      }
+    },
+    {
+      "type": "help.changed",
+      "to": [
+        "kiosk",
+        "staff"
+      ],
+      "when": "도움 요청이 생겼거나 바뀌었거나, 부른 손님이 떠났다. 키오스크에는 자기 요청만, askedText 없이 간다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "helpId",
+          "kind",
+          "deviceId",
+          "deviceLabel",
+          "status",
+          "step",
+          "askedText",
+          "amountWon",
+          "itemCount",
+          "orderId",
+          "assigneeName",
+          "customerLeft",
+          "createdAt"
+        ],
+        "properties": {
+          "helpId": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "HELP",
+              "CASH",
+              "BRING",
+              "CARD_LEFT"
+            ]
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "deviceLabel": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "NEW",
+              "COMING",
+              "DONE"
+            ]
+          },
+          "step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "askedText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amountWon": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "itemCount": {
+            "type": "integer"
+          },
+          "orderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigneeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customerLeft": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "helpId": "hlp_01KDT4QZ8M0000000000000001",
+        "kind": "HELP",
+        "deviceId": "dev_01KDT4QZ8M0000000000000003",
+        "deviceLabel": "3번 키오스크",
+        "status": "NEW",
+        "step": "PAY",
+        "askedText": "땅콩 들어가요?",
+        "amountWon": null,
+        "itemCount": 2,
+        "orderId": null,
+        "assigneeName": null,
+        "customerLeft": false,
+        "createdAt": "2026-12-31T03:00:12.000Z"
+      }
+    },
+    {
+      "type": "stock.changed",
+      "to": [
+        "kiosk",
+        "staff",
+        "app"
+      ],
+      "when": "품절을 켜거나 껐다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "targetKey",
+          "soldOut",
+          "until"
+        ],
+        "properties": {
+          "targetKey": {
+            "type": "string"
+          },
+          "soldOut": {
+            "type": "boolean"
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "example": {
+        "targetKey": "option:size:l",
+        "soldOut": true,
+        "until": "2026-12-31T20:00:00.000Z"
+      }
+    },
+    {
+      "type": "layout.published",
+      "to": [
+        "kiosk"
+      ],
+      "when": "새 배치가 나왔다. 하던 주문은 그대로 두고 다음 손님부터 쓴다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "layoutVersion"
+        ],
+        "properties": {
+          "layoutVersion": {
+            "type": "integer"
+          }
+        }
+      },
+      "example": {
+        "layoutVersion": 13
+      }
+    },
+    {
+      "type": "catalog.published",
+      "to": [
+        "kiosk",
+        "staff",
+        "app"
+      ],
+      "when": "새 메뉴판이 나왔다. 다음 손님부터 쓰고, 하던 주문은 결제 전에 값을 다시 본다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "catalogVersion"
+        ],
+        "properties": {
+          "catalogVersion": {
+            "type": "integer"
+          }
+        }
+      },
+      "example": {
+        "catalogVersion": 19
+      }
+    },
+    {
+      "type": "flags.changed",
+      "to": [
+        "kiosk",
+        "staff"
+      ],
+      "when": "기능을 켜거나 껐다. 바로 따른다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "voice",
+          "handoff",
+          "camera",
+          "newLayout"
+        ],
+        "properties": {
+          "voice": {
+            "type": "boolean"
+          },
+          "handoff": {
+            "type": "boolean"
+          },
+          "camera": {
+            "type": "boolean"
+          },
+          "newLayout": {
+            "type": "boolean"
+          }
+        }
+      },
+      "example": {
+        "voice": false,
+        "handoff": true,
+        "camera": false,
+        "newLayout": true
+      }
+    },
+    {
+      "type": "accepting.changed",
+      "to": [
+        "kiosk",
+        "staff"
+      ],
+      "when": "주문을 받는지가 바뀌었다. 매장이나 키오스크 한 대를 멈추거나 다시 켰을 때, 쉬는 날과 영업시간을 고쳤을 때, 여는 시각과 닫는 시각이 됐을 때. 기기마다 제 값이 간다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "open",
+          "reason",
+          "nextOpenAt"
+        ],
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "STORE_PAUSED",
+                  "CLOSED_DATE",
+                  "OUT_OF_HOURS",
+                  "DEVICE_PAUSED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextOpenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "example": {
+        "open": false,
+        "reason": "STORE_PAUSED",
+        "nextOpenAt": null
+      }
+    },
+    {
+      "type": "device.health",
+      "to": [
+        "staff"
+      ],
+      "when": "기기 상태가 나빠졌거나 돌아왔다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "deviceId",
+          "deviceLabel",
+          "online",
+          "problem"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "deviceLabel": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "problem": {
+            "enum": [
+              "NONE",
+              "OFFLINE",
+              "TERMINAL",
+              "PRINTER",
+              "PAPER_OUT",
+              "PAPER_LOW",
+              "NFC",
+              "QR"
+            ]
+          }
+        }
+      },
+      "example": {
+        "deviceId": "dev_01KDT4QZ8M0000000000000003",
+        "deviceLabel": "3번 키오스크",
+        "online": true,
+        "problem": "PAPER_LOW"
+      }
+    },
+    {
+      "type": "device.command",
+      "to": [
+        "kiosk"
+      ],
+      "when": "직원이 번호표를 다시 뽑거나 기기를 다시 켜라고 했다. 그 기기에만 간다. 같은 commandId 는 한 번만 한다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "commandId",
+          "type",
+          "orderId"
+        ],
+        "properties": {
+          "commandId": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "REPRINT",
+              "RESTART"
+            ]
+          },
+          "orderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "example": {
+        "commandId": "cmd_01KDT4QZ8M0000000000000001",
+        "type": "REPRINT",
+        "orderId": "ord_01KDT4QZ8M0000000000000009"
+      }
+    }
+  ],
+  "push": {
+    "about": "앱에 보내는 알림. 내용은 두 회사 모두 data 를 같게 하고, 앱은 가진 것보다 revision 이 낮으면 버린다. 알림을 꺼 둔 손님에게는 번호표에 “알림이 꺼져 있어요. 매장 번호판을 봐 주세요.”를 보인다.",
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "notificationId",
+        "orderId",
+        "storeName",
+        "revision",
+        "status",
+        "number",
+        "counter",
+        "recallCount"
+      ],
+      "properties": {
+        "notificationId": {
+          "type": "string"
+        },
+        "orderId": {
+          "type": "string"
+        },
+        "storeName": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "PAYMENT_PENDING",
+            "ACCEPTANCE_PENDING",
+            "ACCEPTED",
+            "READY",
+            "PICKED_UP",
+            "CANCELLED"
+          ]
+        },
+        "number": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 101,
+          "maximum": 999
+        },
+        "counter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recallCount": {
+          "type": "integer"
+        }
+      }
+    },
+    "messages": [
+      {
+        "when": "order.accepted",
+        "title": "주문이 들어갔어요",
+        "body": "번호는 {number}번이에요.",
+        "vibrate": false
+      },
+      {
+        "when": "order.ready",
+        "title": "{number}번 나왔어요",
+        "body": "{counter}로 오세요.",
+        "vibrate": true
+      },
+      {
+        "when": "order.recalled",
+        "title": "{number}번 나왔어요",
+        "body": "{counter}에서 기다리고 있어요.",
+        "vibrate": true
+      },
+      {
+        "when": "order.cancelled",
+        "title": "주문이 취소됐어요",
+        "body": "{amount}을 돌려 드려요.",
+        "vibrate": true
+      },
+      {
+        "when": "staff.acceptance_overdue",
+        "to": "MANAGER",
+        "title": "결제된 주문을 못 받고 있어요",
+        "body": "{store} · {minutes}분째 접수 확인 중이에요.",
+        "vibrate": true
+      }
+    ],
+    "example": {
+      "notificationId": "ntf_01KDT4QZ8M0000000000000001",
+      "orderId": "ord_01KDT4QZ8M0000000000000009",
+      "storeName": "모은커피 시청점",
+      "revision": 6,
+      "status": "READY",
+      "number": 128,
+      "counter": "2번 창구",
+      "recallCount": 0
+    },
+    "apns": {
+      "alert": {
+        "headers": {
+          "apns-push-type": "alert",
+          "apns-priority": "10",
+          "apns-collapse-id": "{orderId}"
+        },
+        "body": {
+          "aps": {
+            "alert": {
+              "title": "128번 나왔어요",
+              "body": "2번 창구로 오세요."
+            },
+            "sound": "ready.caf",
+            "interruption-level": "time-sensitive",
+            "thread-id": "{orderId}"
+          },
+          "data": "push.data 와 같다"
+        }
+      },
+      "liveActivity": {
+        "headers": {
+          "apns-push-type": "liveactivity",
+          "apns-topic": "{bundleId}.push-type.liveactivity",
+          "apns-priority": "10"
+        },
+        "body": {
+          "aps": {
+            "timestamp": 1798686012,
+            "event": "update",
+            "content-state": {
+              "status": "READY",
+              "number": 128,
+              "counter": "2번 창구"
+            },
+            "alert": {
+              "title": "128번 나왔어요",
+              "body": "2번 창구로 오세요."
+            }
+          }
+        }
+      },
+      "widget": {
+        "headers": {
+          "apns-push-type": "widgets",
+          "apns-topic": "{bundleId}.push-type.widgets"
+        },
+        "body": {
+          "aps": {
+            "content-changed": true
+          }
+        }
+      },
+      "check": [
+        "time-sensitive 알림은 앱 권한 설정이 필요하다. 심사 때 확인할 것.",
+        "Live Activity 는 최대 8시간, 잠금 화면에는 12시간까지 남는다. 푸시 횟수에 예산이 있다.",
+        "토큰은 바뀔 수 있으니 바뀔 때마다 PUT /v1/me/installations/{installationId} 로 다시 올린다."
+      ]
+    },
+    "fcm": {
+      "message": {
+        "token": "{pushToken}",
+        "android": {
+          "priority": "HIGH",
+          "collapse_key": "{orderId}",
+          "notification": {
+            "channel_id": "order_ready",
+            "tag": "{orderId}"
+          }
+        },
+        "data": {
+          "orderId": "{orderId}",
+          "status": "READY",
+          "number": "128"
+        }
+      },
+      "channel": {
+        "id": "order_ready",
+        "name": "주문이 나왔을 때",
+        "importance": "HIGH",
+        "vibrationMs": [
+          300,
+          150,
+          300
+        ]
+      },
+      "rules": [
+        "받으면 Glance 위젯을 바로 새로 그린다.",
+        "다시 부르면 같은 tag 로 덮고 다시 울린다."
+      ],
+      "check": [
+        "절전 기능이 강한 휴대폰에서 늦는지 실제 기기로 시험할 것.",
+        "높은 우선순위 메시지는 기기마다 하루 한도가 있다."
+      ]
+    }
+  },
+  "analytics": {
+    "about": "지표를 세는 기록. 손님을 가리키는 값(전화번호, 이름, 말한 내용, 카드, 세션 아이디)은 넣지 않는다. attemptKey 는 하루가 지나면 되돌릴 수 없는 임시 값이다.",
+    "common": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "storeId",
+        "deviceKind",
+        "screenLevel",
+        "readAloud",
+        "attemptKey",
+        "at"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "storeId": {
+          "type": "string"
+        },
+        "deviceKind": {
+          "enum": [
+            "KIOSK",
+            "APP"
+          ]
+        },
+        "screenLevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "readAloud": {
+          "type": "boolean"
+        },
+        "attemptKey": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        }
+      }
+    },
+    "events": [
+      {
+        "name": "attempt_started",
+        "when": "첫 화면에서 처음 눌렀을 때 또는 앱의 ‘주문하기’",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "firstVisit"
+          ],
+          "properties": {
+            "firstVisit": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "cart_changed",
+        "when": "장바구니 명령이 성공했을 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "source"
+          ],
+          "properties": {
+            "op": {
+              "type": "string"
+            },
+            "source": {
+              "enum": [
+                "TOUCH",
+                "VOICE",
+                "KEYPAD",
+                "APP"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "voice_resolved",
+        "when": "말 한마디를 해석했을 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "next",
+            "ms",
+            "correctedNext",
+            "reason",
+            "stt",
+            "nlu",
+            "undoneWithin10s"
+          ],
+          "properties": {
+            "next": {
+              "type": "string"
+            },
+            "ms": {
+              "type": "integer"
+            },
+            "correctedNext": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "RETRY 의 까닭. 손님 말은 적지 않는다"
+            },
+            "stt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "nlu": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "undoneWithin10s": {
+              "type": "boolean",
+              "description": "담거나 고친 뒤 10초 안에 취소하거나 다시 고쳤다"
+            }
+          }
+        }
+      },
+      {
+        "name": "offer_answered",
+        "when": "대안에 답했을 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "accepted",
+            "appliedWithoutConsent"
+          ],
+          "properties": {
+            "accepted": {
+              "type": "boolean"
+            },
+            "appliedWithoutConsent": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      {
+        "name": "help_called",
+        "when": "직원을 불렀을 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step",
+            "kind"
+          ],
+          "properties": {
+            "step": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "handoff_finished",
+        "when": "인계가 끝났을 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "via",
+            "retries"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "via": {
+              "enum": [
+                "NFC",
+                "QR"
+              ]
+            },
+            "retries": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      {
+        "name": "payment_finished",
+        "when": "결제 시도가 끝났을 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "status",
+            "approvedCountForOrder"
+          ],
+          "properties": {
+            "method": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "approvedCountForOrder": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      {
+        "name": "number_shown",
+        "when": "번호가 처음 보일 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "msFromStart"
+          ],
+          "properties": {
+            "msFromStart": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      {
+        "name": "order_picked_up",
+        "when": "직원이 건넸을 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "msFromReady",
+            "recalls"
+          ],
+          "properties": {
+            "msFromReady": {
+              "type": "integer"
+            },
+            "recalls": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      {
+        "name": "attempt_ended",
+        "when": "주문을 마쳤거나 그만뒀을 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "result",
+            "lastScreen",
+            "helpUsed"
+          ],
+          "properties": {
+            "result": {
+              "enum": [
+                "ORDERED",
+                "LEFT",
+                "TIMEOUT"
+              ]
+            },
+            "lastScreen": {
+              "type": "string"
+            },
+            "helpUsed": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      {
+        "name": "wrong_order_reported",
+        "when": "직원이 ‘잘못 주문’으로 취소했을 때",
+        "props": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "metric": "independent_first_order",
+        "prd": "첫 주문 독립 완료율",
+        "numerator": "attempt_ended.result=ORDERED 이고 helpUsed=false 이며 같은 시도에 wrong_order_reported 가 없는 것",
+        "denominator": "attempt_started.firstVisit=true. 키오스크는 처음인지 알 수 없어 현장 관찰로 센다"
+      },
+      {
+        "metric": "reorder_match",
+        "prd": "재주문 일치율",
+        "numerator": "‘그대로 담기’ 뒤 바꾸지 않고 접수한 것",
+        "denominator": "값과 판매 상태가 그대로인 재주문 시도"
+      },
+      {
+        "metric": "change_recovery",
+        "prd": "변경 복구율",
+        "numerator": "QUOTE_CHANGED 나 SOLD_OUT 뒤 주문을 마친 것",
+        "denominator": "QUOTE_CHANGED 나 SOLD_OUT 을 만난 시도"
+      },
+      {
+        "metric": "voice_first_accuracy",
+        "prd": "음성 첫 주문 정확도",
+        "numerator": "voice_resolved.next=ADD 뒤 correctedNext=false",
+        "denominator": "voice_resolved.next=ADD. 실제 정확도는 사람이 녹음한 말로 따로 잰다"
+      },
+      {
+        "metric": "voice_retry_rate",
+        "prd": "음성 되물은 비율",
+        "numerator": "voice_resolved.next=RETRY",
+        "denominator": "voice_resolved"
+      },
+      {
+        "metric": "voice_undone_rate",
+        "prd": "음성 바로 취소한 비율",
+        "numerator": "voice_resolved.undoneWithin10s=true",
+        "denominator": "voice_resolved.next=ADD 또는 CHANGE. 말없이 잘못 담은 것을 짐작하는 값이다"
+      },
+      {
+        "metric": "offer_without_consent",
+        "prd": "대안 무단 적용률",
+        "numerator": "offer_answered.appliedWithoutConsent=true",
+        "denominator": "offer_answered",
+        "alertAt": 1
+      },
+      {
+        "metric": "handoff_success",
+        "prd": "휴대폰 주문 넘기기 성공률",
+        "numerator": "handoff_finished.status=COMPLETED",
+        "denominator": "handoff_finished (주문마다 한 번). via 로 나눠 NFC 와 QR 을 견준다"
+      },
+      {
+        "metric": "double_charge",
+        "prd": "중복 청구율",
+        "numerator": "payment_finished.approvedCountForOrder>1",
+        "denominator": "payment_finished 의 주문 수",
+        "alertAt": 1
+      },
+      {
+        "metric": "pickup_after_call",
+        "prd": "호출 후 수령률",
+        "numerator": "order_picked_up.msFromReady ≤ 정해 둔 시간",
+        "denominator": "READY 뒤 그 시간이 지난 주문"
+      },
+      {
+        "metric": "order_time",
+        "prd": "소요 시간",
+        "numerator": "number_shown.msFromStart 의 중앙값과 90번째 백분위수",
+        "denominator": "마친 시도"
+      },
+      {
+        "metric": "help_per_100",
+        "prd": "주문 100건당 직원 호출",
+        "numerator": "help_called.kind=HELP",
+        "denominator": "접수한 주문 × 100"
+      }
+    ]
+  }
+}
