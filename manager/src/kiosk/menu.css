@@ -1,0 +1,121 @@
+/* Order-Now-Kiosk/kiosk e29e371 src/styles/kiosk.css · 메뉴 화면 */
+/* 1080 × 1920 캔버스 기준. 24형 세로 화면에서 1px ≈ 0.277mm, 44px ≈ 12mm */
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#15171c}
+.k{font-family:Pretendard,"Pretendard Variable","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;text-wrap:balance;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible{outline:6px solid #2f45ff;outline-offset:3px}
+.k{--b:#0f5a43;--deep:#0a3d2e;--pop:#f3b73f;--act:var(--b);--ink:#16181d;--sub:#5d636e;--line:#dfe2e7;--bg:#f3f4f6;--card:#fff;--t:29px;
+ position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0;background:var(--bg);color:var(--ink);font-size:var(--t);line-height:1.3;letter-spacing:-.02em;overflow:hidden;display:flex;flex-direction:column}
+.k svg{display:block}.k .food{width:100%;height:100%;object-fit:contain;display:block}/* 세트: 비율이 고정된 칸 안에서만 겹친다. 큰 세트는 감자와 음료만 키운다 */
+.setpic{position:relative;aspect-ratio:1.15;margin:auto;width:auto!important;max-width:100%}.setpic img{position:absolute;width:auto!important}.setpic img:nth-child(1){height:58%!important;left:4%;top:12%}.setpic img:nth-child(2){height:66%!important;right:10%;top:4%}.setpic img:nth-child(3){height:52%!important;left:21%;bottom:0}.setpic.big img:nth-child(1){height:70%!important;left:0;top:4%}.setpic.big img:nth-child(2){height:80%!important;right:4%;top:0}
+.l2{--t:34px}.l3{--t:44px;--act:#2f45ff;--bg:#fff}.l4{--t:52px;--act:#2f45ff;--bg:#fff}
+.k.low::before{content:attr(data-low);flex:none;height:600px;background:var(--deep);color:#fff;font-size:44px;font-weight:700;display:grid;place-items:center;white-space:pre-line;text-align:center;line-height:1.5}
+.k.hc{--bg:#000;--card:#111;--ink:#fff;--sub:#fff;--line:#fff;--act:#ffe04a;--b:#000}.hc .cta,.hc .on{color:#000!important}.hc .card,.hc .opt,.hc .row{border:3px solid #fff!important}.hc .price{color:#ffe04a!important}.hc .art{background:#fff!important;border-radius:16px}
+.main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.price{font-weight:800;color:var(--b);white-space:nowrap;font-variant-numeric:tabular-nums}.l3 .price,.l4 .price{color:var(--ink)}
+.cta{background:var(--act);color:#fff;font-weight:800;text-align:center;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:16px}
+.cta:disabled{background:#c3c7ce;color:#fff!important}
+.ghost{background:var(--card);border:3px solid #c9cdd5;border-radius:18px;font-weight:700;text-align:center;display:flex;align-items:center;justify-content:center;gap:14px}
+button:active{filter:brightness(.93)}
+/* 줄바꿈: catalog.js tidy 가 감싼 문장(on-s)과 붙여 둘 말(on-n) */
+on-t{pointer-events:none}on-s{display:inline-block}on-n{white-space:nowrap}
+
+/* 머리말 */
+.head{flex:none;height:112px;background:var(--b);color:#fff;display:grid;grid-template-columns:270px 1fr 270px;align-items:center;padding:0 30px}
+.head .home{justify-self:start;background:#0003;border-radius:12px;padding:14px 22px;font-weight:700;font-size:29px}.head .logo{text-align:center;font-size:47px;font-weight:900}.head .logo small{font-size:27px;font-weight:600;opacity:.85;margin-left:12px}
+.head .left{justify-self:end;font-size:28px;font-weight:600}.head .left b{font-size:38px;margin:0 4px}
+.steps{flex:none;height:66px;background:var(--card);display:flex;align-items:center;justify-content:center;gap:18px;font-size:27px;font-weight:600;color:#7b818b;border-bottom:2px solid var(--line)}
+.steps span{display:flex;align-items:center;gap:9px}.steps i{font-style:normal;width:36px;height:36px;border-radius:50%;background:#8a909a;color:#fff;display:grid;place-items:center;font-size:27px;line-height:1}.steps .now{color:var(--ink);font-weight:800}.steps .now i{background:var(--b)}.steps em{width:34px;height:3px;background:#cfd3d9}
+/* 도움 막대: 어느 매장에서나 같은 자리 */
+.util{flex:none;height:118px;background:#1b1e25;color:#fff;display:flex}
+.util button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:27px;font-weight:600}.util button+button{border-left:2px solid #343944}.util svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.util .mic{background:#2f45ff;font-weight:800}.util .on{background:#fff;color:#1b1e25}
+.l3 .util,.l4 .util{height:148px}.l3 .util button,.l4 .util button{font-size:35px;font-weight:700}.l3 .util svg,.l4 .util svg{width:50px;height:50px}
+
+/* 매장 블록 */
+.blocks{flex:1;min-height:0;display:flex;flex-direction:column;gap:18px;padding:18px 24px 0}
+.banner{flex:none;height:206px;border-radius:18px;background:var(--bb);color:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:0 44px;width:100%}.banner.s{height:136px}.banner b{font-size:46px;font-weight:900;letter-spacing:-.035em}.banner.s b{font-size:38px}.banner span{font-size:30px;font-weight:600;margin-top:6px}.banner .pic{position:absolute;right:40px;top:-12px;width:240px;height:240px}.banner.s .pic{width:170px;height:170px;top:-14px}.banner::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:#fff;opacity:.12;right:-50px;top:-90px}
+.notice{flex:none;background:var(--card);border-left:10px solid var(--pop);padding:18px 26px;font-size:29px;font-weight:600;border-radius:6px}
+.pick{flex:none}.pick h3{font-size:32px;margin-bottom:10px}.pick>div{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.pick .card{height:150px;flex-direction:row;padding:10px 18px;gap:12px;text-align:left}.pick .card .art{width:104px;height:120px;flex:none}.pick .card b{font-size:28px}
+.menu{flex:1;min-height:0;display:flex;flex-direction:column}
+.grid{flex:1;min-height:0;display:grid;gap:14px;align-content:start}
+.card{background:var(--card);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:12px 10px 18px;text-align:center;position:relative;min-width:0;min-height:0;border:2px solid transparent}
+.card .art{flex:1;min-height:0;width:100%;margin-bottom:8px}.card b{font-weight:600;line-height:1.22;letter-spacing:-.035em}.card .price{font-size:1.03em;margin-top:5px}.card .hint{font-size:.8em;color:var(--sub);font-weight:500}
+.tag{position:absolute;left:0;top:14px;background:var(--pop);color:#16181d;font-size:27px;font-weight:800;padding:5px 14px;border-radius:0 8px 8px 0;z-index:1}.badge{position:absolute;right:12px;top:12px;min-width:46px;height:46px;border-radius:23px;background:var(--act);color:#fff;font-size:29px;font-weight:800;display:grid;place-items:center;padding:0 10px}
+.l2 .card b{font-size:36px;font-weight:700}.l2 .card .price{font-size:38px}
+.row{background:var(--card);border-radius:14px;display:grid;grid-template-columns:230px 1fr 170px;align-items:center;width:100%;min-height:0;position:relative;text-align:left;border:2px solid transparent;overflow:hidden}.row .art{height:100%;min-height:0;padding:12px 14px}.row b{font-size:38px;display:block;letter-spacing:-.03em}.row small{font-size:28px;color:var(--sub);display:block;margin:4px 0 8px}.row .price{font-size:38px}.row .go{height:72%;border-left:3px dashed #d3d6dc;display:grid;place-content:center;justify-items:center;gap:8px;font-size:29px;font-weight:700;color:var(--b)}.row .go i{width:62px;height:62px;border-radius:50%;background:var(--b);color:#fff;font:700 46px/56px Pretendard;text-align:center}
+.l2 .row b{font-size:46px}.l2 .row .price{font-size:44px}.l2 .row small{font-size:33px}.l2 .row{grid-template-columns:290px 1fr 180px}
+.pager{flex:none;height:88px;display:grid;grid-template-columns:200px 1fr 200px;align-items:center}.pager button{height:64px;border-radius:12px;background:var(--b);color:#fff;font-weight:700;font-size:30px;text-align:center}.pager button:disabled{background:#c3c7ce}.pager div{display:flex;justify-content:center;gap:14px}.pager i{width:16px;height:16px;border-radius:50%;background:#c3c7ce}.pager i.on{background:var(--b);width:42px;border-radius:8px}
+/* 상단 탭형 */
+.tabs{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--card);height:100px;border-bottom:4px solid var(--b)}.tabs button{text-align:center;font-weight:600;font-size:31px;line-height:1.15;padding:0 6px}.tabs button.on{background:var(--b);color:#fff;font-weight:800}
+/* 왼쪽 메뉴형 */
+.side{flex:1;min-height:0;display:flex}.rail{flex:none;width:204px;background:var(--card);border-right:2px solid var(--line);display:flex;flex-direction:column}.rail button{height:172px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;border-bottom:2px solid var(--line);font-size:29px;gap:4px}.rail .art{height:96px;width:110px}.rail .on{background:var(--b);color:#fff;font-weight:800}
+.l2 .rail{width:236px}.l2 .rail button{height:196px;font-size:34px}
+/* 목록형: 그림 탭 */
+.ptabs{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:#e7e9ed;height:178px;gap:3px}.ptabs button{background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:30px}.ptabs .art{height:104px;width:110px;margin-bottom:4px}.ptabs .on{background:var(--b);color:#fff;font-weight:800}
+.l2 .ptabs button,.l2 .tabs button{font-size:35px}.l2 .tabs{height:120px}
+/* 장바구니 */
+.cart{flex:none;background:var(--card);border-top:4px solid var(--b);display:grid;grid-template-columns:1fr 330px;height:330px}.cart .list{padding:12px 24px;overflow:auto}.cart .th,.cart .li{display:grid;grid-template-columns:1fr 160px 140px 44px;align-items:center;gap:8px}.cart .th{font-size:27px;color:var(--sub);font-weight:600;padding-bottom:8px;border-bottom:2px solid var(--line)}.cart .li{min-height:80px;padding:7px 0;border-bottom:2px solid var(--line);font-size:28px}.cart .li>span{min-width:0}.cart .li b{font-weight:700;display:block}.cart .li small{font-size:27px;color:var(--sub);display:block}.cart .li .price{text-align:right}.cart .th span:nth-child(n+2){text-align:center}.cart .empty{padding:60px 0;text-align:center;color:var(--sub);font-size:30px}
+.qty{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:800}.qty button{width:50px;height:50px;border-radius:50%;border:3px solid var(--b);color:var(--b);font:700 36px/40px Pretendard;text-align:center}.qty button:disabled{opacity:.3}.x{font-size:40px;color:#7b818b;text-align:center}
+.cart .sum{border-left:2px solid var(--line);display:flex;flex-direction:column}.cart .sum div{padding:14px 22px 0;display:flex;justify-content:space-between;align-items:baseline;font-weight:600}.cart .sum div b{font-size:42px}.cart .sum .clr{align-self:flex-end;margin:6px 22px 0;font-size:27px;color:var(--sub);text-decoration:underline;padding:8px 0}.cart .sum .cta{flex:1;border-radius:0;font-size:46px;margin-top:10px}
+.strip{flex:none;background:#2b2f38;color:#fff}.strip .top{display:flex;justify-content:space-between;padding:14px 28px;font-size:30px;font-weight:600}.strip .top b{color:var(--pop);font-size:36px}.strip .items{display:flex;gap:12px;padding:0 24px;height:176px;overflow-x:auto}.strip .it{flex:none;width:310px;background:#fff;color:#16181d;border-radius:12px;display:grid;grid-template-columns:104px 1fr;padding:10px;position:relative;font-size:27px;align-items:center;gap:2px 8px}.strip .it .art{height:90px}.strip .it b{line-height:1.15;padding-right:26px;max-height:62px;overflow:hidden}.strip .it .qty{grid-column:1/3;justify-content:space-between}.strip .it .x{position:absolute;right:10px;top:0}.strip .items p{margin:auto;color:#c3c7ce;font-size:30px}.strip .btns{display:grid;grid-template-columns:1fr 2fr;height:112px;margin-top:14px}.strip .btns button{border-radius:0;font-size:42px;font-weight:800;text-align:center}.strip .btns .no{background:#4a505c}
+.bar{flex:none;background:var(--card);border-top:4px solid var(--act);display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:22px 28px;align-items:center}.bar .cta,.bar .ghost{height:120px;font-size:44px}.bar .see{font-size:33px;font-weight:600}.bar .see b{font-size:50px;display:block;font-weight:800}.bar .see u{font-size:30px;color:var(--sub)}
+.l3 .bar{grid-template-columns:5fr 6fr}.l3 .bar .cta{height:158px;font-size:52px}.l3 .bar .see{font-size:40px}.l3 .bar .see b{font-size:62px}.l3 .bar .see u{font-size:36px}
+/* 크게 · 천천히 공통 */
+.top3{flex:none;display:flex;align-items:center;gap:26px;padding:34px 40px 10px}.top3 .back{flex:none;height:108px;padding:0 34px;font-size:42px}.top3 .st{margin-left:auto;font-size:36px;font-weight:700;color:var(--sub)}
+.q{flex:none;padding:26px 48px 34px;font-size:84px;line-height:1.2;font-weight:800;letter-spacing:-.045em;white-space:pre-line}.q small{display:block;font-size:42px;font-weight:600;color:var(--sub);letter-spacing:-.02em;margin-top:14px;line-height:1.35}
+.tiles{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:26px;padding:0 40px 30px}.tiles button{background:#f1f2f6;border-radius:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:56px;font-weight:800;padding:18px;min-height:0;text-align:center;line-height:1.15}.tiles .art{flex:1;min-height:0;max-height:300px;width:100%;margin-bottom:14px}
+.l3 .blocks,.l4 .blocks{padding:0 40px}.l3 .card{background:#f1f2f6;border-radius:28px;padding:20px 14px 28px}.l3 .card b{font-size:50px;font-weight:800}.l3 .card .hint{font-size:36px}.l3 .card .price{font-size:52px}.l3 .grid{gap:24px}.l3 .pager,.l4 .pager{height:168px;grid-template-columns:1fr 150px 1fr}.l3 .pager button,.l4 .pager button{height:122px;font-size:46px;background:#fff;color:var(--ink);border:4px solid #16181d;border-radius:20px}.l3 .pager button:disabled,.l4 .pager button:disabled{opacity:.25}.l3 .pager div{font-size:42px;font-weight:700}
+.l3 .badge,.l4 .badge{font-size:40px;height:66px;min-width:66px;border-radius:33px}
+.big{flex:1;min-height:0;display:flex;flex-direction:column;gap:26px;padding:0 40px 30px}.big .r{flex:1;max-height:560px;min-height:0;background:#f1f2f6;border-radius:32px;display:grid;grid-template-columns:300px 1fr 70px;align-items:center;padding:14px 34px 14px 20px;text-align:left;border:5px solid transparent;width:100%}.big .r.noart{grid-template-columns:1fr 70px;padding-left:54px}.big .r .art{height:100%;min-height:0;padding:8px;max-height:420px;align-self:center}.big.ans .r{grid-template-columns:400px 1fr 70px}.big.ans .r.noart{grid-template-columns:1fr 70px}.big.ans .r.noart{max-height:300px}.big .r b{font-size:66px;font-weight:800;letter-spacing:-.04em;line-height:1.15;display:block}.big .r small{font-size:42px;color:#4b515c;font-weight:600;display:block;margin-top:8px}.big .r .ar{font-size:80px;color:#2f45ff;font-weight:700}.big .r .price{font-size:52px;display:block;margin-top:6px}
+.two{flex:none;display:grid;gap:22px;padding:0 40px 36px}.two.h{grid-template-columns:1fr 1fr}.two .cta,.two .ghost{height:168px;font-size:58px;border-radius:26px}.two .sm{height:118px;font-size:44px}
+.sofar{flex:none;margin:0 40px 28px;padding:24px 34px;border-radius:24px;background:#e9ecff;display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:42px;font-weight:700}.sofar .cta{height:110px;padding:0 38px;font-size:44px}
+/* ───── 여백 규칙 ─────
+   화면 좌우 --g, 칸 안쪽 --p. 사진 파일에는 여백이 없으므로 간격은 모두 여기서 정한다. */
+.k{--g:28px;--p:18px}.l2{--p:22px}.l3,.l4{--g:40px;--p:28px}
+.head{padding:0 var(--g)}.steps span{line-height:1}
+.blocks{padding:var(--p) var(--g) 14px;gap:14px}.l3 .blocks,.l4 .blocks{padding:0 var(--g) 24px}
+.k .card{padding:var(--p) 12px;justify-content:space-between}.k .card .art{margin:0 0 var(--p)}.card .tx{flex:none;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}.card .price{margin-top:6px;line-height:1.15}.card .hint{line-height:1.25;margin-top:4px}.l3 .card .price{margin-top:8px}.l3 .hh .tx{min-height:178px}.l3 .hh .art{margin-bottom:18px}
+.pick .card{justify-content:flex-start;padding:14px 18px}.pick .card .art{height:100%;margin:0}.pick .card>span{line-height:1.3}
+.k .tag{left:0;top:0;border-radius:14px 0 14px 0;padding:8px 14px;line-height:1.12;text-align:center}.badge{line-height:1}
+.banner{padding:0 40px}.banner b,.banner span{line-height:1.2}.banner .pic{top:16px;bottom:16px;height:auto;width:280px;right:36px}.banner.s{height:150px}.banner.s .pic{top:14px;bottom:14px;height:auto;width:220px}
+.row,.l2 .row{grid-template-columns:210px 1fr 150px;gap:28px;padding:0 0 0 28px}.l2 .row{grid-template-columns:260px 1fr 170px;gap:32px}.row .art,.l2 .row .art{padding:20px 0}.row>span:not(.go):not(.badge):not(.tag){line-height:1.2}.row small{margin:6px 0 10px}.row .go{height:calc(100% - 48px)}.row .badge{left:14px;right:auto;top:14px}.row .go i{line-height:58px}
+.tabs{grid-auto-flow:row;display:flex}.tabs button{flex:1 0 auto;padding:0 22px}.l2 .tabs{height:108px}.l2 .tabs button{font-size:34px;padding:0 20px}
+.rail button,.l2 .rail button{gap:12px}.rail .art,.ptabs .art{margin:0;width:100px;height:92px}.l2 .rail .art{height:104px;width:120px}.rail button,.ptabs button{line-height:1.15}.ptabs button{gap:12px}.l2 .ptabs button{letter-spacing:-.05em}
+.util button{gap:9px;line-height:1.1}
+.pager{height:78px;padding-top:14px}.l3 .pager{height:146px;padding-top:24px}.l4 .pager{height:186px;padding:0 var(--g) 32px;align-items:end}.l4 .pager div{height:122px;align-items:center}.l4 #grid{padding-bottom:28px}
+/* 장바구니 */
+.cart .list{padding:14px var(--g)}.cart .th,.cart .li{grid-template-columns:1fr 170px 130px 48px;gap:10px}.cart .th span:nth-child(3){text-align:right}.cart .li b,.cart .li small{line-height:1.25}.cart .sum div{padding:18px 24px 0}.cart .sum .clr{margin:4px 24px 0}
+.qty{gap:12px;line-height:1}.qty span{min-width:1.3em;text-align:center}.x{line-height:1;height:52px}
+.l3 .qty button,.l4 .qty button{border-color:var(--ink)!important;color:var(--ink)!important}
+.strip .top{padding:16px var(--g) 12px;align-items:center;line-height:1.2}.strip .items{padding:0 var(--g)}.strip .it{padding:14px 16px;gap:6px 14px;grid-template-columns:96px 1fr}.strip .it .art{height:78px}.strip .it b{line-height:1.2;max-height:66px;padding-right:30px}.strip .it .x{right:4px;top:4px;width:44px;height:44px}
+.k .bar{padding:22px var(--g);gap:24px}.bar .see{line-height:1.2}.bar .see b{line-height:1.15;margin-top:4px}
+/* 크게 · 천천히 */
+.top3{padding:32px var(--g) 0}.q{padding:34px var(--g) 32px}.l3 .q{padding:26px var(--g) 28px}.q small{margin-top:16px}
+.tiles{gap:24px;padding:0 var(--g) 32px}.tiles button{padding:var(--p);line-height:1.15}.tiles .art{margin-bottom:20px}
+.big{padding:0 var(--g) 32px;gap:24px}.big .r{grid-template-columns:250px 1fr 44px;gap:36px;padding:28px 36px}.big .r .art{padding:0;height:100%}.big .r>span:not(.ar),.big .r>b{line-height:1.2}.big .r small{margin-top:10px;line-height:1.25}.big .r .price{margin-top:12px;line-height:1.15}.big .r .ar{line-height:1;justify-self:end;text-align:right}
+.big .r.noart,.big.ans .r.noart{grid-template-columns:1fr 44px;padding:28px 36px 28px 44px}.big.ans .r{grid-template-columns:300px 1fr 44px}
+.big.cups{padding-bottom:40px}.big.cups .r{padding:40px 32px;gap:32px}.cups .food{object-position:bottom}
+.sofar{margin:0 var(--g) 24px;padding:20px 20px 20px 36px;line-height:1.2}.two{gap:20px;padding:0 var(--g) 32px}
+/* 고대비: 매장 색과 회색 바탕을 모두 끄고 검정·흰색·노랑만 쓴다. 사진 뒤만 흰색으로 남긴다 */
+.hc :is(.card,.row,.r,.tiles button,.opt,.off,.ghost,.pager button,.ex button,.pays button,.sofar,.bar,.cart,.strip,.strip .it,.dlg>div,.dlg .lv button,.tt,.done .no,.banner,.notice,.head .home,.fix,.pop .sheetfull,.of,.heard){background:#000!important;color:#fff!important}
+.hc :is(.card,.row,.r,.tiles button,.opt,.off,.ghost,.pager button,.ex button,.pays button,.sofar,.dlg .lv button,.banner,.heard){border:4px solid #fff!important}.hc .dlg>div{border-top:6px solid #fff}
+.hc :is(.card,.row,.r,.opt,.off,.ln,.li,.card,.dlg,.sofar) :is(b,span,small,.hint):not(.price,.p,.tag,.badge){color:#fff!important}.hc :is(.price,.p,.ar,.amt b,.see b,.q small,.dlg p,.dlg .off .price){color:#ffe04a!important}
+.hc .cta,.hc .on,.hc .opt.on,.hc .dlg .lv button.on,.hc .badge,.hc .tag,.hc .down,.hc .todo,.hc .go i{background:#ffe04a!important;color:#000!important}.hc .on :is(b,span,small,.p,.price,.hint){color:#000!important}.hc .cta:disabled,.hc button:disabled{background:#000!important;color:#a8a8a8!important;border-color:#777!important}.hc .cta :is(span,b){color:#000!important}
+.hc .r .art,.hc .tiles .art,.hc .card .art,.hc .off .art,.hc .ln .art{background:#fff!important;border-radius:18px;padding-block:10px}.hc .payic{background:none!important}.hc .payic svg{stroke:#ffe04a}.hc .skip{color:#fff}.hc .banner .pic{display:none}
+/* 낮춘 화면: 칸이 낮아지므로 사진을 왼쪽에, 글자를 오른쪽에 둔다 */
+.l3.low .tiles button{display:grid;grid-template-columns:42% 1fr;gap:20px;text-align:left;padding:16px 24px}.l3.low .tiles .art{height:100%;max-height:none;margin:0;padding:0}
+.dlg .hcb{height:132px;border-radius:26px;font-size:46px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:24px;line-height:1.2}.hcb i{width:56px;height:56px;border-radius:50%;background:linear-gradient(90deg,#000 50%,#fff 50%);border:4px solid #16181d;flex:none}.hc .hcb i{border-color:#fff}
+.hc .steps{background:#000;color:#fff}.hc .steps :is(span,i){color:#fff!important}.hc .steps i{background:#000;border:2px solid #fff}.hc .steps .now i{background:#ffe04a;color:#000!important}.hc .steps em{background:#fff}.hc :is(.qty button,.x){color:#fff!important;border-color:#fff!important}.hc .opts em{background:#000;color:#ffe04a;border:2px solid #ffe04a}.hc .r .payic{background:#000!important}.hc :is(.rail,.ptabs) button{background:#000;color:#fff}.hc :is(.rail,.ptabs) button.on{background:#ffe04a!important}.hc .rail{border-color:#fff}.hc .strip .it{border:3px solid #fff}.hc .btns .no{background:#000;color:#fff;border:4px solid #fff}
+.hc .row .art{height:calc(100% - 28px)!important;align-self:center;margin-left:14px}
+
+/* 품절 */
+.so .art{filter:grayscale(1);opacity:.4}.so b{color:#8a909a}.k .so .hint,.k .so small{color:#b3261e;font-weight:800;opacity:1}.hc .so .hint,.hc .so small{color:#ffe04a!important}.opt:disabled{background:#f1f2f6;color:#8a909a}
+/* 메뉴 칸의 온도 · 맵기, 품절된 선택, 넘겨받은 주문, 아래에 더 있음 */
+.card .ft{font-size:.82em;font-weight:600;color:var(--sub);line-height:1.2;margin-top:4px;white-space:nowrap}.card .ft.ho{color:#b3261e;font-weight:700}.l2 .card .ft{font-size:28px;letter-spacing:-.03em}.hc .card .ft{color:#fff!important}
+/* 화면을 낮추면 종류 이름만 남겨 끝까지 보이게 한다 */
+.low .rail .art{display:none}.low .rail button{min-height:84px}
+/* 화면을 낮추면 칸도 낮아진다. 이름만 두 줄 안에 보인다 */
+.l3.low .tiles button{grid-template-columns:28% 1fr}.l3.low .tiles small{display:none}
+/* 광고 글과 음식 사진이 닿지 않게 한다 */
+.poster .pic{width:560px;height:620px}
