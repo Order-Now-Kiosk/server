@@ -44,6 +44,19 @@ const errorAnswer = (c: Ctx, e: unknown): Response => {
 app.onError((e, c) => errorAnswer(c, e))
 app.notFound(c => errorAnswer(c, new ApiError('NOT_FOUND')))
 
+/* ── 실시간 연결. 브라우저는 여기에 헤더를 못 넣어서 토큰이 Sec-WebSocket-Protocol 로 온다 ── */
+app.get('/v1/stores/:storeId/events', async c => {
+  const op = contract.operations.find(o => o.id === 'openEvents')!, storeId = c.req.param('storeId')
+  c.set('op', op.id)
+  const protocols = (c.req.header('sec-websocket-protocol') ?? '').split(',').map(p => p.trim())
+  const actor = await authorize(c.env, op, protocols.find(p => p.startsWith('bearer.'))?.slice(7), storeId, Date.now())
+  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket' || !protocols.includes('ordernow.v1') || actor?.kind !== 'DEVICE') return fail('NOT_FOUND')
+  const after = c.req.query('after')
+  if (after !== undefined && !/^\d{1,15}$/.test(after)) invalid('after', '숫자여야 해요')
+  const request: SocketRequest = { actor, storeId, after: after === undefined ? null : Number(after) }
+  return hubOf(c.env, storeId).fetch('https://hub/events', { headers: { upgrade: 'websocket', [SOCKET_HEADER]: encodeURIComponent(JSON.stringify(request)) } })
+})
+
 /* ── 계약에 있는 API ── */
 async function answer(c: Ctx, op: Operation): Promise<Response> {
   const { env } = c, now = Date.now(), params = { ...c.req.param() } as Record<string, string>
