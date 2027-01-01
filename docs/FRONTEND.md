@@ -4,6 +4,13 @@
 
 ## 키오스크 화면 붙이기
 
+**함께 쓰는 개발 서버**가 늘 켜져 있습니다. 아무것도 설치하지 않고 이 주소만 열면 됩니다.
+
+- 서버 주소: `https://ordernow-server-dev.order-now-server.workers.dev`
+- 키오스크 화면을 붙인 주소: <https://order-now-kiosk.github.io/kiosk/?store=coffee&api=https://ordernow-server-dev.order-now-server.workers.dev>
+
+여러 사람이 같은 매장을 함께 쓰므로 남의 주문이 번호판에 보일 수 있습니다. 혼자 써 보려면 내 컴퓨터에서 켭니다.
+
 1. 서버를 켭니다. ([README](../README.md)의 "내 컴퓨터에서 켜기")
 2. `kiosk` 레포에서 `npm run dev`
 3. `http://127.0.0.1:5173/?store=coffee&api=http://127.0.0.1:8787`
