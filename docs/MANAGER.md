@@ -109,6 +109,22 @@
 - 금액은 늘 서버가 공개된 메뉴판으로 다시 셈합니다. 고르는 사이 값이 바뀌면 손님에게 `QUOTE_CHANGED`로 다시 확인받습니다.
 - 꼭 골라야 하는 묶음의 선택지가 모두 품절이면 그 메뉴는 담기지 않습니다(`SOLD_OUT`).
 
+## 배치 편집과 공개
+
+| 할 일 | API |
+|---|---|
+| 시안 열기 | `GET /v1/stores/{storeId}/layout-draft` |
+| 시안 저장 | `PUT …/layout-draft` (`If-Match`에 `draftRevision`) |
+| 공개 | `POST …/layouts/publish` |
+| 공개했던 배치들 (최근 20개) | `GET …/layouts` |
+| 예전 배치를 시안으로 | `POST …/layouts/{layoutVersion}/restore` (`If-Match`에 지금 `draftRevision`) |
+
+- 시안은 지점마다 하나입니다. 아직 안 고쳤으면 공개된 배치가 그대로 오고 `draftRevision`은 1입니다.
+- 규칙에 걸려도 저장은 되고 `problems`에 나옵니다. 흰 글자와의 대비 4.5:1, 메뉴 자리(`menu`) 꼭 하나(`PROTECTED_AREA`), 블록 번호가 겹치지 않기, 메뉴판에 있는 메뉴와 선택지만 가리키기를 봅니다. 글자 수나 블록 수(5개까지)를 넘으면 저장부터 `INVALID_REQUEST`입니다.
+- 공개할 때는 화면이 보고 있던 `draftRevision`, `expectedLayoutVersion`, `catalogVersion`을 함께 보냅니다. 그 사이 바뀐 것이 있으면 차례로 `LAYOUT_CHANGED`, `DRAFT_CHANGED`, `MENU_CHANGED`가 옵니다.
+- 예전 배치를 가져와도 바로 공개되지 않습니다. 지금 메뉴판으로 다시 검사한 시안이 됩니다.
+- **메뉴와 배치가 서로를 막습니다.** 공개된 배치가 가리키는 메뉴를 내리려면 배치부터 바꿔 공개해야 합니다.
+
 ## 매장 설정
 
 - 읽기(`GET …/settings`)는 점장, 고치기(`PUT …/settings`)는 점주가 합니다.

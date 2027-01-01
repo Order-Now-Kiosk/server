@@ -129,3 +129,20 @@ export function layoutMenuProblems(layout: Layout, catalog: Pick<Catalog, 'items
     }),
   ]
 }
+
+/** 흰 글자와의 대비(WCAG)가 4.5:1 이상인지 */
+function isReadable(color: string): boolean {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 1.05 / (0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05) >= 4.5
+}
+/** 배치의 모든 규칙. 메뉴 자리를 없앤 것은 PROTECTED_AREA */
+export function layoutProblems(layout: Layout, catalog: Pick<Catalog, 'items' | 'groups'>): FieldError[] {
+  const colors = [['color', layout.color], ['poster.bg', layout.poster.bg], ...layout.blocks.flatMap((b, n) => (b.type === 'banner' ? [[`blocks[${n}].bg`, b.bg]] : []))] as [string, string][]
+  const ids = layout.blocks.map(b => b.id)
+  return [
+    ...colors.filter(([, color]) => !isReadable(color)).map(([field]) => problem(field, 'LAYOUT_INVALID', '흰 글자가 잘 안 보이는 색이에요')),
+    ...ids.flatMap((id, n) => (ids.indexOf(id) < n ? [problem(`blocks[${n}].id`, 'LAYOUT_INVALID', '같은 번호가 있어요')] : [])),
+    ...(layout.blocks.filter(b => b.type === 'menu').length === 1 ? [] : [problem('blocks', 'PROTECTED_AREA', '메뉴 자리는 꼭 하나 있어야 해요')]),
+    ...layoutMenuProblems(layout, catalog),
+  ]
+}
