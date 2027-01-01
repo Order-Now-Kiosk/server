@@ -16,4 +16,11 @@ describe('API 문서', () => {
   it('계약의 API 를 빠짐없이 보여 준다', async () => {
     expect((await operations()).map(o => o.operationId).sort()).toEqual(contract.operations.map(o => o.id).sort())
   })
+  it('준비 중이라고 적은 것과 정말로 안 되는 것이 같다', async () => {
+    for (const o of await operations()) {
+      const r = await exports.default.fetch(`https://api.test${o.path.replace(/\{\w+\}/g, 'x')}`, { method: o.method })
+      const missing = r.headers.get('x-ordernow-note')?.startsWith('not-implemented-yet') ?? false
+      expect(o.summary.startsWith(NOT_READY), `${o.operationId} ${r.status}`).toBe(missing)
+    }
+  })
 })
