@@ -172,6 +172,16 @@ CREATE INDEX help_by_session ON help_requests (session_id);
 
 CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
 
+CREATE TABLE device_state (
+  device_id       TEXT PRIMARY KEY,
+  label           TEXT NOT NULL,
+  app_version     TEXT NOT NULL,
+  health          TEXT NOT NULL,
+  problem         TEXT NOT NULL,
+  revision        INTEGER NOT NULL,
+  last_seen_at    INTEGER NOT NULL
+);
+
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
 CREATE TABLE events (
   seq             INTEGER PRIMARY KEY AUTOINCREMENT,
