@@ -68,5 +68,12 @@ describe('기기 토큰', () => {
     await k.call('GET', '/v1/stores/coffee/stock')
   })
 
+  it('끊은 기기는 바로 막힌다', async () => {
+    const k = await kiosk()
+    await env.DB.prepare('UPDATE devices SET revoked_at = ? WHERE device_id = ?').bind(Date.now(), k.id).run()
+    await k.fails('DEVICE_REVOKED', 'POST', '/v1/sessions', { storeId: 'coffee', channel: 'KIOSK' })
+    await k.fails('UNAUTHENTICATED', 'GET', '/v1/stores/coffee/stock')
+    await k.fails('DEVICE_REVOKED', 'POST', `/v1/devices/${k.id}/token`, await k.signed())
+  })
 })
 
