@@ -45,6 +45,20 @@ function placeOrder(x: HubContext, cart: CartData, fulfillment: Fulfillment): st
   return orderId
 }
 
+/* ── 접수와 번호 ── */
+const FIRST_NUMBER = 101, LAST_NUMBER = 999
+/** 영업일마다 101 부터. 아직 안 찾아간 번호는 건너뛴다 */
+function nextNumber(x: HubContext): number {
+  const inUse = new Set(x.sql.all<{ number: number }>('SELECT number FROM tickets WHERE open = 1').map(t => t.number))
+  let n = x.sql.one<{ last_number: number }>('SELECT last_number FROM ticket_counter WHERE business_date = ?', x.businessDate)?.last_number ?? FIRST_NUMBER - 1
+  for (let tries = FIRST_NUMBER; tries <= LAST_NUMBER; tries++) {
+    n = n >= LAST_NUMBER ? FIRST_NUMBER : n + 1
+    if (inUse.has(n)) continue
+    x.sql.run('INSERT INTO ticket_counter (business_date, last_number) VALUES (?1, ?2) ON CONFLICT (business_date) DO UPDATE SET last_number = ?2', x.businessDate, n)
+    return n
+  }
+  throw new Error('쓸 수 있는 번호가 없습니다')
+}
 
 const answer = (x: HubContext, orderId: string, status = 200): [number, Order] => [status, orderView(x, orderId)]
 export const orderHandlers = {
