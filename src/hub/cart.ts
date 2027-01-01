@@ -146,4 +146,28 @@ export const cartHandlers = {
     return cart.status === 'CLOSED' ? fail('SESSION_EXPIRED') : [200, cartView(x, cart)]
   },
 
+  changeCart(x, { params, body }) {
+    const c = body as CartCommand, cart = editableCart(x, params.cartId!)
+    const order = openOrderOf(x, cart.cartId)
+    if (order && liveAttempt(x, order.order_id)) fail('PAYMENT_IN_PROGRESS')
+    /* 손님이 본 장바구니와 지금 것이 다르면 아무것도 바꾸지 않는다 */
+    if (c.expectedRevision !== cart.revision) fail('CART_CHANGED', { currentRevision: cart.revision })
+
+    const before = snapshot(cart)
+    let last: Line | null = null
+    if (c.op === 'UNDO') undo(x, cart, c.undoOf)
+    else if (c.op === 'MANY') c.commands.forEach((step, i) => { last = apply(x, cart, step, `commands[${i}]`) ?? last })
+    else last = apply(x, cart, c, '')
+    if (last && !cart.lines.includes(last)) last = null
+
+    /* 금액을 확인한 뒤에 메뉴를 바꿨다. 그 주문은 닫고 다시 확인하게 한다 */
+    if (order) cancelUnpaidOrder(x, order, 'customer.changed', 'CART_CHANGED')
+    cart.revision++
+    const line = last as Line | null, counts = ['ADD', 'SET_QUANTITY', 'MANY'].includes(c.op)
+    const addedQuantity = line && counts ? Math.max(0, line.quantity - (byId(before.lines, line.lineId)?.quantity ?? 0)) : 0
+    cart.lastChange = c.op === 'UNDO' ? null : { actionId: c.actionId, lineId: line?.lineId ?? null, addedQuantity }
+    saveCart(x, cart)
+    x.sql.insert('cart_actions', { cart_id: cart.cartId, action_id: c.actionId, op: c.op, before: JSON.stringify(before), after: JSON.stringify(snapshot(cart)) })
+    return [200, cartView(x, cart)]
+  },
 } satisfies Record<string, HubHandler>
