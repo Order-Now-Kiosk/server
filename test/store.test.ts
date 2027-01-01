@@ -38,6 +38,11 @@ describe('주문 번호', () => {
     expect((await accept(t, (await paid(k, 'burger', cola)).order)).ticket!.number).toBe(101)
   })
 
+  it('새벽 2시 주문은 어제 것이고, 5시부터 오늘 것이다', () => {
+    expect(businessDate(Date.parse('2026-12-31T17:00:00Z'), '05:00')).toBe('2026-12-31')
+    expect(businessDate(Date.parse('2026-12-31T19:59:59Z'), '05:00')).toBe('2026-12-31')
+    expect(businessDate(Date.parse('2026-12-31T20:00:00Z'), '05:00')).toBe('2027-01-01')
+  })
 })
 
 const firstPlain = async (k: Awaited<ReturnType<typeof kiosk>>, storeId: string) =>
