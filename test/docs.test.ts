@@ -23,4 +23,8 @@ describe('API 문서', () => {
       expect(o.summary.startsWith(NOT_READY), `${o.operationId} ${r.status}`).toBe(missing)
     }
   })
+  it('누가 부를 수 있는지 적는다', async () => {
+    const start = (await operations()).find(o => o.operationId === 'startSession')!
+    expect(start.description).toContain('키오스크')
+  })
 })
