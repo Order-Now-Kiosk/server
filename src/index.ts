@@ -57,6 +57,16 @@ app.get('/v1/stores/:storeId/events', async c => {
   return hubOf(c.env, storeId).fetch('https://hub/events', { headers: { upgrade: 'websocket', [SOCKET_HEADER]: encodeURIComponent(JSON.stringify(request)) } })
 })
 
+/* ── 다른 주소(키오스크 화면)의 브라우저가 부를 수 있게 한다. 쿠키를 쓰지 않고 토큰만 보므로 어느 주소든 받는다 ── */
+app.use(cors({
+  origin: '*',
+  allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  allowHeaders: ['authorization', 'content-type', 'idempotency-key', 'if-match', 'if-none-match', 'x-client'],
+  exposeHeaders: ['etag', 'x-ordernow-note'],
+  maxAge: 86400,
+}))
+app.use(bodyLimit({ maxSize: 64 * 1024, onError: c => errorAnswer(c as Ctx, new ApiError('INVALID_REQUEST', { errors: [{ field: '', code: 'INVALID_REQUEST', message: '본문이 너무 커요' }] })) }))
+
 /* ── 계약에 있는 API ── */
 async function answer(c: Ctx, op: Operation): Promise<Response> {
   const { env } = c, now = Date.now(), params = { ...c.req.param() } as Record<string, string>
