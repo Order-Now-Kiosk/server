@@ -35,6 +35,11 @@ const jobs: NextJob[] = [
     const o = sql.one<OrderRow>("SELECT * FROM orders WHERE status = 'ACCEPTANCE_PENDING' ORDER BY nudge_at LIMIT 1")
     return o && { at: o.nudge_at!, run: x => nudgeStaff(x, o) }
   },
+  /* 품절을 푼다 */
+  sql => {
+    const s = sql.one<{ target_key: string; until: number }>('SELECT * FROM stock WHERE sold_out = 1 AND until IS NOT NULL ORDER BY until LIMIT 1')
+    return s && { at: s.until, run: x => void changeStock(x, s.target_key, false, null) }
+  },
 ]
 
 /** 다음에 할 일. more 는 모의 직원처럼 더 넣는 일 */
