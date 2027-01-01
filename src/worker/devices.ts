@@ -193,9 +193,8 @@ export const listStaff: WorkerHandler = async ({ env, params }) => {
 
 const PIN_TRIES = 5, PIN_LOCK = 10 * MINUTE
 
-/** PIN 으로 직원 화면을 연다. 5번 틀리면 10분 막는다 */
-export const unlockStaff: WorkerHandler = async ({ env, actor, body, now }) => {
-  const { staffId, pin } = body as { staffId: string; pin: string }, tablet = storeActor(actor), { storeId } = tablet
+/** PIN 이 맞는지 본다. 5번 틀리면 10분 막는다 */
+export async function checkPin(env: Env, storeId: string, staffId: string, pin: string, now: number): Promise<{ display_name: string; role: StaffRole }> {
   /* 맞는지 보기 전에 시도 횟수부터 올린다. 한꺼번에 여러 번 보내도 다섯 번을 넘길 수 없다 */
   const s = await env.DB.prepare(
     `UPDATE staff_members SET
@@ -210,6 +209,13 @@ export const unlockStaff: WorkerHandler = async ({ env, actor, body, now }) => {
   }
   if (!sameText(s.pin_hash, await hashPin(env.PIN_SECRET, staffId, pin))) fail('PIN_REJECTED', s.locked_until > now ? { retryAfterSec: PIN_LOCK / 1000 } : {})
   await env.DB.prepare('UPDATE staff_members SET pin_fails = 0, locked_until = 0 WHERE staff_id = ?').bind(staffId).run()
+  return s
+}
+
+/** PIN 으로 직원 화면을 연다 */
+export const unlockStaff: WorkerHandler = async ({ env, actor, body, now }) => {
+  const { staffId, pin } = body as { staffId: string; pin: string }, tablet = storeActor(actor), { storeId } = tablet
+  const s = await checkPin(env, storeId, staffId, pin, now)
   const tokens = await signToken(env.TOKEN_SECRET, { kind: 'STAFF', sub: staffId, storeId, role: s.role, deviceId: tablet.id }, now)
   return { status: 200, body: { tokens, displayName: s.display_name, role: s.role } }
 }

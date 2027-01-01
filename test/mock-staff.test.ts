@@ -1,8 +1,8 @@
 // 모의 직원(MOCK_STAFF=on): 직원 화면이 없어도 주문이 끝까지 간다
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { HelpRequest, Order } from '../src/generated/schema'
-import { callStaff, kiosk, ordered, paid, pass, pay } from './lib/world'
+import type { HelpRequest, Order, Refund } from '../src/generated/schema'
+import { callStaff, kiosk, member, ordered, paid, pass, pay } from './lib/world'
 
 const SECOND = 1000
 beforeEach(() => {
@@ -33,4 +33,8 @@ it('현금을 받고, 부르면 온다', async () => {
   expect(await k.call('GET', `/v1/orders/${order.orderId}/payments/${attempt.attemptId}`)).toMatchObject({ status: 'SUCCEEDED' })
   await pass(4 * SECOND)
   await feed.waitFor('help.changed', e => e.entityId === help.body.helpId && e.data.status === 'DONE')
+
+  const r = await (await member('MANAGER')).call<Refund>('POST', `/v1/orders/${order.orderId}/refunds`, { attemptId: attempt.attemptId, amountWon: order.totalWon, reason: 'CUSTOMER_REQUEST', pin: '000000' })
+  await pass(8 * SECOND)
+  await feed.waitFor('refund.changed', e => e.data.refundId === r.refundId && e.data.status === 'SUCCEEDED')
 })

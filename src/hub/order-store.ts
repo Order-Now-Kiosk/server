@@ -1,6 +1,6 @@
 // 주문과 결제 시도를 읽고, 보일 모양으로 바꾸고, 바뀐 것을 알린다
-import type { Options, Order, OrderStatus, PaymentAttempt, PaymentStatus } from '../generated/schema'
-import { iso, SECOND } from '../lib/time'
+import type { Options, Order, OrderStatus, PaymentAttempt, PaymentStatus, Refund } from '../generated/schema'
+import { iso, koreanTime, SECOND } from '../lib/time'
 import type { Fulfillment } from './cart-store'
 import type { Audience, HubContext } from './context'
 
@@ -13,6 +13,10 @@ export interface AttemptRow {
   attempt_id: string; order_id: string; method: 'TERMINAL_CARD' | 'CASH'; status: PaymentStatus; revision: number; amount_won: number
   terminal_id: string | null; terminal_tx_id: string | null; approval_no: string | null; approved_at: number | null; card_name: string | null; masked_pan: string | null
   decline_code: string | null; created_at: number; read_at: number | null; unknown_at: number | null; finished_at: number | null
+}
+export interface RefundRow {
+  refund_id: string; order_id: string; attempt_id: string; conflict_id: string | null; amount_won: number; status: Refund['status']; revision: number; reason: string
+  created_at: number; finished_at: number | null
 }
 interface OrderLineRow {
   line_no: number; item_id: string; name: string; easy_name: string; options: string; option_labels: string; easy_option_labels: string; ticket_notes: string
@@ -47,8 +51,31 @@ export const attemptView = (x: HubContext, a: AttemptRow): PaymentAttempt => ({
   createdAt: iso(a.created_at), finishedAt: iso(a.finished_at), nextInquiryAt: nextInquiryAt(x, a),
 })
 
+export const refundView = (r: RefundRow): Refund => ({
+  refundId: r.refund_id, orderId: r.order_id, attemptId: r.attempt_id, amountWon: r.amount_won, status: r.status, reason: r.reason,
+  createdAt: iso(r.created_at), finishedAt: iso(r.finished_at),
+})
+/** 이 주문의 마지막 환불. 살아 있는 주문에 잘못 붙은 승인을 돌려준 것은 주문의 환불이 아니다 */
+const refundOf = (x: HubContext, o: OrderRow) =>
+  x.sql.one<RefundRow>(`SELECT * FROM refunds WHERE order_id = ? ${o.status === 'CANCELLED' ? '' : 'AND conflict_id IS NULL'} ORDER BY rowid DESC LIMIT 1`, o.order_id)
+
+export interface TerminalRefund { terminalTxId: string; approvalNo: string; approvedOn: string }
+/** 단말기에 취소를 보낼 때 쓰는 원래 승인. 현금이거나 승인 번호를 모르면 null 이고 직원이 직접 한다 */
+export function terminalRefund(x: HubContext, r: RefundRow): TerminalRefund | null {
+  const t = x.sql.one<{ terminal_tx_id: string | null; approval_no: string | null; approved_at: number | null }>(
+    r.conflict_id ? 'SELECT * FROM payment_conflicts WHERE conflict_id = ?' : "SELECT * FROM payment_attempts WHERE attempt_id = ? AND method = 'TERMINAL_CARD'", r.conflict_id ?? r.attempt_id,
+  )
+  return t?.terminal_tx_id ? { terminalTxId: t.terminal_tx_id, approvalNo: t.approval_no ?? '', approvedOn: koreanTime(t.approved_at ?? r.created_at).slice(0, 10) } : null
+}
+/** 끊겼다 다시 붙은 키오스크가 단말기로 마저 취소할 것 */
+export const refundsToSend = (x: HubContext, deviceId: string) =>
+  x.sql.all<RefundRow>("SELECT r.* FROM refunds r JOIN orders o USING (order_id) WHERE r.status = 'PENDING' AND o.device_id = ? ORDER BY r.rowid", deviceId).flatMap(r => {
+    const terminal = terminalRefund(x, r)
+    return terminal ? [{ refundId: r.refund_id, orderId: r.order_id, amountWon: r.amount_won, terminal }] : []
+  })
+
 export function orderView(x: HubContext, orderId: string): Order {
-  const o = findOrder(x, orderId)!
+  const o = findOrder(x, orderId)!, refund = refundOf(x, o)
   const payment = paidAttempt(x, orderId) ?? x.sql.one<AttemptRow>('SELECT * FROM payment_attempts WHERE order_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1', orderId)
   return {
     orderId: o.order_id, storeId: x.store.storeId, storeLabel: x.storeLabel, channel: o.channel, fulfillment: o.fulfillment, status: o.status, revision: o.revision,
@@ -57,13 +84,14 @@ export function orderView(x: HubContext, orderId: string): Order {
       optionLabels: JSON.parse(l.option_labels) as string[], easyOptionLabels: JSON.parse(l.easy_option_labels) as string[],
       quantity: l.quantity, unitPriceWon: l.unit_price_won, lineAmountWon: l.line_amount_won,
     })),
-    totalWon: o.total_won, payment: payment && attemptView(x, payment), refund: null, ticket: ticketOf(x, orderId), recallCount: o.recall_count,
+    totalWon: o.total_won, payment: payment && attemptView(x, payment), refund: refund && refundView(refund), ticket: ticketOf(x, orderId), recallCount: o.recall_count,
     deviceLabel: o.device_label, createdAt: iso(o.created_at), paidAt: iso(o.paid_at), acceptedAt: iso(o.accepted_at), readyAt: iso(o.ready_at),
   }
 }
 
 /* ── 알리기 ── */
 export const kioskOf = (o: OrderRow): Audience | null => (o.device_id ? `kiosk:${o.device_id}` : null)
+export const everyone = (o: OrderRow): (Audience | null)[] => [kioskOf(o), 'staff', 'display']
 
 /** 직원 화면에 새 주문을 알린다. 직원 화면이 받았다고 답해야(acceptOrder) 번호가 나온다 */
 export function emitPaid(x: HubContext, o: OrderRow): void {

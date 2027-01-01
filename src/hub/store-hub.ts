@@ -39,7 +39,7 @@ const CONFIG_MS = 10 * SECOND
 /** 한 번에 처리할 밀린 일의 수 */
 const MAX_JOBS = 200
 /** 주소에 오는 번호와, 그것이 있는 표 */
-const OWNED = [['orderId', 'orders', 'order_id'], ['helpId', 'help_requests', 'help_id'], ['conflictId', 'payment_conflicts', 'conflict_id']] as const
+const OWNED = [['orderId', 'orders', 'order_id'], ['helpId', 'help_requests', 'help_id'], ['conflictId', 'payment_conflicts', 'conflict_id'], ['refundId', 'refunds', 'refund_id']] as const
 const CLOSE_EXPIRED = 4401
 /** 밀린 일을 하다 오류가 났거나 D1 이 답하지 않으면 이만큼 뒤에 다시 한다 */
 const RETRY_MS = 30 * SECOND

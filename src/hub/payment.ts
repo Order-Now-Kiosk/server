@@ -11,7 +11,7 @@ import { sessionOf, touch } from './session-store'
 import { soldOutList, soldOutPart } from './stock'
 
 export const findAttempt = (x: HubContext, attemptId: string) => x.sql.one<AttemptRow>('SELECT * FROM payment_attempts WHERE attempt_id = ?', attemptId)
-function myAttempt(x: HubContext, params: Record<string, string>): [OrderRow, AttemptRow] {
+export function myAttempt(x: HubContext, params: Record<string, string>): [OrderRow, AttemptRow] {
   const o = myOrder(x, params.orderId!), a = findAttempt(x, params.attemptId!)
   return a?.order_id === o.order_id ? [o, a] : fail('NOT_FOUND')
 }
@@ -41,7 +41,7 @@ const readCard = (x: HubContext, o: OrderRow, a: AttemptRow) => move(x, o, a, 'b
 /** 30초 동안 결과가 없다. 실패로 치지 않는다. 손님 카드에서 돈이 나갔을 수 있다 */
 export const loseResult = (x: HubContext, o: OrderRow, a: AttemptRow) => move(x, o, a, 'no_result', 'UNKNOWN', { unknown_at: x.now })
 
-function failAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: string, declineCode: string | null = null): void {
+export function failAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: string, declineCode: string | null = null): void {
   move(x, o, a, event, 'FAILED', { decline_code: declineCode, finished_at: x.now })
   /* 결과를 기다리는 사이 손님이 떠났으면 주문도 닫는다 */
   if (sessionOf(x, o.session_id).status !== 'ACTIVE') cancelUnpaidOrder(x, o, 'session.ended', 'LEFT')
@@ -49,7 +49,7 @@ function failAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: string, d
 
 interface Approval { terminal_id: string; terminal_tx_id: string | null; approval_no: string | null; approved_at: number; card_name: string | null; masked_pan: string | null }
 /** 돈을 받았다. 주문은 직원 화면이 받았다고 답하기를 기다린다 */
-export function succeed(x: HubContext, o: OrderRow, a: AttemptRow, event: string, approval?: Approval): void {
+export function succeed(x: HubContext, o: OrderRow, a: AttemptRow, event: string, approval?: Partial<Approval>): void {
   move(x, o, a, event, 'SUCCEEDED', { approved_at: x.now, ...approval, finished_at: x.now })
   const paid = moveOrderTo(x, o, 'payment.succeeded', 'ACCEPTANCE_PENDING', { paid_at: x.now, nudges: 0, nudge_at: x.now + 2 * SECOND })
   const cart = loadCart(x, o.cart_id)!

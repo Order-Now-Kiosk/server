@@ -63,6 +63,10 @@
 - 오류는 늘 `{code, message, requestId}`입니다. `message`는 손님에게 보여도 되는 문장입니다. 문제를 물을 때 `requestId`를 알려 주세요.
 - 기기의 시계가 1분 넘게 틀리면 토큰을 못 받습니다(`UNAUTHENTICATED`).
 
+## 환불할 때 키오스크가 할 일
+
+점장이 환불을 누르면 **결제한 그 키오스크**에 `refund.changed`(`PENDING`)가 가고, 카드 결제면 `terminal`에 처음 승인 정보가 들어 있습니다. 단말기에 취소를 보낸 뒤 `POST /v1/refunds/{refundId}/result`로 `REFUNDED`나 `REJECTED`를 올립니다. 꺼져 있었으면 다시 붙을 때 `snapshot.refunds`에 남은 것이 옵니다. 같은 `refundId`를 두 번 받아도 단말기에는 한 번만 보내야 합니다.
+
 ## 모의 직원
 
 직원 태블릿 화면이 아직 없어서 서버가 직원 일을 대신합니다(`MOCK_STAFF=on`).
@@ -72,7 +76,7 @@
 | 주문 접수 → 번호 | 1.2초 |
 | 음식 나왔어요 | 접수하고 20초 |
 | 찾아감 | 나오고 3분 |
-| 현금 받음 | 8초 |
+| 현금 받음, 현금 돌려줌 | 8초 |
 | 부르면 감 → 도와드림 | 4초 → 12초 |
 
 직원 화면을 만들 때는 `.dev.vars`에서 `MOCK_STAFF=off`로 바꾸면 직접 눌러 볼 수 있습니다.
@@ -82,7 +86,7 @@
 - 기기·직원: registerDevice, issueDeviceToken, reportHealth, listStaff, unlockStaff
 - 메뉴: getCatalog, getLayout, getStock, setStock
 - 장바구니: startSession, endSession, getCart, changeCart
-- 주문·결제: createOrder, getOrder, getReceipt, cancelUnpaidOrder, startPayment, getPayment, reportPaymentResult, cancelPayment, confirmCash
+- 주문·결제: createOrder, getOrder, getReceipt, cancelUnpaidOrder, startPayment, getPayment, reportPaymentResult, cancelPayment, confirmCash, reportRefundResult
 - 매장: listStoreOrders, acceptOrder, moveOrder, recallOrder, getBoard, openEvents
 - 도움: callStaff, listHelp, claimHelp, completeHelp, cancelHelp
 
