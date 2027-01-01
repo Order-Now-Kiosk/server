@@ -60,3 +60,27 @@ export const registerDevice: WorkerHandler = async ({ env, body, key, now }) => 
   return known ? { status: 201, body: deviceView(known) } : fail('CODE_REJECTED')
 }
 
+/** 기기가 개인키로 서명한 글을 보고 15분짜리 토큰을 준다 */
+export const issueDeviceToken: WorkerHandler = async ({ env, params, body, now }) => {
+  const deviceId = params.deviceId!, { signedAt, nonce, signature } = body as { signedAt: string; nonce: string; signature: string }
+  const d = await env.DB.prepare('SELECT store_id, kind, public_key, revoked_at FROM devices WHERE device_id = ?').bind(deviceId)
+    .first<{ store_id: string; kind: DeviceKind; public_key: string; revoked_at: number | null }>()
+  if (!d || d.revoked_at !== null) return fail('DEVICE_REVOKED')
+  if (Math.abs(Date.parse(signedAt) - now) > MINUTE) fail('UNAUTHENTICATED')
+
+  const [x, y] = d.public_key.split('.') as [string, string]
+  const message = bytes(`${deviceId}.${signedAt}.${nonce}`)
+  const ok = await importPublicKey(x, y)
+    .then(k => crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, fromBase64Url(signature), message))
+    .catch(() => false)
+  if (!ok) fail('UNAUTHENTICATED')
+
+  /* 서명을 엿본 사람이 그대로 다시 보내지 못하게 한 번 쓴 값을 적어 둔다 */
+  const [, used] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM device_nonces WHERE device_id = ? AND expires_at < ?').bind(deviceId, now),
+    env.DB.prepare('INSERT INTO device_nonces (device_id, nonce, expires_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(deviceId, nonce, now + 3 * MINUTE),
+  ])
+  if (!used!.meta.changes) fail('UNAUTHENTICATED')
+  return { status: 200, body: await signToken(env.TOKEN_SECRET, { kind: 'DEVICE', sub: deviceId, storeId: d.store_id, role: d.kind }, now) }
+}
+
