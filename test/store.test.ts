@@ -143,5 +143,12 @@ describe('실시간 알림', () => {
     await vi.waitFor(() => expect(kept.closed).toMatchObject({ code: 4401 }))
   })
 
+  it('토큰이 없거나 다른 지점이면 연결하지 않는다', async () => {
+    const k = await kiosk(), open = (storeId: string, token: string) =>
+      exports.default.fetch(`https://api.test/v1/stores/${storeId}/events`, { headers: { upgrade: 'websocket', 'sec-websocket-protocol': `ordernow.v1, bearer.${token}` } })
+    expect((await open('coffee', 'x')).status).toBe(401)
+    expect((await open('burger', k.token!)).status).toBe(403)
+  })
+
 })
 
