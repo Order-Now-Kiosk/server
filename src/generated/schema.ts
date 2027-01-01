@@ -105,6 +105,7 @@ export type Item = {
   tag: string | null
   /** true 면 수량 단추를 숨긴다. 전골처럼 인원으로 양을 고르는 상품 */
   hideQuantity: boolean
+  /** 한 줄에 담을 수 있는 개수. 넘으면 QUANTITY_LIMIT. 화면은 이 수에서 ＋를 끈다 */
   maxQuantity: number
   /** 기본 사진. Catalog.photos 의 번호. 없으면 사진 자리에 이름만 크게 쓴다 */
   photoId: string | null
@@ -228,7 +229,7 @@ export type Layout = {
   }>
 }
 
-/** 이 기기에서 지금 새 주문을 받는지. 서버가 한 곳에서 정하고 StoreSummary.open, startSession, createOrder 도 같은 답을 쓴다. 위에서부터 먼저 맞는 것이 까닭이다. STORE_PAUSED 매장을 멈췄다(settings.paused), CLOSED_DATE 따로 정한 쉬는 날(closedDates), OUT_OF_HOURS 영업시간 밖(hours), DEVICE_PAUSED 이 키오스크만 멈췄다. 날짜와 시간은 지점 시각대로 본다. DEVICE_PAUSED 는 그 키오스크의 startSession 만 막는다 */
+/** 이 기기에서 지금 새 주문을 받는지. 서버가 한 곳에서 정하고 StoreSummary.open, startSession, createOrder 도 같은 답을 쓴다. 위에서부터 먼저 맞는 것이 까닭이다. STORE_PAUSED 매장을 멈췄다(settings.paused), CLOSED_DATE 따로 정한 쉬는 날(closedDates), OUT_OF_HOURS 영업시간 밖(hours), DEVICE_PAUSED 이 키오스크만 멈췄다. 날짜와 시간은 한국 시각(Asia/Seoul)으로 본다. DEVICE_PAUSED 는 그 키오스크의 startSession 만 막는다 */
 export type Accepting = {
   open: boolean
   reason: "STORE_PAUSED" | "CLOSED_DATE" | "OUT_OF_HOURS" | "DEVICE_PAUSED" | null
@@ -699,6 +700,7 @@ export type VoiceResult = {
   speak: string
   askedText: string
 } | {
+  /** 못 알아들었다. 화면에는 창도 안내 말도 내지 않고 떠 있던 것을 그대로 둔다. 소리로 주문하는 손님에게만 speak 를 읽는다. title 과 text 는 보이지 않는다 */
   next: "RETRY"
   utteranceId: string
   /** 화면에 보여 줄, 들은 말 */
@@ -795,10 +797,12 @@ export type PaymentConflict = {
   conflictId: string
   orderId: string
   attemptId: string
-  /** LATE_APPROVAL 취소하거나 실패로 끝낸 뒤 온 승인, AMOUNT_MISMATCH 금액이 다름, DUPLICATE_TX 거래번호가 다른 주문에 있음 */
-  kind: "LATE_APPROVAL" | "AMOUNT_MISMATCH" | "DUPLICATE_TX"
+  /** DUPLICATE_TX 거래번호가 다른 주문에 있음, LATE_APPROVAL 취소하거나 실패로 끝낸 뒤 온 승인, TERMINAL_MISMATCH 다른 단말기에서 온 승인, AMOUNT_MISMATCH 금액이 다름 */
+  kind: "DUPLICATE_TX" | "LATE_APPROVAL" | "TERMINAL_MISMATCH" | "AMOUNT_MISMATCH"
   /** 단말기가 승인한 금액 */
   amountWon: number
+  /** 승인한 단말기. 매니저가 이 단말기의 매출 내역을 본다 */
+  terminalId: string
   terminalTxId: string | null
   approvalNo: string | null
   deviceLabel: string
@@ -984,11 +988,22 @@ export type EasyLabel = {
   revision: number
 }
 
+/** 하루에 여는 시간들. 한 칸이 [여는 시각, 닫는 시각]이다. 닫는 시각이 여는 시각보다 이르거나 같으면 다음 날까지 연다. ["18:00", "02:00"]은 저녁 6시부터 다음 날 새벽 2시, ["00:00", "00:00"]은 하루 내내다. 쉬는 시간이 있으면 두 칸으로 적는다 */
+export type OpenHours = Array<Array<string>>
+
 export type StoreSettings = {
   businessDayStart: string
-  /** 요일(mon~sun)마다 여는 시간들. 없는 요일은 쉰다 */
-  hours: Record<string, Array<Array<string>>>
-  /** 따로 쉬는 날. 지점 시각대의 날짜. 지난 날짜는 저장할 때 지운다 */
+  /** 요일마다 여는 시간들. 없는 요일은 쉰다. 한국 시각(Asia/Seoul)이고 시간대를 고르는 칸은 없다 */
+  hours: {
+    mon?: OpenHours
+    tue?: OpenHours
+    wed?: OpenHours
+    thu?: OpenHours
+    fri?: OpenHours
+    sat?: OpenHours
+    sun?: OpenHours
+  }
+  /** 따로 쉬는 날. 한국 날짜. 그날 0시부터 24시까지 쉬고, 그날 저녁에 열어 다음 날 새벽까지 하는 영업도 쉰다. 지난 날짜는 저장할 때 지운다 */
   closedDates: Array<string>
   /** ‘2번 창구’ */
   pickupLabel: string | null
