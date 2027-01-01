@@ -63,6 +63,18 @@ describe('직원 화면', () => {
     expect((await query(`SELECT seq FROM events WHERE type = 'order.paid' AND entity_id = '${order.orderId}'`, 'korean')).length).toBeLessThan(10)
   })
 
+  it('밀린 일 하나가 잘못돼도 주문은 계속 받는다', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {}), k = await kiosk('burger')
+    await query("INSERT INTO payment_attempts (attempt_id, order_id, method, status, revision, amount_won, created_at, read_at) VALUES ('att_broken', 'ord_none', 'TERMINAL_CARD', 'PROCESSING', 1, 100, 0, 0)", 'burger')
+    expect((await ordered(k, 'burger', { itemId: 'cola', options: {}, quantity: 1 })).order.status).toBe('PAYMENT_PENDING')
+    expect(quiet).toHaveBeenCalled()
+    await query("DELETE FROM payment_attempts WHERE attempt_id = 'att_broken'", 'burger')
+    /* 30초 뒤에는 다시 한다 */
+    await pass(31 * MINUTE, 'burger')
+    expect(await query(`SELECT status FROM sessions WHERE device_id = '${k.id}'`, 'burger')).toEqual([{ status: 'EXPIRED' }])
+    quiet.mockRestore()
+  })
+
 })
 
 const firstPlain = async (k: Awaited<ReturnType<typeof kiosk>>, storeId: string) =>
