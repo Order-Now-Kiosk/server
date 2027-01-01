@@ -20,3 +20,14 @@ export function soldOutPart(stock: Stock[], line: { itemId: string; options: Opt
   return null
 }
 
+/** 하나를 바꾸고 모든 화면에 알린다 */
+export function changeStock(x: HubContext, targetKey: string, soldOut: boolean, until: number | null): Stock {
+  x.sql.run(
+    'INSERT INTO stock (target_key, sold_out, until) VALUES (?1, ?2, ?3) ON CONFLICT (target_key) DO UPDATE SET sold_out = ?2, until = ?3',
+    targetKey, soldOut ? 1 : 0, soldOut ? until : null,
+  )
+  const s = view({ target_key: targetKey, sold_out: soldOut ? 1 : 0, until: soldOut ? until : null })
+  x.emit('stock.changed', targetKey, null, ['kiosk', 'staff'], s)
+  return s
+}
+
