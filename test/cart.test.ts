@@ -96,4 +96,24 @@ describe('주문 만들기', () => {
     await k.fails('CART_CHANGED', 'POST', '/v1/orders', { ...orderBody(session, c), expectedRevision: 1 })
   })
 
+  it('품절: 담은 줄에 표시하고, 주문은 막고, 때가 되면 풀린다', async () => {
+    const t = await tablet('burger'), s = await staff(t), k = await kiosk('burger'), feed = await k.listen('burger'), session = await start(k, 'burger')
+    const cart = await change(k, { cartId: session.cartId, revision: 1 }, { op: 'ADD', lines: [{ itemId: 'cola', options: {}, quantity: 1 }] })
+    await k.fails('FORBIDDEN', 'PUT', '/v1/stores/burger/stock/item%3Acola', { soldOut: true })
+    await s.fails('NOT_FOUND', 'PUT', '/v1/stores/burger/stock/item%3Anothing', { soldOut: true })
+    const sold = await s.call<Stock>('PUT', '/v1/stores/burger/stock/item%3Acola', { soldOut: true })
+    expect(sold).toMatchObject({ targetKey: 'item:cola', soldOut: true, until: expect.stringMatching(/T20:00:00.000Z$/) })
+    /* 세트 음료의 콜라도 같이 품절이 된다 */
+    await feed.waitFor('stock.changed', e => e.data.targetKey === 'option:drink:cola')
+    expect((await k.call<Catalog>('GET', session.catalogUrl)).stock!.map((x: Stock) => x.targetKey)).toEqual(['item:cola', 'option:drink:cola'])
+
+    expect(await k.call('GET', `/v1/carts/${cart.cartId}`)).toMatchObject({ lines: [{ soldOut: true }], totalWon: cart.totalWon })
+    await changeFails(k, 'SOLD_OUT', cart, { op: 'ADD', lines: [{ itemId: 'cola', options: {}, quantity: 1 }] })
+    expect((await k.fails('SOLD_OUT', 'POST', '/v1/orders', orderBody(session, cart))).diffs).toMatchObject([{ reason: 'SOLD_OUT', afterWon: null }])
+
+    await pass(Date.parse(sold.until!) - Date.now() + 1, 'burger')
+    await k.login()
+    expect(await k.call('GET', '/v1/stores/burger/stock')).toEqual({ stock: [] })
+  })
+
 })
