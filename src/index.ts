@@ -18,9 +18,10 @@ import type { Answer, WorkerHandler } from './worker/handler'
 import { commandDevice, createDeviceCode, issueDeviceToken, listDevices, listStaff, registerDevice, revokeDevice, unlockStaff, updateDevice } from './worker/devices'
 import { hubOf } from './worker/hub'
 import { readInput } from './worker/input'
-import { once } from './worker/once'
 import { finishPhoneLogin, getMe, refreshTokens, startPhoneLogin } from './worker/login'
 import { getCatalog, getLayout } from './worker/menu'
+import { once } from './worker/once'
+import { getSettings, saveSettings } from './worker/settings'
 
 export { StoreHub } from './hub/store-hub'
 
@@ -28,7 +29,7 @@ export { StoreHub } from './hub/store-hub'
 const workerHandlers: Record<string, WorkerHandler> = {
   startPhoneLogin, finishPhoneLogin, refreshTokens, getMe,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff,
-  getCatalog, getLayout,
+  getSettings, saveSettings, getCatalog, getLayout,
 }
 
 type App = { Bindings: Env; Variables: { requestId: string; op?: string; code?: string } }
@@ -89,14 +90,14 @@ async function answer(c: Ctx, op: Operation): Promise<Response> {
   const { env } = c, now = Date.now(), params = { ...c.req.param() } as Record<string, string>
   c.set('op', op.id)
   const actor = await authorize(env, op, c.req.header('authorization')?.replace(/^Bearer /i, ''), params, now)
-  const { query, body, key, client } = await readInput(c, op, params)
+  const { query, body, key, revision, client } = await readInput(c, op, params)
 
   let result: Answer
   const handler = workerHandlers[op.id]
   /* PIN 처럼 몇 자리 안 되는 것도 들어 있으므로 비밀 값과 섞어 줄인다 */
-  const mark = key === null ? '' : await keyedHash(env.PIN_SECRET, stableJson([params, query, body]))
+  const mark = key === null ? '' : await keyedHash(env.PIN_SECRET, stableJson([params, query, body, revision]))
   if (handler) {
-    const work = () => handler({ env, actor, params, query, body, key, ip: c.req.header('cf-connecting-ip') ?? '', now })
+    const work = () => handler({ env, actor, params, query, body, key, revision, ip: c.req.header('cf-connecting-ip') ?? '', now })
     /* 토큰 없이 부르는 것(로그인, 기기 등록)은 두 번 오는 것을 스스로 가린다 */
     result = key === null || !actor ? await work() : await once(env, { actorId: actor.id, op: op.id, key, mark }, now, work)
   } else {

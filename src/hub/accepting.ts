@@ -5,7 +5,7 @@ import { dateOf, dayOf, dayStart, DAY, iso, MINUTE, minutesOf } from '../lib/tim
 import type { HubContext, StoreSettings } from './context'
 import type { Sql } from './sql'
 
-const WEEK = ['thu', 'fri', 'sat', 'sun', 'mon', 'tue', 'wed'] // 1970-01-01 이 목요일이다
+const WEEK = ['thu', 'fri', 'sat', 'sun', 'mon', 'tue', 'wed'] as const // 1970-01-01 이 목요일이다
 const LOOK_AHEAD_DAYS = 366
 
 const isClosedDate = (s: StoreSettings, day: number) => s.closedDates.includes(dateOf(day))
@@ -14,7 +14,7 @@ const isClosedDate = (s: StoreSettings, day: number) => s.closedDates.includes(d
 function shifts(s: StoreSettings, day: number): [from: number, to: number][] {
   if (isClosedDate(s, day)) return []
   return (s.hours[WEEK[day % 7]!] ?? []).map(([open, close]) => {
-    const from = dayStart(day) + minutesOf(open) * MINUTE, to = dayStart(day) + minutesOf(close) * MINUTE
+    const from = dayStart(day) + minutesOf(open!) * MINUTE, to = dayStart(day) + minutesOf(close!) * MINUTE
     return [from, to > from ? to : to + DAY]
   })
 }

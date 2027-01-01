@@ -17,7 +17,10 @@ const SETTINGS = {
   pickupLabel: '2번 창구',
   baseLevel: 1,
   paused: false,
-  capabilities: { voice: false, handoff: false, camera: false, newLayout: false, preorder: false, appPayment: false, cash: true },
+  flags: { voice: false, handoff: false, camera: false, newLayout: false },
+  preorderEnabled: false,
+  appPaymentEnabled: false,
+  cashEnabled: true,
 }
 
 /* 아이디 모양(접두어_ULID)은 지키되 늘 같은 값이 되게 정해 둔다 */
@@ -41,7 +44,7 @@ export async function demoSeed(seeds, pinSecret, now) {
   for (const [storeId, seed] of Object.entries(seeds)) {
     const { layout, ...catalog } = seed
     out.push({
-      sql: 'INSERT INTO stores (store_id, name, branch, business_no, settings, catalog_version, layout_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (store_id) DO UPDATE SET settings = excluded.settings, catalog_version = excluded.catalog_version, layout_version = excluded.layout_version',
+      sql: 'INSERT INTO stores (store_id, name, branch, business_no, settings, catalog_version, layout_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (store_id) DO UPDATE SET settings = excluded.settings, settings_revision = settings_revision + 1, catalog_version = excluded.catalog_version, layout_version = excluded.layout_version',
       values: [storeId, seed.name, seed.branch, '000-00-00000', JSON.stringify(SETTINGS), seed.catalogVersion, layout.layoutVersion],
     })
     out.push({
