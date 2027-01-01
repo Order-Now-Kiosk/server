@@ -33,10 +33,10 @@ git pull                          # 1. dev 를 최신으로
 git switch -c feat/owner-login    # 2. 작업 브랜치 만들기
 # 3. 조금 고치고 커밋하기를 되풀이한다
 git add <고친 파일>
-git commit -m "점주 로그인 번호를 모의 문자로 보낸다"
+git commit -m "feat: 점주 로그인 번호 발송 API 추가"
 npm run check                     # 4. 합치기 전에 모두 통과해야 한다
 git push -u origin feat/owner-login
-gh pr create --base dev           # 5. dev 로 합쳐 달라고 요청(PR). 받는 곳이 dev 인지 꼭 본다
+gh pr create --base dev --web      # 5. 브라우저가 열리면 제목과 본문 양식을 채워 PR 올리기
 ```
 
 ## 커밋
