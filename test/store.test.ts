@@ -101,3 +101,20 @@ describe('직원 화면', () => {
 const firstPlain = async (k: Awaited<ReturnType<typeof kiosk>>, storeId: string) =>
   (await k.call<{ items: { itemId: string; active: boolean; groupIds: string[] }[] }>('GET', `/v1/stores/${storeId}/catalog`)).items.find(i => i.active && !i.groupIds.length)!.itemId
 
+describe('실시간 알림', () => {
+  it('끊겼다 붙으면 놓친 것만 차례로 받는다', async () => {
+    const k = await kiosk(), first = await k.listen('coffee'), { seq } = await first.waitFor('snapshot')
+    first.socket.close(1000)
+    /* 서버가 바로 답해야 화면이 기다리지 않고 다시 붙는다 */
+    await vi.waitFor(() => expect(first.closed).toMatchObject({ code: 1000 }))
+    await callStaff(k)
+    const again = await k.listen('coffee', seq), missed = await again.waitFor('help.changed')
+    expect(again.of('snapshot')).toEqual([])
+    expect(missed.seq).toBeGreaterThan(seq)
+    /* 서버에 없는 번호부터 달라고 하면 지금 모습을 통째로 준다 */
+    const lost = await k.listen('coffee', 999_999)
+    expect((await lost.waitFor('snapshot')).data.snapshot.helpRequest).toMatchObject({ kind: 'HELP', status: 'NEW' })
+  })
+
+})
+
