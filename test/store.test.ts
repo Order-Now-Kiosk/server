@@ -1,0 +1,34 @@
+// 매장 쪽: 번호, 접수 알림, 실시간 알림, 도움 요청, 영업시간, 모의 직원, 브라우저에서 부르기
+import { env, exports } from 'cloudflare:workers'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { evictDurableObject } from 'cloudflare:test'
+import type { Board, HelpRequest, Order } from '../src/generated/schema'
+import { contract } from '../src/lib/contract'
+import { businessDate, businessDayEnd } from '../src/lib/time'
+import { hubHandlers } from '../src/hub/handlers'
+import { accept, callStaff, display, hub, kiosk, move, ordered, paid, pass, query, staff, start, tablet } from './lib/world'
+
+const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
+afterEach(() => { vi.useRealTimers() })
+
+describe('주문 번호', () => {
+  it('차례로 나가고, 999 다음은 101 이며, 안 찾아간 번호는 건너뛴다', async () => {
+    const t = await tablet(), s = await staff(t), k = await kiosk(), next = async () => accept(t, (await paid(k)).order)
+    expect((await next()).ticket!.number).toBe(101)
+    const waiting = await next()
+    expect(waiting.ticket!.number).toBe(102)
+    await query('UPDATE ticket_counter SET last_number = 998')
+    expect((await next()).ticket!.number).toBe(999)
+    /* 101 과 102 는 아직 안 찾아갔다 */
+    expect((await next()).ticket!.number).toBe(103)
+    await move(s, await move(s, waiting, 'READY'), 'PICKED_UP')
+    await query('UPDATE ticket_counter SET last_number = 101')
+    expect((await next()).ticket!.number).toBe(102)
+  })
+
+})
+
+const firstPlain = async (k: Awaited<ReturnType<typeof kiosk>>, storeId: string) =>
+  (await k.call<{ items: { itemId: string; active: boolean; groupIds: string[] }[] }>('GET', `/v1/stores/${storeId}/catalog`)).items.find(i => i.active && !i.groupIds.length)!.itemId
+
