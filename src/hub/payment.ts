@@ -47,6 +47,18 @@ function failAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: string, d
   if (sessionOf(x, o.session_id).status !== 'ACTIVE') cancelUnpaidOrder(x, o, 'session.ended', 'LEFT')
 }
 
+interface Approval { terminal_id: string; terminal_tx_id: string | null; approval_no: string | null; approved_at: number; card_name: string | null; masked_pan: string | null }
+/** 돈을 받았다. 주문은 직원 화면이 받았다고 답하기를 기다린다 */
+export function succeed(x: HubContext, o: OrderRow, a: AttemptRow, event: string, approval?: Approval): void {
+  move(x, o, a, event, 'SUCCEEDED', { approved_at: x.now, ...approval, finished_at: x.now })
+  const paid = moveOrderTo(x, o, 'payment.succeeded', 'ACCEPTANCE_PENDING', { paid_at: x.now, nudges: 0, nudge_at: x.now + 2 * SECOND })
+  const cart = loadCart(x, o.cart_id)!
+  saveCart(x, { ...cart, status: 'ORDERED' })
+  const help = a.method === 'CASH' && openCashHelp(x, o.order_id)
+  if (help) finishHelp(x, help, 'auto_resolved')
+  emitPaid(x, paid)
+}
+
 const answer = (x: HubContext, a: AttemptRow, status = 200): [number, unknown] => [status, attemptView(x, findAttempt(x, a.attempt_id)!)]
 
 export const paymentHandlers = {
