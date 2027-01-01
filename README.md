@@ -63,3 +63,18 @@ npm run check        # 계약 읽기 → 타입 검사 → 시험
 - 로그에 전화번호, 카드 정보, 손님이 한 말을 적지 않습니다.
 - 비밀 값은 `.dev.vars`(내 컴퓨터)와 `wrangler secret`(서버)에만 둡니다. 깃에 올리지 않습니다.
 
+## 함께 쓰는 개발 서버 올리기
+
+Cloudflare 계정으로 한 번만 합니다.
+
+```bash
+npx wrangler login
+npx wrangler d1 create ordernow-dev                  # 나온 database_id 를 wrangler.jsonc 의 env.dev 에 적기
+npm run db:migrate:dev
+npx wrangler secret put TOKEN_SECRET --env dev       # 아무도 모르는 긴 글자
+npx wrangler secret put PIN_SECRET --env dev         # .dev.vars 의 PIN_SECRET 과 같은 값 (체험 PIN 을 그 값으로 바꿔 적기 때문)
+npm run db:seed:dev
+npm run deploy:dev
+```
+
+`env.dev`는 체험용입니다. 누구나 아는 등록 번호와 모의 직원이 켜져 있으므로 진짜 매장에 쓰면 안 됩니다. 기본 설정(운영)은 둘 다 꺼져 있습니다.
