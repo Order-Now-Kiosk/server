@@ -45,3 +45,11 @@ npm run dev          # http://127.0.0.1:8787
 | `migrations/` | D1 의 표 |
 | `test/` | 시험. 오는 답마다 계약의 모양인지 함께 봅니다 |
 
+## 고친 뒤
+
+```bash
+npm run check        # 계약 읽기 → 타입 검사 → 시험
+```
+
+계약이 바뀌면 `contracts/`를 새로 복사하고 `npm run check`를 합니다. 모양이 어긋난 답은 시험이 찾아냅니다.
+
