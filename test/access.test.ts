@@ -44,3 +44,16 @@ describe('기기 등록', () => {
   })
 })
 
+describe('기기 토큰', () => {
+  it('서명이 틀렸거나, 오래됐거나, 두 번 쓴 것이면 거절한다', async () => {
+    const k = await kiosk(), other = await kiosk(), url = `/v1/devices/${k.id}/token`, good = await k.signed()
+    await k.call('POST', url, good)
+    await k.fails('UNAUTHENTICATED', 'POST', url, good)
+    await k.fails('UNAUTHENTICATED', 'POST', url, await other.signed())
+    await k.fails('UNAUTHENTICATED', 'POST', url, { ...await k.signed(), signature: '%%%' })
+    await k.fails('UNAUTHENTICATED', 'POST', url, await k.signed(new Date(Date.now() - 61_000).toISOString()))
+    await k.fails('DEVICE_REVOKED', 'POST', '/v1/devices/dev_00000000000000000000000000/token', good)
+  })
+
+})
+
