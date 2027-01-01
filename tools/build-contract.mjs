@@ -1,6 +1,7 @@
 // 계약 파일(contracts/)을 서버가 바로 읽을 수 있는 모양으로 바꾼다. `npm run contract`
 //   src/generated/contract.json  주소, 역할, 요청 모양, 오류, 상태 변화
 //   src/generated/schema.ts      TypeScript 타입
+//   src/generated/openapi.json   설명과 예시까지 모두 담은 것. API 문서 화면(/docs)이 쓴다
 //   test/generated/answers.json  시험이 답의 모양을 확인할 때 쓰는 것
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { parse } from 'yaml'
@@ -49,6 +50,7 @@ const states = Object.fromEntries(Object.entries(machines)
 
 const bareSchemas = Object.fromEntries(Object.entries(schemas).map(([name, s]) => [name, bare(s)]))
 write('src/generated/contract.json', JSON.stringify({ operations, schemas: bareSchemas, errors, states }))
+write('src/generated/openapi.json', JSON.stringify(api))
 
 const answers = Object.fromEntries(Object.entries(api.paths).flatMap(([, methods]) => Object.values(methods).map(op => [
   op.operationId,
