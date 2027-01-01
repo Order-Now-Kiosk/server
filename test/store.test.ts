@@ -27,6 +27,17 @@ describe('주문 번호', () => {
     expect((await next()).ticket!.number).toBe(102)
   })
 
+  it('영업일이 바뀌면 다시 101 부터다', async () => {
+    const t = await tablet('burger'), k = await kiosk('burger'), cola = { itemId: 'cola', options: {}, quantity: 1 }, s = await staff(t)
+    const first = await accept(t, (await paid(k, 'burger', cola)).order)
+    expect(first.ticket!.number).toBe(101)
+    await move(s, await move(s, first, 'READY'), 'PICKED_UP')
+    expect((await accept(t, (await paid(k, 'burger', cola)).order)).ticket!.number).toBe(102)
+    vi.setSystemTime(businessDayEnd(Date.now(), '05:00') + 1)
+    await Promise.all([t.login(), k.login()])
+    expect((await accept(t, (await paid(k, 'burger', cola)).order)).ticket!.number).toBe(101)
+  })
+
 })
 
 const firstPlain = async (k: Awaited<ReturnType<typeof kiosk>>, storeId: string) =>
