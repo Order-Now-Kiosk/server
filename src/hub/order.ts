@@ -158,6 +158,18 @@ export const orderHandlers = {
     return answer(x, o.order_id)
   },
 
+  /* ── 직원 화면 ── */
+  listStoreOrders(x, { query }) {
+    const { status = 'ACTIVE', businessDate } = query as { status?: string; businessDate?: string }, active = status === 'ACTIVE'
+    /* 끝난 주문은 계속 쌓인다. 날짜를 안 적었으면 오늘 것만 준다 */
+    const date = businessDate ?? (active ? null : x.businessDate)
+    const rows = x.sql.all<{ order_id: string }>(
+      `SELECT order_id FROM orders WHERE status IN (${active ? "'ACCEPTANCE_PENDING', 'ACCEPTED', 'READY'" : '?2'}) AND paid_at IS NOT NULL AND (?1 IS NULL OR business_date = ?1)
+       ORDER BY CASE status WHEN 'ACCEPTANCE_PENDING' THEN 0 WHEN 'ACCEPTED' THEN 1 ELSE 2 END, created_at, order_id`, ...(active ? [date] : [date, status]),
+    )
+    return [200, { orders: rows.map(r => orderView(x, r.order_id)) }]
+  },
+
   acceptOrder(x, { params }) {
     const o = myOrder(x, params.orderId!)
     if (o.status === 'PAYMENT_PENDING' || o.status === 'CANCELLED') fail('ORDER_STATE')
