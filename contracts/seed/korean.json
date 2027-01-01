@@ -1,0 +1,852 @@
+{
+ "schemaVersion": 1,
+ "storeId": "korean",
+ "name": "모은밥상",
+ "branch": "종로점",
+ "catalogVersion": 1,
+ "categories": [
+  {
+   "categoryId": "best",
+   "name": "추천",
+   "easyName": "많이 드시는 음식",
+   "itemIds": [
+    "bibim",
+    "kimchi",
+    "mj",
+    "noodle",
+    "mandu",
+    "jeyuk"
+   ]
+  },
+  {
+   "categoryId": "soup",
+   "name": "찌개 · 전골",
+   "easyName": "찌개와 전골",
+   "itemIds": [
+    "kimchi",
+    "doen",
+    "sun",
+    "mj"
+   ]
+  },
+  {
+   "categoryId": "rice",
+   "name": "밥 · 덮밥",
+   "easyName": "밥",
+   "itemIds": [
+    "bibim",
+    "jeyuk",
+    "bulb",
+    "gong"
+   ]
+  },
+  {
+   "categoryId": "nood",
+   "name": "국수",
+   "easyName": "국수",
+   "itemIds": [
+    "noodle",
+    "bnood",
+    "kal"
+   ]
+  },
+  {
+   "categoryId": "man",
+   "name": "만두 · 전",
+   "easyName": "만두와 부침개",
+   "itemIds": [
+    "mandu",
+    "kman",
+    "jeon"
+   ]
+  },
+  {
+   "categoryId": "drk",
+   "name": "음료",
+   "easyName": "마실 것",
+   "itemIds": [
+    "kcola",
+    "kcider",
+    "sik"
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "groupId": "spicy",
+   "name": "맵기",
+   "easyName": "맵기",
+   "question": "얼마나 맵게 해 드릴까요?",
+   "min": 1,
+   "max": 1,
+   "defaultOptionId": "m",
+   "options": [
+    {
+     "optionId": "m",
+     "name": "보통맛",
+     "easyName": "보통으로",
+     "aliases": [
+      "보통"
+     ],
+     "summaryName": "보통 맵기",
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "s",
+     "name": "순한맛",
+     "easyName": "덜 맵게",
+     "aliases": [
+      "순한",
+      "안 맵",
+      "덜 맵",
+      "안 매",
+      "덜 매",
+      "맵지 않",
+      "맵지 않게"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "h",
+     "name": "매운맛",
+     "easyName": "맵게",
+     "aliases": [
+      "매운",
+      "맵게",
+      "매콤",
+      "얼큰"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    }
+   ]
+  },
+  {
+   "groupId": "serv",
+   "name": "양",
+   "easyName": "양",
+   "question": "몇 분이 드세요?",
+   "min": 1,
+   "max": 1,
+   "defaultOptionId": "2",
+   "options": [
+    {
+     "optionId": "2",
+     "name": "2인분",
+     "easyName": "두 사람 양",
+     "aliases": [
+      "두 사람",
+      "둘이",
+      "2인분",
+      "이인분",
+      "두 명",
+      "두 분"
+     ],
+     "priceDeltaWon": 0,
+     "note": "냄비 하나",
+     "photoId": null
+    },
+    {
+     "optionId": "3",
+     "name": "3인분",
+     "easyName": "세 사람 양",
+     "aliases": [
+      "세 사람",
+      "셋이",
+      "3인분",
+      "삼인분",
+      "세 명",
+      "세 분"
+     ],
+     "priceDeltaWon": 12000,
+     "note": "냄비 하나",
+     "photoId": null
+    },
+    {
+     "optionId": "4",
+     "name": "4인분",
+     "easyName": "네 사람 양",
+     "aliases": [
+      "네 사람",
+      "넷이",
+      "4인분",
+      "사인분",
+      "네 명",
+      "네 분"
+     ],
+     "priceDeltaWon": 24000,
+     "note": "큰 냄비 하나",
+     "photoId": null
+    }
+   ]
+  },
+  {
+   "groupId": "rice",
+   "name": "밥 추가",
+   "easyName": "밥 추가",
+   "question": "밥도 같이 드릴까요?",
+   "min": 1,
+   "max": 1,
+   "defaultOptionId": "n",
+   "options": [
+    {
+     "optionId": "n",
+     "name": "추가 안 함",
+     "easyName": "밥은 괜찮아요",
+     "aliases": [
+      "밥 괜찮",
+      "밥 안",
+      "밥 필요 없",
+      "밥 빼",
+      "밥 됐",
+      "밥 없"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "r1",
+     "name": "공깃밥 1",
+     "easyName": "밥 한 공기",
+     "aliases": [
+      "밥 한",
+      "밥 하나",
+      "공기 하나",
+      "한 공기"
+     ],
+     "priceDeltaWon": 1000,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "r2",
+     "name": "공깃밥 2",
+     "easyName": "밥 두 공기",
+     "aliases": [
+      "밥 두",
+      "밥 둘",
+      "공기 둘",
+      "두 공기"
+     ],
+     "priceDeltaWon": 2000,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "r3",
+     "name": "공깃밥 3",
+     "easyName": "밥 세 공기",
+     "aliases": [
+      "밥 세",
+      "밥 셋",
+      "공기 셋",
+      "세 공기"
+     ],
+     "priceDeltaWon": 3000,
+     "note": null,
+     "photoId": null,
+     "visibleWhen": [
+      {
+       "groupId": "serv",
+       "optionIds": [
+        "3",
+        "4"
+       ]
+      }
+     ]
+    },
+    {
+     "optionId": "r4",
+     "name": "공깃밥 4",
+     "easyName": "밥 네 공기",
+     "aliases": [
+      "밥 네",
+      "밥 넷",
+      "공기 넷",
+      "네 공기"
+     ],
+     "priceDeltaWon": 4000,
+     "note": null,
+     "photoId": null,
+     "visibleWhen": [
+      {
+       "groupId": "serv",
+       "optionIds": [
+        "4"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "items": [
+  {
+   "itemId": "kimchi",
+   "name": "김치찌개",
+   "easyName": "김치찌개",
+   "priceWon": 9000,
+   "unit": "그릇",
+   "serving": "1인분 · 공깃밥 포함",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "kimchi",
+   "photoWhen": [],
+   "groupIds": [
+    "spicy"
+   ],
+   "facts": {
+    "hot": 1,
+    "rice": "BOWL_INCLUDED",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "doen",
+   "name": "된장찌개",
+   "easyName": "된장찌개",
+   "priceWon": 9000,
+   "unit": "그릇",
+   "serving": "1인분 · 공깃밥 포함",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "doen",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": "BOWL_INCLUDED",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "sun",
+   "name": "순두부찌개",
+   "easyName": "순두부찌개",
+   "priceWon": 9500,
+   "unit": "그릇",
+   "serving": "1인분 · 공깃밥 포함",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "sun",
+   "photoWhen": [],
+   "groupIds": [
+    "spicy"
+   ],
+   "facts": {
+    "hot": 1,
+    "rice": "BOWL_INCLUDED",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "mj",
+   "name": "버섯전골",
+   "easyName": "버섯전골",
+   "priceWon": 24000,
+   "unit": "냄비",
+   "serving": "2인분부터 · 밥 별도",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "버섯전골",
+    "전골"
+   ],
+   "hideQuantity": true,
+   "maxQuantity": 20,
+   "photoId": "mj",
+   "photoWhen": [],
+   "groupIds": [
+    "serv",
+    "rice"
+   ],
+   "facts": {
+    "hot": 0,
+    "rice": "SEPARATE",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "bibim",
+   "name": "비빔밥",
+   "easyName": "비빔밥",
+   "priceWon": 9500,
+   "unit": "그릇",
+   "serving": "1인분",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "bibim",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 1,
+    "rice": "IN_DISH",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "jeyuk",
+   "name": "제육덮밥",
+   "easyName": "매콤한 돼지고기 덮밥",
+   "priceWon": 10000,
+   "unit": "그릇",
+   "serving": "1인분",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "제육"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "jeyuk",
+   "photoWhen": [],
+   "groupIds": [
+    "spicy"
+   ],
+   "facts": {
+    "hot": 1,
+    "rice": "IN_DISH",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "bulb",
+   "name": "불고기덮밥",
+   "easyName": "불고기 덮밥",
+   "priceWon": 11000,
+   "unit": "그릇",
+   "serving": "1인분",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "불고기덮밥",
+    "불고기"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "bulb",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": "IN_DISH",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "gong",
+   "name": "공깃밥",
+   "easyName": "밥 한 공기",
+   "priceWon": 1000,
+   "unit": "공기",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "공기밥",
+    "공깃밥",
+    "밥하나",
+    "밥한공기"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "gong",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "noodle",
+   "name": "잔치국수",
+   "easyName": "따뜻한 국수",
+   "priceWon": 7000,
+   "unit": "그릇",
+   "serving": "1인분",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "잔치국수",
+    "국수"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "noodle",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": "SEPARATE",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "bnood",
+   "name": "비빔국수",
+   "easyName": "매콤한 비빔국수",
+   "priceWon": 8000,
+   "unit": "그릇",
+   "serving": "1인분",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "bnood",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 1,
+    "rice": "SEPARATE",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "kal",
+   "name": "칼국수",
+   "easyName": "칼국수",
+   "priceWon": 9000,
+   "unit": "그릇",
+   "serving": "1인분",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "kal",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": "SEPARATE",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "mandu",
+   "name": "고기만두",
+   "easyName": "고기만두",
+   "priceWon": 6000,
+   "unit": "접시",
+   "serving": "5개",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "만두"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "mandu",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": "SEPARATE",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "kman",
+   "name": "김치만두",
+   "easyName": "김치만두",
+   "priceWon": 6000,
+   "unit": "접시",
+   "serving": "5개",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "kman",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 1,
+    "rice": "SEPARATE",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "jeon",
+   "name": "해물파전",
+   "easyName": "해물 부침개",
+   "priceWon": 14000,
+   "unit": "접시",
+   "serving": "1장",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "파전",
+    "부침개"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "jeon",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": "SEPARATE",
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "kcola",
+   "name": "콜라",
+   "easyName": "콜라",
+   "priceWon": 2000,
+   "unit": "병",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "콜라"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "kcola",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "kcider",
+   "name": "사이다",
+   "easyName": "사이다",
+   "priceWon": 2000,
+   "unit": "병",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "kcider",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "sik",
+   "name": "식혜",
+   "easyName": "식혜",
+   "priceWon": 3000,
+   "unit": "그릇",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "sik",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  }
+ ],
+ "photos": [
+  {
+   "photoId": "bibim",
+   "url400": "assets/food/bibim.webp",
+   "url1200": "assets/food/bibim.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "bnood",
+   "url400": "assets/food/bnood.webp",
+   "url1200": "assets/food/bnood.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "bulb",
+   "url400": "assets/food/bulb.webp",
+   "url1200": "assets/food/bulb.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "doen",
+   "url400": "assets/food/doen.webp",
+   "url1200": "assets/food/doen.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "gong",
+   "url400": "assets/food/gong.webp",
+   "url1200": "assets/food/gong.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "jeon",
+   "url400": "assets/food/jeon.webp",
+   "url1200": "assets/food/jeon.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "jeyuk",
+   "url400": "assets/food/jeyuk.webp",
+   "url1200": "assets/food/jeyuk.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "kal",
+   "url400": "assets/food/kal.webp",
+   "url1200": "assets/food/kal.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "kcider",
+   "url400": "assets/food/kcider.webp",
+   "url1200": "assets/food/kcider.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "kcola",
+   "url400": "assets/food/kcola.webp",
+   "url1200": "assets/food/kcola.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "kimchi",
+   "url400": "assets/food/kimchi.webp",
+   "url1200": "assets/food/kimchi.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "kman",
+   "url400": "assets/food/kman.webp",
+   "url1200": "assets/food/kman.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "mandu",
+   "url400": "assets/food/mandu.webp",
+   "url1200": "assets/food/mandu.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "mj",
+   "url400": "assets/food/mj.webp",
+   "url1200": "assets/food/mj.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "noodle",
+   "url400": "assets/food/noodle.webp",
+   "url1200": "assets/food/noodle.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "sik",
+   "url400": "assets/food/sik.webp",
+   "url1200": "assets/food/sik.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "sun",
+   "url400": "assets/food/sun.webp",
+   "url1200": "assets/food/sun.webp",
+   "cupHeightMm": null
+  }
+ ],
+ "stockLinks": [
+  {
+   "itemId": "gong",
+   "targetKeys": [
+    "option:rice:r1",
+    "option:rice:r2",
+    "option:rice:r3",
+    "option:rice:r4"
+   ]
+  }
+ ],
+ "alternatives": [
+  {
+   "names": [
+    "김치전골",
+    "해물전골",
+    "부대"
+   ],
+   "itemId": "mj",
+   "title": "그 전골은 없어요. 버섯전골은 어떠세요?",
+   "note": "맵지 않아요. 2인분부터 돼요"
+  }
+ ],
+ "layout": {
+  "schemaVersion": 1,
+  "layoutVersion": 1,
+  "tpl": "list",
+  "color": "#20436b",
+  "poster": {
+   "small": "점심 인기",
+   "title": "보글보글\n버섯전골",
+   "desc": "2인분 24,000원 · 밥은 따로예요",
+   "itemId": "mj",
+   "bg": "#7a3b1a"
+  },
+  "blocks": [
+   {
+    "id": "ad",
+    "type": "banner",
+    "size": "m",
+    "title": "둘이 먹기 좋은 버섯전골",
+    "desc": "2인분 24,000원",
+    "itemId": "mj",
+    "bg": "#7a3b1a"
+   },
+   {
+    "id": "menu",
+    "type": "menu"
+   }
+  ]
+ }
+}
