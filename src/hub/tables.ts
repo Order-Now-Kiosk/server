@@ -27,6 +27,17 @@ CREATE TABLE carts (
   status          TEXT NOT NULL,             -- OPEN, ORDERED, CLOSED
   last_change     TEXT
 );
+CREATE TABLE cart_lines (
+  line_id         TEXT PRIMARY KEY,
+  cart_id         TEXT NOT NULL,
+  position        INTEGER NOT NULL,
+  item_id         TEXT NOT NULL,
+  options         TEXT NOT NULL,
+  options_key     TEXT NOT NULL,             -- 같은 메뉴인지 비교하는 값
+  quantity        INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 20),
+  unit_price_won  INTEGER NOT NULL CHECK (unit_price_won >= 0)
+);
+CREATE UNIQUE INDEX one_line_per_choice ON cart_lines (cart_id, item_id, options_key);
 CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
 
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
