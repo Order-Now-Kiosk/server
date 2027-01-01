@@ -77,3 +77,17 @@ describe('기기 토큰', () => {
   })
 })
 
+describe('직원 PIN', () => {
+  it('다섯 번 틀리면 10분 막고, 그동안은 맞는 번호도 안 된다', async () => {
+    const t = await tablet(), { staff: people } = await t.call<{ staff: { staffId: string; role: string }[] }>('GET', '/v1/stores/coffee/staff')
+    expect(JSON.stringify(people)).not.toMatch(/pin|hash/i)
+    const { staffId } = people.find(p => p.role === 'MANAGER')!, unlock = (pin: string) => ['POST', '/v1/staff/unlock', { staffId, pin }] as const
+    for (let i = 0; i < 4; i++) expect((await t.fails('PIN_REJECTED', ...unlock('999999'))).retryAfterSec).toBeUndefined()
+    expect((await t.fails('PIN_REJECTED', ...unlock('999999'))).retryAfterSec).toBe(600)
+    expect((await t.fails('PIN_REJECTED', ...unlock('000000'))).retryAfterSec).toBeLessThanOrEqual(600)
+    vi.setSystemTime(Date.now() + 10 * MINUTE)
+    await t.call(...unlock('000000'))
+  })
+
+})
+
