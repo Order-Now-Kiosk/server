@@ -31,3 +31,39 @@ function move(x: HubContext, o: OrderRow, a: AttemptRow, event: string, to: Paym
   return changed
 }
 
+const answer = (x: HubContext, a: AttemptRow, status = 200): [number, unknown] => [status, attemptView(x, findAttempt(x, a.attempt_id)!)]
+
+export const paymentHandlers = {
+  startPayment(x, { params, body }) {
+    const o = myOrder(x, params.orderId!), kiosk = x.kiosk
+    const { method, expectedAmountWon, terminalId } = body as { method: 'TERMINAL_CARD' | 'APP_CARD' | 'CASH'; expectedAmountWon: number; terminalId?: string }
+    if (isPaid(o)) fail('ALREADY_PAID')
+    if (o.status !== 'PAYMENT_PENDING') fail('ORDER_STATE')
+    if (liveAttempt(x, o.order_id)) fail('PAYMENT_IN_PROGRESS')
+    if (!accepting(x).open) fail('STORE_CLOSED')
+    /* APP_CARD 는 휴대폰 앱의 결제다. 앱 단계에서 만든다 */
+    if (method === 'APP_CARD' || (method === 'CASH' && !x.capabilities.cash)) return fail('PAYMENT_METHOD_UNAVAILABLE')
+    if (expectedAmountWon !== o.total_won) fail('QUOTE_CHANGED', { diffs: [] })
+
+    /* 주문을 만든 뒤 카드를 대기 전에 품절됐을 수 있다 */
+    const cart = loadCart(x, o.cart_id)!, stock = soldOutList(x.sql)
+    const diffs = cart.lines.flatMap(l => {
+      const sold = soldOutPart(stock, l)
+      return sold ? [{ lineId: l.lineId, itemId: l.itemId, reason: sold.optionId ? 'OPTION_UNAVAILABLE' as const : 'SOLD_OUT' as const, beforeWon: l.unitPriceWon * l.quantity, afterWon: null, ...sold }] : []
+    })
+    if (diffs.length) fail('SOLD_OUT', { diffs })
+
+    touch(x, o.session_id)
+    const attemptId = x.id('att'), card = method === 'TERMINAL_CARD'
+    x.sql.insert('payment_attempts', {
+      attempt_id: attemptId, order_id: o.order_id, method, status: card ? 'AWAITING_CARD' : 'AWAITING_CASH', revision: 1, amount_won: o.total_won,
+      terminal_id: card ? terminalId ?? kiosk.terminalId : null, created_at: x.now,
+    })
+    x.sql.update('orders', { order_id: o.order_id }, { revision: o.revision + 1 })
+    const a = findAttempt(x, attemptId)!
+    emitPayment(x, o, a)
+    if (!card) newHelp(x, kiosk, { kind: 'CASH', sessionId: o.session_id, step: 'PAY', amountWon: o.total_won, itemCount: itemCount(cart.lines), orderId: o.order_id })
+    return answer(x, a, 202)
+  },
+
+} satisfies Record<string, HubHandler>
