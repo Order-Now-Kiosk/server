@@ -18,6 +18,136 @@ CREATE UNIQUE INDEX one_session_per_device ON sessions (device_id) WHERE status 
 -- 밀린 일을 찾을 때마다 표 전체를 훑지 않게 한다
 CREATE INDEX active_sessions ON sessions (last_active_at) WHERE status = 'ACTIVE';
 
+CREATE TABLE carts (
+  cart_id         TEXT PRIMARY KEY,
+  session_id      TEXT NOT NULL,
+  catalog_version INTEGER NOT NULL,
+  fulfillment     TEXT,                      -- DINE_IN, TAKEOUT, 아직 안 골랐으면 NULL
+  revision        INTEGER NOT NULL,          -- 바뀔 때마다 1씩 는다
+  status          TEXT NOT NULL,             -- OPEN, ORDERED, CLOSED
+  last_change     TEXT
+);
+CREATE TABLE cart_lines (
+  line_id         TEXT PRIMARY KEY,
+  cart_id         TEXT NOT NULL,
+  position        INTEGER NOT NULL,
+  item_id         TEXT NOT NULL,
+  options         TEXT NOT NULL,
+  options_key     TEXT NOT NULL,             -- 같은 메뉴인지 비교하는 값
+  quantity        INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 20),
+  unit_price_won  INTEGER NOT NULL CHECK (unit_price_won >= 0)
+);
+CREATE UNIQUE INDEX one_line_per_choice ON cart_lines (cart_id, item_id, options_key);
+-- 되돌리기(UNDO)에 쓰는 앞뒤 모습
+CREATE TABLE cart_actions (
+  cart_id         TEXT NOT NULL,
+  action_id       TEXT NOT NULL,
+  op              TEXT NOT NULL,
+  before          TEXT NOT NULL,
+  after           TEXT NOT NULL,
+  undone          INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (cart_id, action_id)
+);
+
+CREATE TABLE orders (
+  order_id        TEXT PRIMARY KEY,
+  session_id      TEXT NOT NULL,
+  cart_id         TEXT NOT NULL,
+  cart_revision   INTEGER NOT NULL,
+  channel         TEXT NOT NULL,
+  device_id       TEXT,                      -- 키오스크. 휴대폰 앱이면 NULL
+  device_label    TEXT,
+  fulfillment     TEXT NOT NULL,
+  status          TEXT NOT NULL,
+  revision        INTEGER NOT NULL,
+  total_won       INTEGER NOT NULL CHECK (total_won > 0),
+  business_date   TEXT NOT NULL,
+  bring_to        TEXT,                      -- 자리로 가져다 달라는 주문이면 '3번 키오스크 옆'
+  recall_count    INTEGER NOT NULL DEFAULT 0,
+  cancel_reason   TEXT,
+  nudges          INTEGER NOT NULL DEFAULT 0, -- 직원 화면에 다시 알린 횟수
+  nudge_at        INTEGER,
+  created_at      INTEGER NOT NULL,
+  paid_at         INTEGER,
+  accepted_at     INTEGER,
+  ready_at        INTEGER,
+  picked_up_at    INTEGER,
+  cancelled_at    INTEGER
+);
+-- 장바구니 하나에 아직 안 낸 주문은 하나뿐
+CREATE UNIQUE INDEX one_open_order_per_cart ON orders (cart_id) WHERE status = 'PAYMENT_PENDING';
+CREATE INDEX orders_by_status ON orders (status);
+-- 주문한 때의 이름과 값을 그대로 베껴 둔다. 나중에 메뉴판이 바뀌어도 주문은 안 바뀐다
+CREATE TABLE order_lines (
+  order_id           TEXT NOT NULL,
+  line_no            INTEGER NOT NULL,
+  item_id            TEXT NOT NULL,
+  name               TEXT NOT NULL,
+  easy_name          TEXT NOT NULL,
+  options            TEXT NOT NULL,
+  option_labels      TEXT NOT NULL,
+  easy_option_labels TEXT NOT NULL,
+  ticket_notes       TEXT NOT NULL,          -- 주문서에만 더 찍는 말
+  quantity           INTEGER NOT NULL,
+  unit_price_won     INTEGER NOT NULL,
+  line_amount_won    INTEGER NOT NULL,
+  PRIMARY KEY (order_id, line_no)
+);
+
+CREATE TABLE payment_attempts (
+  attempt_id      TEXT PRIMARY KEY,
+  order_id        TEXT NOT NULL,
+  method          TEXT NOT NULL,             -- TERMINAL_CARD, CASH
+  status          TEXT NOT NULL,
+  revision        INTEGER NOT NULL,
+  amount_won      INTEGER NOT NULL CHECK (amount_won > 0),
+  terminal_id     TEXT,
+  terminal_tx_id  TEXT,
+  approval_no     TEXT,
+  approved_at     INTEGER,
+  card_name       TEXT,
+  masked_pan      TEXT,
+  decline_code    TEXT,
+  created_at      INTEGER NOT NULL,
+  read_at         INTEGER,
+  unknown_at      INTEGER,
+  finished_at     INTEGER
+);
+-- 가장 중요한 규칙: 한 주문에 살아 있거나 성공한 결제는 하나뿐이다. 코드가 틀려도 데이터베이스가 막는다
+CREATE UNIQUE INDEX one_payment_per_order ON payment_attempts (order_id)
+  WHERE status IN ('AWAITING_CARD', 'AWAITING_CASH', 'PROCESSING', 'UNKNOWN', 'SUCCEEDED');
+-- 단말기 승인 하나를 두 주문에 쓰지 못한다
+CREATE UNIQUE INDEX one_use_per_approval ON payment_attempts (terminal_id, terminal_tx_id) WHERE terminal_tx_id IS NOT NULL;
+CREATE INDEX attempts_by_order ON payment_attempts (order_id);
+CREATE INDEX attempts_by_status ON payment_attempts (status);
+-- 맞지 않는 승인. 저절로 고치지 않고 적어 두었다가 매니저가 정한다
+CREATE TABLE payment_conflicts (
+  conflict_id     TEXT PRIMARY KEY,
+  order_id        TEXT NOT NULL,
+  attempt_id      TEXT NOT NULL,
+  kind            TEXT NOT NULL,             -- DUPLICATE_TX, LATE_APPROVAL, AMOUNT_MISMATCH
+  amount_won      INTEGER NOT NULL,
+  terminal_id     TEXT NOT NULL,
+  terminal_tx_id  TEXT,
+  approval_no     TEXT,
+  approved_at     INTEGER,
+  card_name       TEXT,
+  masked_pan      TEXT,
+  device_label    TEXT,
+  status          TEXT NOT NULL,             -- OPEN, CLOSED
+  received_at     INTEGER NOT NULL
+);
+
+-- 주문 번호. 101 부터 999 까지, 영업일마다 다시 101 부터
+CREATE TABLE ticket_counter (business_date TEXT PRIMARY KEY, last_number INTEGER NOT NULL);
+CREATE TABLE tickets (
+  order_id        TEXT PRIMARY KEY,
+  number          INTEGER NOT NULL CHECK (number BETWEEN 101 AND 999),
+  counter         TEXT,                      -- 받을 곳
+  open            INTEGER NOT NULL           -- 1 이면 아직 안 찾아갔다
+);
+CREATE UNIQUE INDEX one_open_ticket_per_number ON tickets (number) WHERE open = 1;
+
 CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
 
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
