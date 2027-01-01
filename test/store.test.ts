@@ -226,5 +226,13 @@ describe('브라우저에서 부르기', () => {
     const again = await k.raw('GET', '/v1/stores/coffee/catalog', undefined, { headers: { 'if-none-match': first.headers.get('etag')! } })
     expect(again.status).toBe(304)
   })
+  it('아직 안 만든 API 는 NOT_FOUND 이고 그렇다고 알려 준다', async () => {
+    const r = await call('/v1/auth/guest', { method: 'POST' })
+    expect(r.status).toBe(404)
+    const later = contract.operations.find(o => o.id === 'refundOrder')!
+    const refund = await call(later.path.replace(/\{.*?\}/, 'ord_x'), { method: later.method })
+    expect(refund.headers.get('x-ordernow-note')).toBe('not-implemented-yet; refundOrder')
+    expect((await call('/nowhere')).status).toBe(404)
+  })
 })
 
