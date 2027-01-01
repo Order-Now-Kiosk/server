@@ -100,5 +100,14 @@ export const orderHandlers = {
     return [200, receipt]
   },
 
+  cancelUnpaidOrder(x, { params, body }) {
+    const o = myOrder(x, params.orderId!)
+    if (o.paid_at !== null) fail('ALREADY_PAID')
+    if (o.status !== 'PAYMENT_PENDING') fail('ORDER_STATE')
+    if (liveAttempt(x, o.order_id)) fail('PAYMENT_IN_PROGRESS')
+    cancelUnpaidOrder(x, o, 'customer.changed', (body as { reason: string }).reason)
+    return answer(x, o.order_id)
+  },
+
 } satisfies Record<string, HubHandler>
 
