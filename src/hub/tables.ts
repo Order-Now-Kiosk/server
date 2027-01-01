@@ -18,6 +18,8 @@ CREATE UNIQUE INDEX one_session_per_device ON sessions (device_id) WHERE status 
 -- 밀린 일을 찾을 때마다 표 전체를 훑지 않게 한다
 CREATE INDEX active_sessions ON sessions (last_active_at) WHERE status = 'ACTIVE';
 
+CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
+
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
 CREATE TABLE events (
   seq             INTEGER PRIMARY KEY AUTOINCREMENT,
