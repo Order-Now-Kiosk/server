@@ -24,3 +24,21 @@ export function setProblem(x: HubContext, d: DeviceStateRow, problem: Problem): 
   x.emit('device.health', d.device_id, d.revision + 1, ['staff'], { deviceId: d.device_id, deviceLabel: d.label, online: problem !== 'OFFLINE', problem })
 }
 
+export const deviceHandlers = {
+  reportHealth(x, { params, body }) {
+    const device = x.actor, h = body as Health
+    if (device.kind !== 'DEVICE' || params.deviceId !== device.id) return fail('FORBIDDEN')
+    checkVersion(x.client)
+    x.sql.run(
+      `INSERT INTO device_state (device_id, label, app_version, health, problem, revision, last_seen_at) VALUES (?1, ?2, ?3, ?4, 'NONE', 0, ?5)
+       ON CONFLICT (device_id) DO UPDATE SET label = ?2, app_version = ?3, health = ?4, last_seen_at = ?5`,
+      device.id, device.label, h.appVersion, JSON.stringify({ terminal: h.terminal, printer: h.printer, nfc: h.nfc, qr: h.qr }), x.now,
+    )
+    setProblem(x, x.sql.one<DeviceStateRow>('SELECT * FROM device_state WHERE device_id = ?', device.id)!, problemOf(h))
+    return [200, {
+      serverTime: iso(x.now), capabilities: x.capabilities, accepting: accepting(x, device), baseLevel: x.store.settings.baseLevel,
+      catalogVersion: x.store.catalogVersion, layoutVersion: x.store.layoutVersion, minAppVersion: MIN_APP_VERSION, updateWindow: '23:00-05:00',
+      voice: { stt: 'DEVICE', nlu: 'CLOUD', modelVersion: null, modelUrl: null, modelSha256: null },
+    }]
+  },
+} satisfies Record<string, HubHandler>
