@@ -88,5 +88,17 @@ export const orderHandlers = {
 
   getOrder: (x, { params }) => answer(x, myOrder(x, params.orderId!).order_id),
 
+  getReceipt(x, { params }) {
+    const o = myOrder(x, params.orderId!), a = paidAttempt(x, o.order_id) ?? fail('ORDER_STATE')
+    const { lines } = orderView(x, o.order_id), supplyWon = Math.round(o.total_won / 1.1)
+    const receipt: Receipt = {
+      orderId: o.order_id, storeName: x.storeLabel, businessNo: x.store.businessNo,
+      lines: lines.map(l => ({ label: l.name, quantity: l.quantity, amountWon: l.lineAmountWon })),
+      totalWon: o.total_won, supplyWon, vatWon: o.total_won - supplyWon, cardName: a.card_name, maskedPan: a.masked_pan, approvalNo: a.approval_no,
+      approvedAt: koreanTime(a.approved_at!).slice(0, 16).replace('T', ' '),
+    }
+    return [200, receipt]
+  },
+
 } satisfies Record<string, HubHandler>
 
