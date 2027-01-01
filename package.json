@@ -1,0 +1,37 @@
+{
+  "name": "order-now-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node tools/setup.mjs",
+    "contract": "node tools/build-contract.mjs",
+    "types": "wrangler types src/generated/worker-env.d.ts --env-interface CloudflareEnv",
+    "db:migrate": "wrangler d1 migrations apply ordernow --local",
+    "db:seed": "node tools/seed.mjs && wrangler d1 execute ordernow --local --file .wrangler/seed.sql",
+    "dev": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "try": "node tools/try-order.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run contract && npm run typecheck && npm test",
+    "db:migrate:dev": "wrangler d1 migrations apply ordernow-dev --remote --env dev",
+    "db:seed:dev": "node tools/seed.mjs && wrangler d1 execute ordernow-dev --remote --env dev --file .wrangler/seed.sql",
+    "deploy:dev": "wrangler deploy --env dev"
+  },
+  "dependencies": {
+    "hono": "^5.0.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0",
+    "yaml": "^2.9.1"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
+  }
+}

@@ -1,0 +1,68 @@
+// 체험용 매장 세 곳의 자료. npm run db:seed 와 시험(test/)이 함께 쓴다.
+// 돌려주는 것: [{sql, values}] 를 차례로 실행하면 된다. 여러 번 실행해도 같다.
+
+export const DEMO_CODES = { coffee: '11111111', burger: '22222222', korean: '33333333' }
+export const DEMO_PIN = '000000'
+
+/* 밤에 시험해도 막히지 않게 늘 열어 둔다 */
+const ALWAYS_OPEN = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(day => [day, [['00:00', '24:00']]]))
+
+/** PDF 1차 범위: 카드와 현금만 켠다. 말로 주문·이어서 주문·앱 결제·미리 주문은 그 단계에서 켠다 */
+const SETTINGS = {
+  businessDayStart: '05:00',
+  hours: ALWAYS_OPEN,
+  closedDates: [],
+  pickupLabel: '2번 창구',
+  baseLevel: 1,
+  paused: false,
+  capabilities: { voice: false, handoff: false, camera: false, newLayout: false, preorder: false, appPayment: false, cash: true },
+}
+
+/* 아이디 모양(접두어_ULID)은 지키되 늘 같은 값이 되게 정해 둔다 */
+const STAFF = [
+  ['00000000000000000000000001', '김직원', 'STAFF'],
+  ['00000000000000000000000002', '박점장', 'MANAGER'],
+  ['00000000000000000000000003', '최점주', 'OWNER'],
+]
+const STORE_MARK = { coffee: 'C', burger: 'B', korean: 'K' }
+
+/** PIN 은 그대로 적지 않는다. 비밀 값과 섞어 되돌릴 수 없게 바꾼 것만 적는다 (src/auth/pin.ts 와 같은 계산) */
+async function hashPin(secret, staffId, pin) {
+  const utf8 = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', utf8.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const mark = new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(`${staffId}:${pin}`)))
+  return [...mark].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+export async function demoSeed(seeds, pinSecret, now) {
+  const out = []
+  for (const [storeId, seed] of Object.entries(seeds)) {
+    const { layout, ...catalog } = seed
+    out.push({
+      sql: 'INSERT INTO stores (store_id, name, branch, business_no, settings, catalog_version, layout_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (store_id) DO UPDATE SET settings = excluded.settings, catalog_version = excluded.catalog_version, layout_version = excluded.layout_version',
+      values: [storeId, seed.name, seed.branch, '000-00-00000', JSON.stringify(SETTINGS), seed.catalogVersion, layout.layoutVersion],
+    })
+    out.push({
+      sql: 'INSERT INTO catalog_versions (store_id, version, body, published_at) VALUES (?, ?, ?, ?) ON CONFLICT (store_id, version) DO UPDATE SET body = excluded.body',
+      values: [storeId, seed.catalogVersion, JSON.stringify(catalog), now],
+    })
+    out.push({
+      sql: 'INSERT INTO layout_versions (store_id, version, body, published_at) VALUES (?, ?, ?, ?) ON CONFLICT (store_id, version) DO UPDATE SET body = excluded.body',
+      values: [storeId, layout.layoutVersion, JSON.stringify(layout), now],
+    })
+    for (const [kind, code] of [['KIOSK', DEMO_CODES[storeId]], ['STAFF_TABLET', DEMO_CODES[storeId].slice(0, 7) + '8'], ['DISPLAY', DEMO_CODES[storeId].slice(0, 7) + '9']]) {
+      out.push({
+        sql: 'INSERT INTO device_codes (code, store_id, kind, label, place, terminal_id, reusable, expires_at, used_at) VALUES (?, ?, ?, NULL, NULL, NULL, 1, NULL, NULL) ON CONFLICT (code) DO NOTHING',
+        values: [code, storeId, kind],
+      })
+    }
+    for (const [tail, name, role] of STAFF) {
+      const staffId = `stf_${tail.slice(0, 20)}${STORE_MARK[storeId]}${tail.slice(21)}`
+      out.push({
+        sql: 'INSERT INTO staff_members (staff_id, store_id, display_name, role, pin_hash, active, pin_fails, locked_until) VALUES (?, ?, ?, ?, ?, 1, 0, 0) ON CONFLICT (staff_id) DO UPDATE SET pin_hash = excluded.pin_hash, pin_fails = 0, locked_until = 0',
+        values: [staffId, storeId, name, role, await hashPin(pinSecret, staffId, DEMO_PIN)],
+      })
+    }
+  }
+  return out
+}
