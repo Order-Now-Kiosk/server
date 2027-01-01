@@ -9,6 +9,8 @@ export interface WorkerRequest {
   body: unknown
   /** Idempotency-Key. 계약에 없는 API 면 null */
   key: string | null
+  /** If-Match. 화면이 읽었을 때의 버전. 새로 만드는 것이면 0. 계약에 없는 API 면 null */
+  revision: number | null
   /** 부른 곳의 인터넷 주소. 마구 부르는 것을 막을 때만 쓴다 */
   ip: string
   now: number

@@ -70,7 +70,7 @@ export function acceptOrder(x: HubContext, o: OrderRow): void {
   emitAccepted(x, moveOrderTo(x, o, 'staff_tablet.acked', 'ACCEPTED', { accepted_at: x.now, nudge_at: null }), number)
 }
 export function orderReady(x: HubContext, o: OrderRow, counter?: string): void {
-  const place = counter ?? o.bring_to ?? x.store.settings.pickupLabel
+  const place = counter ?? o.bring_to ?? (x.store.settings.pickupLabel || '카운터')
   x.sql.update('tickets', { order_id: o.order_id }, { counter: place })
   const moved = moveOrderTo(x, o, 'staff.ready', 'READY', { ready_at: x.now })
   x.emit('order.ready', o.order_id, moved.revision, everyone(o), { orderId: o.order_id, number: ticketOf(x, o.order_id)!.number, counter: place })

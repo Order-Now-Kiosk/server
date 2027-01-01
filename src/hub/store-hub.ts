@@ -13,7 +13,7 @@ import { HubContext, NeedCatalog, type HubHandler, type HubRequest, type StoreCo
 import type { DeviceStateRow } from './device'
 import { hubHandlers } from './handlers'
 import { nextJob } from './jobs'
-import { noticeHandlers } from './notice'
+import { noticeHandlers, tellFlags } from './notice'
 import { recall, remember, type HubReply, type RequestKey } from './receipts'
 import { broadcast, noteOf, welcome } from './sockets'
 import { Sql } from './sql'
@@ -265,7 +265,12 @@ export class StoreHub extends DurableObject<Env> {
       this.kept = turn
       this.config = { value, readAt: Date.now() }
     }
-    if (this.sql.meta('acceptingAt') === null) planAccepting(this.sql, value.settings, Date.now())
+    /* 처음 켜졌다. 지금 모습을 적어 두고, 이것과 달라지면 알린다 */
+    if (this.sql.meta('acceptingAt') === null) {
+      const now = Date.now()
+      planAccepting(this.sql, value.settings, now)
+      tellFlags(new HubContext(this.sql, value, this.catalogs, now, null, ''))
+    }
     return value
   }
   private async loadCatalog(version: number): Promise<void> {

@@ -1,26 +1,15 @@
 // 요청 하나를 다루는 동안 쓰는 것을 한데 묶는다: 데이터베이스, 지금 시각, 부른 사람, 매장 설정
 import type { Actor, DeviceActor } from '../auth/actor'
 import type { DeviceKind } from '../auth/token'
-import type { Capabilities, Catalog } from '../generated/schema'
+import type { Capabilities, Catalog, StoreSettings as Settings } from '../generated/schema'
 import { contract, type Machine } from '../lib/contract'
 import { fail } from '../lib/errors'
 import { newId } from '../lib/ids'
 import { businessDate } from '../lib/time'
 import type { Sql } from './sql'
 
-export interface StoreSettings {
-  /** 영업일이 바뀌는 시각. '05:00' */
-  businessDayStart: string
-  /** 요일마다 [여는 때, 닫는 때] 여러 개 */
-  hours: Record<string, [string, string][]>
-  /** 따로 정한 쉬는 날. 'YYYY-MM-DD' */
-  closedDates: string[]
-  /** 번호를 부를 때 알려 주는 받을 곳 */
-  pickupLabel: string
-  baseLevel: number
-  paused: boolean
-  capabilities: Omit<Capabilities, 'handoffWays'>
-}
+/** 점주가 정한 것. 계약의 StoreSettings 그대로다 */
+export type StoreSettings = Omit<Settings, 'revision'>
 /** 지금 쓰는 기기. 끊은 것은 없다 */
 export interface StoreDevice { deviceId: string; kind: DeviceKind; label: string; paused: boolean }
 export interface StoreConfig {
@@ -77,9 +66,11 @@ export class HubContext {
   get businessDate(): string {
     return businessDate(this.now, this.store.settings.businessDayStart)
   }
+  /** 화면에 켜 줄 기능. 점주가 켰더라도 서버가 아직 못 하는 것은 꺼진 것으로 답한다. 눌러도 안 되는 단추가 보이지 않게 한다 */
   get capabilities(): Capabilities {
-    /* 휴대폰에서 이어 받기(handoff)는 다음 단계라서 방법이 없다 */
-    return { ...this.store.settings.capabilities, handoffWays: [] }
+    const { flags, cashEnabled } = this.store.settings
+    /* 말로 주문, 이어서 주문, 미리 주문, 앱 결제는 다음 단계에서 만든다 */
+    return { voice: false, handoff: false, handoffWays: [], camera: flags.camera, newLayout: flags.newLayout, preorder: false, appPayment: false, cash: cashEnabled }
   }
 
   /** 키오스크는 자기 것만, 직원은 우리 지점 것을 본다. 남의 것이면 있는지도 알려 주지 않는다 */

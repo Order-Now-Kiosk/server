@@ -7,7 +7,7 @@ import { check, coerce, type FieldError } from '../lib/validate'
 /** 가린 카드번호. 앞 여섯 자리와 뒤 네 자리까지만 보이고 그 사이는 가렸다. 모르면 null 이고 빈 글자는 안 된다 */
 const MASKED_CARD = /^\d{0,6}[*xX●•]{4,}[\d*xX●•]{0,4}$/
 
-export interface Input { query: Record<string, unknown>; body: unknown; key: string | null; client: string }
+export interface Input { query: Record<string, unknown>; body: unknown; key: string | null; revision: number | null; client: string }
 
 export async function readInput(c: Context, op: Operation, params: Record<string, string>): Promise<Input> {
   const errors: FieldError[] = [], query: Record<string, unknown> = {}, { schemas } = contract
@@ -38,6 +38,9 @@ export async function readInput(c: Context, op: Operation, params: Record<string
   }
 
   const key = op.params.some(p => p.name === 'Idempotency-Key') ? c.req.header('idempotency-key') ?? null : null
+  /* 5, "5", W/"5" 를 모두 받는다 */
+  const match = op.params.some(p => p.name === 'If-Match') ? /^(?:W\/)?"?(\d{1,15})"?$/.exec(c.req.header('if-match') ?? '') : undefined
+  if (match === null && !errors.some(e => e.field === 'If-Match')) no('If-Match', '읽었을 때의 버전(숫자)을 적어 주세요')
   if (!errors.length) {
     if (op.id === 'changeCart' && (body as { actionId: string }).actionId !== key) no('Idempotency-Key', 'actionId 와 같은 값이어야 해요')
     /* 전체 카드번호는 저장하기 전에, 요청을 기억하기도 전에 거절한다 */
@@ -45,5 +48,5 @@ export async function readInput(c: Context, op: Operation, params: Record<string
     if (pan != null && !MASKED_CARD.test(pan.replace(/[- ]/g, ''))) no('maskedPan', '가린 카드번호만 받아요')
   }
   if (errors.length) fail('INVALID_REQUEST', { errors: errors.slice(0, 20) })
-  return { query, body, key, client: c.req.header('x-client') ?? '' }
+  return { query, body, key, revision: match ? Number(match[1]) : null, client: c.req.header('x-client') ?? '' }
 }

@@ -11,10 +11,20 @@ function syncDevices(x: HubContext): void {
   for (const d of devices) x.sql.run('UPDATE device_state SET label = ?2 WHERE device_id = ?1 AND label <> ?2', d.deviceId, d.label)
 }
 
+const flagsOf = ({ capabilities: { voice, handoff, camera, newLayout } }: HubContext) => ({ voice, handoff, camera, newLayout })
+/** 기능을 켜거나 껐으면 알린다. 처음이면 적어 두기만 한다 */
+export function tellFlags(x: HubContext): void {
+  const flags = flagsOf(x), now = JSON.stringify(flags), before = x.sql.meta('flags')
+  if (before === now) return
+  x.sql.setMeta('flags', now)
+  if (before !== null) x.emit('flags.changed', 'flags', null, ['kiosk', 'staff'], flags)
+}
+
 export const noticeHandlers = {
   /** 매장 설정이나 기기가 바뀌었다 */
   storeChanged(x) {
     syncDevices(x)
+    tellFlags(x)
     tellAccepting(x)
     return [200]
   },
