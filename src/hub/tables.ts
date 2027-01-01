@@ -205,4 +205,7 @@ CREATE TABLE events (
   data            TEXT NOT NULL
 );
 CREATE INDEX events_by_entity ON events (entity_id);
+`, `
+-- 기기마다 마지막으로 알려 준 "지금 주문을 받는지". 이것과 달라졌을 때만 다시 알린다
+CREATE TABLE accepting_told (device_id TEXT PRIMARY KEY, value TEXT NOT NULL);
 `]

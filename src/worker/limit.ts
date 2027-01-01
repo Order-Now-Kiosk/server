@@ -18,3 +18,8 @@ export async function countOrFail(env: Env, name: string, max: number, windowMs:
   const { started_at, count } = row!.results[0]!
   if (count > max) fail('RATE_LIMITED', { retryAfterSec: Math.max(1, Math.ceil((started_at + windowMs - now) / 1000)) })
 }
+
+/** 잘된 것은 도로 뺀다. 틀린 것만 세고 싶을 때 쓴다 */
+export async function uncount(env: Env, name: string): Promise<void> {
+  await env.DB.prepare('UPDATE rate_limits SET count = count - 1 WHERE name = ? AND count > 0').bind(name).run()
+}

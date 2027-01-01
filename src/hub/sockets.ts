@@ -1,7 +1,7 @@
 // 실시간 알림(WebSocket). 규칙은 contracts/events.json
 import type { DeviceActor } from '../auth/actor'
 import type { DeviceKind } from '../auth/token'
-import { iso } from '../lib/time'
+import { iso, MINUTE } from '../lib/time'
 import type { HubContext } from './context'
 import { helpView, type HelpRow } from './help'
 import { board } from './order'
@@ -13,12 +13,14 @@ export interface SocketNote { deviceId: string; deviceKind: DeviceKind; /** 토�
 export const noteOf = (ws: WebSocket) => ws.deserializeAttachment() as SocketNote
 
 interface EventRow { seq: number; type: string; entity_id: string; revision: number | null; at: number; audience: string; data: string }
+/** 기기에 시킨 일은 이만큼 지나면 버린다. 한참 뒤에 켜진 키오스크가 옛 번호표를 뽑지 않게 한다 */
+const COMMAND_MS = 2 * MINUTE
 /** 이보다 많이 밀렸으면 하나씩 보내지 않고 지금 모습(snapshot)을 한 번에 준다 */
 const REPLAY_LIMIT = 1000
 
 const lastSeq = (sql: Sql) => sql.one<{ seq: number | null }>('SELECT MAX(seq) AS seq FROM events')?.seq ?? 0
 const audienceOf = (n: SocketNote) =>
-  n.deviceKind === 'KIOSK' ? ['kiosk', `kiosk:${n.deviceId}`] : n.deviceKind === 'DISPLAY' ? ['display'] : ['staff']
+  n.deviceKind === 'KIOSK' ? ['kiosk', `kiosk:${n.deviceId}`] : n.deviceKind === 'DISPLAY' ? ['display'] : ['staff', `staff:${n.deviceId}`]
 
 function snapshot(x: HubContext, device: DeviceActor): unknown {
   if (device.deviceKind === 'STAFF_TABLET') return { role: 'STAFF_TABLET', snapshot: {} }
@@ -46,7 +48,7 @@ export function broadcast(sql: Sql, sockets: WebSocket[]): void {
   if (!sockets.length) return
   const last = lastSeq(sql), behind = sockets.map(ws => ({ ws, note: noteOf(ws) })).filter(s => s.note.cursor < last)
   if (!behind.length) return
-  const events = sql.all<EventRow>('SELECT * FROM events WHERE seq > ? ORDER BY seq', Math.min(...behind.map(s => s.note.cursor)))
+  const events = sql.all<EventRow>("SELECT * FROM events WHERE seq > ? AND NOT (type = 'device.command' AND at < ?) ORDER BY seq", Math.min(...behind.map(s => s.note.cursor)), Date.now() - COMMAND_MS)
     .map(e => ({ seq: e.seq, audience: JSON.parse(e.audience) as string[], text: `{"seq":${e.seq},"type":${JSON.stringify(e.type)},"entityId":${JSON.stringify(e.entity_id)},"revision":${e.revision},"at":"${iso(e.at)}","data":${e.data}}` }))
   for (const { ws, note } of behind) {
     const mine = audienceOf(note)

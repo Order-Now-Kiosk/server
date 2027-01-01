@@ -1,5 +1,6 @@
 // 요청 하나를 다루는 동안 쓰는 것을 한데 묶는다: 데이터베이스, 지금 시각, 부른 사람, 매장 설정
 import type { Actor, DeviceActor } from '../auth/actor'
+import type { DeviceKind } from '../auth/token'
 import type { Capabilities, Catalog } from '../generated/schema'
 import { contract, type Machine } from '../lib/contract'
 import { fail } from '../lib/errors'
@@ -20,6 +21,8 @@ export interface StoreSettings {
   paused: boolean
   capabilities: Omit<Capabilities, 'handoffWays'>
 }
+/** 지금 쓰는 기기. 끊은 것은 없다 */
+export interface StoreDevice { deviceId: string; kind: DeviceKind; label: string; paused: boolean }
 export interface StoreConfig {
   storeId: string
   name: string
@@ -28,6 +31,7 @@ export interface StoreConfig {
   settings: StoreSettings
   catalogVersion: number
   layoutVersion: number
+  devices: StoreDevice[]
 }
 
 /** 메뉴판의 그 판이 아직 메모리에 없다. StoreHub 가 D1 에서 읽어 온 뒤 처음부터 다시 한다 */
@@ -35,8 +39,8 @@ export class NeedCatalog extends Error {
   constructor(readonly version: number) { super(`catalog ${version}`) }
 }
 
-/** 알림을 받을 쪽. staff 는 직원 화면 모두, kiosk:dev_… 는 그 키오스크 하나 */
-export type Audience = 'staff' | 'display' | 'kiosk' | `kiosk:${string}`
+/** 알림을 받을 쪽. staff 는 직원 화면 모두, kiosk:dev_… 와 staff:dev_… 는 그 기기 하나 */
+export type Audience = 'staff' | 'display' | 'kiosk' | `kiosk:${string}` | `staff:${string}`
 
 export class HubContext {
   constructor(
