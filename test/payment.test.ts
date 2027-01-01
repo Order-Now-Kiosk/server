@@ -166,5 +166,14 @@ describe('카드를 대기 전', () => {
     expect(again.totalWon).toBe(order.totalWon * 2)
   })
 
+  it('현금을 기다리다 30분이 지나면 세션, 주문, 도움 요청이 함께 닫힌다', async () => {
+    const k = await kiosk(), { order, cart } = await ordered(k)
+    await pay(k, order, 'CASH')
+    await pass(30 * MINUTE + SECOND)
+    await k.login()
+    expect(await k.call('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ status: 'CANCELLED', payment: { status: 'CANCELLED' } })
+    expect(await query(`SELECT status FROM help_requests WHERE order_id = '${order.orderId}'`)).toEqual([{ status: 'DONE' }])
+    await k.fails('SESSION_EXPIRED', 'GET', `/v1/carts/${cart.cartId}`)
+  })
 })
 
