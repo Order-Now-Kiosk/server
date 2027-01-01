@@ -5,6 +5,7 @@ import { evictDurableObject } from 'cloudflare:test'
 import type { Board, HelpRequest, Order } from '../src/generated/schema'
 import { contract } from '../src/lib/contract'
 import { businessDate, businessDayEnd } from '../src/lib/time'
+import { check } from '../src/lib/validate'
 import { hubHandlers } from '../src/hub/handlers'
 import { accept, callStaff, display, hub, kiosk, move, ordered, paid, pass, query, staff, start, tablet } from './lib/world'
 
@@ -208,6 +209,23 @@ it('문을 닫으면 새 손님을 받지 않고 다음에 여는 때를 알려 
   expect(await beat()).toEqual({ open: false, reason: 'CLOSED_DATE', nextOpenAt: '2027-03-02T00:00:00.000Z' })
   await set({ paused: true })
   expect(await beat()).toEqual({ open: false, reason: 'STORE_PAUSED', nextOpenAt: null })
+})
+
+it('하루 내내 여는 시간은 00:00~00:00 으로 적는다', async () => {
+  const saved = async () => JSON.parse((await env.DB.prepare("SELECT settings FROM stores WHERE store_id = 'korean'").first<{ settings: string }>())!.settings).hours as Record<string, unknown>
+  for (const [day, hours] of Object.entries(await saved())) expect(check({ $ref: '#/components/schemas/OpenHours' }, hours, contract.schemas), day).toEqual([])
+
+  const k = await kiosk('korean'), beatAt = async (time: string) => {
+    vi.setSystemTime(Date.parse(time))
+    await k.login()
+    return (await k.call<any>('POST', `/v1/devices/${k.id}/heartbeat`, { appVersion: '1.0.0' })).accepting
+  }
+  await env.DB.prepare("UPDATE stores SET settings = json_set(settings, '$.hours', json(?)) WHERE store_id = 'korean'").bind(JSON.stringify({ mon: [['00:00', '00:00']] })).run()
+  const closed = (nextOpenAt: string) => ({ open: false, reason: 'OUT_OF_HOURS', nextOpenAt })
+  expect(await beatAt('2027-02-28T14:59:59Z'), '일요일 밤').toEqual(closed('2027-02-28T15:00:00.000Z'))
+  expect(await beatAt('2027-02-28T15:00:00Z'), '월요일 0시').toMatchObject({ open: true })
+  expect(await beatAt('2027-03-01T14:59:59Z'), '월요일 밤').toMatchObject({ open: true })
+  expect(await beatAt('2027-03-01T15:00:00Z'), '화요일 0시').toEqual(closed('2027-03-07T15:00:00.000Z'))
 })
 
 describe('브라우저에서 부르기', () => {
