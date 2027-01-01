@@ -25,6 +25,11 @@ const jobs: NextJob[] = [
     const s = sql.one<SessionRow>("SELECT * FROM sessions WHERE status = 'ACTIVE' ORDER BY last_active_at LIMIT 1")
     return s && { at: s.last_active_at + SESSION_MS, run: x => closeSession(x, s, 'EXPIRED', 'IDLE') }
   },
+  /* 카드를 읽었는데 30초 동안 결과가 없으면 '모름'으로 둔다 */
+  sql => {
+    const a = sql.one<AttemptRow>("SELECT * FROM payment_attempts WHERE status = 'PROCESSING' ORDER BY read_at LIMIT 1")
+    return a && { at: a.read_at! + RESULT_WAIT, run: x => void loseResult(x, findOrder(x, a.order_id)!, a) }
+  },
 ]
 
 /** 다음에 할 일. more 는 모의 직원처럼 더 넣는 일 */
