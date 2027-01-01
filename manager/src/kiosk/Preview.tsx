@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { Context, Menu, type Layout } from "./view";
 import { MenuScreen } from "./Menu";
 import { type Model } from "../api";
+import { Idle } from "./Idle";
 import css from "./menu.css?raw";
 
 export function Preview({
@@ -16,7 +17,17 @@ export function Preview({
   layout,
   sold,
   voice,
+  idle,
+  onIdle,
+  phone,
+  camera,
+  baseLevel,
 }: {
+  idle: boolean;
+  onIdle: (idle: boolean) => void;
+  phone: boolean;
+  camera: boolean;
+  baseLevel: number;
   catalog: Model["Catalog"];
   layout: Layout;
   sold: Set<string>;
@@ -54,6 +65,13 @@ export function Preview({
     darken(false);
   }
   function act(a: string, v?: string) {
+    if (a === "start" || a === "startbig") {
+      select("");
+      lower(false);
+      change(a === "startbig" ? 3 : baseLevel);
+      onIdle(false);
+    }
+    if (a === "home") onIdle(true);
     if (a === "cat") select(cats[Number(v)].categoryId);
     if (a === "page") page(Number(v));
     if (a === "levels") change((level % 4) + 1);
@@ -75,35 +93,37 @@ export function Preview({
   };
   return (
     <section className="preview">
-      <h2>메뉴 화면 미리보기</h2>
-      <div className="preview-fields">
-        <label>
-          글자 크기
-          <select
-            value={level}
-            onChange={(e) => change(Number(e.target.value))}
-          >
-            {["기본", "편안하게", "크게", "천천히"].map((t, i) => (
-              <option key={t} value={i + 1}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          메뉴 종류
-          <select
-            value={cats[category]?.categoryId ?? ""}
-            onChange={(e) => select(e.target.value)}
-          >
-            {cats.map((c) => (
-              <option value={c.categoryId} key={c.categoryId}>
-                {level > 2 ? c.easyName : c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <h2>{idle ? "대기" : "메뉴"} 화면 미리보기</h2>
+      {!idle && (
+        <div className="preview-fields">
+          <label>
+            글자 크기
+            <select
+              value={level}
+              onChange={(e) => change(Number(e.target.value))}
+            >
+              {["기본", "편안하게", "크게", "천천히"].map((t, i) => (
+                <option key={t} value={i + 1}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            메뉴 종류
+            <select
+              value={cats[category]?.categoryId ?? ""}
+              onChange={(e) => select(e.target.value)}
+            >
+              {cats.map((c) => (
+                <option value={c.categoryId} key={c.categoryId}>
+                  {level > 2 ? c.easyName : c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       <div className="screen" ref={box}>
         {root &&
           createPortal(
@@ -111,7 +131,11 @@ export function Preview({
               <style>{css}</style>
               <Context value={{ menu, s, act }}>
                 <div
-                  className={`k l${level}${low ? " low" : ""}${contrast ? " hc" : ""}`}
+                  className={
+                    idle
+                      ? "k l1 idle"
+                      : `k l${level}${low ? " low" : ""}${contrast ? " hc" : ""}`
+                  }
                   data-low={catalog.name + "\n아래 화면에서 주문해 주세요"}
                   style={
                     {
@@ -122,7 +146,9 @@ export function Preview({
                   }
                 >
                   <div className="main">
-                    {cats.length ? (
+                    {idle ? (
+                      <Idle camera={camera} phone={phone} />
+                    ) : cats.length ? (
                       <MenuScreen />
                     ) : (
                       <div className="q">판매 중인 메뉴가 없어요</div>
@@ -135,8 +161,9 @@ export function Preview({
           )}
       </div>
       <small>
-        게시된 메뉴에 편집 중인 배치를 적용했어요. 메뉴 종류와 페이지를 바꿔 볼
-        수 있어요. 주문은 접수되지 않아요.
+        {idle
+          ? "먹고 가기나 포장하기를 눌러 메뉴로 이동해 보세요. 기기 기능은 설정에 따른 예시예요."
+          : "게시된 메뉴에 편집 중인 배치를 적용했어요. 주문은 접수되지 않아요."}
       </small>
     </section>
   );
