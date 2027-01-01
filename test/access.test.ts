@@ -27,5 +27,13 @@ describe('기기 등록', () => {
     expect(made[0]!.body).toMatchObject({ label: '3번 키오스크', place: '입구 왼쪽', terminalId: 't7', storeId: 'coffee', kind: 'KIOSK' })
   })
 
+  it('답을 못 받아 같은 요청을 다시 보내면 같은 기기를 준다', async () => {
+    await code('55550002')
+    const anyone = new Caller(null), body = { code: '55550002', publicKeyJwk: await newKey(), appVersion: '1.0.0' }, key = 'register-key-000001'
+    const first = await anyone.call<Device>('POST', '/v1/devices', body, { key })
+    expect((await anyone.call<Device>('POST', '/v1/devices', body, { key })).deviceId).toBe(first.deviceId)
+    await anyone.fails('KEY_REUSED', 'POST', '/v1/devices', { ...body, appVersion: '2.0.0' }, { key })
+  })
+
 })
 
