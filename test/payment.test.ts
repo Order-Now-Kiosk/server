@@ -88,5 +88,15 @@ describe('결과를 모르는 결제', () => {
     expect(await pay(k, order)).toMatchObject({ status: 'AWAITING_CARD' })
   })
 
+  it('손님이 떠난 뒤에 승인이 확인되면 주문은 그대로 이어진다', async () => {
+    const k = await kiosk(), { order, session } = await ordered(k), a = await pay(k, order)
+    await report(k, a, { result: 'NO_RESULT', amountWon: a.amountWon, terminalId: a.terminalId })
+    await k.call('DELETE', `/v1/sessions/${session.sessionId}?reason=HOME`)
+    expect(await k.call('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ status: 'PAYMENT_PENDING', payment: { status: 'UNKNOWN' } })
+    await start(k)
+    expect(await report(k, a, approval(a))).toMatchObject({ status: 'SUCCEEDED' })
+    expect(await k.call('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ status: 'ACCEPTANCE_PENDING' })
+  })
+
 })
 
