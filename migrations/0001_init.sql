@@ -68,3 +68,10 @@ CREATE TABLE devices (
 );
 CREATE UNIQUE INDEX one_device_per_key ON devices (store_id, kind, public_key) WHERE revoked_at IS NULL;
 
+-- 토큰을 달라고 할 때 쓴 일회용 값. 같은 서명을 두 번 쓰지 못하게 한다
+CREATE TABLE device_nonces (
+  device_id  TEXT NOT NULL,
+  nonce      TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  PRIMARY KEY (device_id, nonce)
+);
