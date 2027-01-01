@@ -124,5 +124,14 @@ describe('맞지 않는 승인은 저절로 고치지 않고 적어 둔다', () 
     expect((await conflicts()).slice(before).map(c => c.kind)).toEqual(['LATE_APPROVAL', 'AMOUNT_MISMATCH', 'DUPLICATE_TX'])
   })
 
+  it('시작한 단말기가 아닌 곳의 결과로는 결제가 되지도 끝나지도 않는다', async () => {
+    const k = await kiosk(), { order } = await ordered(k), a = await pay(k, order)
+    for (const result of ['CARD_READ', 'DECLINED', 'NO_RESULT', 'NOT_FOUND', 'TIMEOUT', 'APPROVED']) {
+      expect(await report(k, a, { ...approval(a), result, terminalId: 't99' }), result).toMatchObject({ status: 'AWAITING_CARD', terminalId: a.terminalId })
+    }
+    expect((await conflicts()).filter(c => c.attempt_id === a.attemptId)).toMatchObject([{ kind: 'AMOUNT_MISMATCH', terminal_id: 't99', status: 'OPEN' }])
+    expect(await report(k, a, approval(a))).toMatchObject({ status: 'SUCCEEDED' })
+  })
+
 })
 
