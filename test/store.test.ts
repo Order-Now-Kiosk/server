@@ -150,5 +150,16 @@ describe('실시간 알림', () => {
     expect((await open('burger', k.token!)).status).toBe(403)
   })
 
+  it('기기가 3분 동안 조용하면 직원 화면에 알린다', async () => {
+    const k = await kiosk(), t = await tablet(), feed = await t.listen('coffee')
+    const beat = (more = {}) => k.call<any>('POST', `/v1/devices/${k.id}/heartbeat`, { appVersion: '1.0.0', terminal: 'READY', printer: 'READY', ...more })
+    expect(await beat()).toMatchObject({ accepting: { open: true }, capabilities: { cash: true, voice: false } })
+    await beat({ printer: 'PAPER_OUT' })
+    await feed.waitFor('device.health', e => e.data.problem === 'PAPER_OUT')
+    await pass(3 * MINUTE)
+    await feed.waitFor('device.health', e => e.data.problem === 'OFFLINE' && !e.data.online)
+    await beat()
+    await feed.waitFor('device.health', e => e.data.problem === 'NONE' && e.data.online)
+  })
 })
 
