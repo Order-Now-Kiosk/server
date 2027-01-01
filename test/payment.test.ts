@@ -65,3 +65,28 @@ describe('같은 요청이 여러 번 온다', () => {
   })
 })
 
+describe('결과를 모르는 결제', () => {
+  it('30초가 지나면 모름이 되고, 저절로 실패하지 않으며, 새 결제를 막는다', async () => {
+    const k = await kiosk(), { order, cart } = await ordered(k), a = await pay(k, order), url = `/v1/orders/${order.orderId}/payments`
+    await report(k, a, { result: 'CARD_READ', amountWon: a.amountWon, terminalId: a.terminalId })
+    await k.fails('CARD_ALREADY_READ', 'POST', `${url}/${a.attemptId}/cancel`, { reason: 'BACK' })
+    await pass(29 * SECOND)
+    expect(await k.call('GET', `${url}/${a.attemptId}`)).toMatchObject({ status: 'PROCESSING', nextInquiryAt: null })
+    await pass(SECOND)
+    const lost = await k.call<PaymentAttempt>('GET', `${url}/${a.attemptId}`)
+    expect(lost.status).toBe('UNKNOWN')
+    expect(Date.parse(lost.nextInquiryAt!) - Date.now()).toBeLessThanOrEqual(2 * SECOND)
+
+    await pass(10 * MINUTE)
+    expect(await k.call('GET', `${url}/${a.attemptId}`)).toMatchObject({ status: 'UNKNOWN' })
+    for (const method of ['TERMINAL_CARD', 'CASH']) await k.fails('PAYMENT_IN_PROGRESS', 'POST', url, { method, expectedAmountWon: order.totalWon })
+    await changeFails(k, 'PAYMENT_IN_PROGRESS', cart, { op: 'CLEAR' })
+    await k.fails('PAYMENT_IN_PROGRESS', 'POST', `/v1/orders/${order.orderId}/cancel`, { reason: 'LEFT' })
+
+    /* 단말기가 '그런 거래는 없었다'고 답해야만 풀린다 */
+    expect(await report(k, a, { result: 'NOT_FOUND', amountWon: a.amountWon, terminalId: a.terminalId })).toMatchObject({ status: 'FAILED' })
+    expect(await pay(k, order)).toMatchObject({ status: 'AWAITING_CARD' })
+  })
+
+})
+
