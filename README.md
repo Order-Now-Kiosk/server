@@ -66,7 +66,17 @@ npm run check        # 계약 읽기 → 타입 검사 → 시험
 
 ## 함께 쓰는 개발 서버 올리기
 
-Cloudflare 계정으로 한 번만 합니다.
+주소: `https://ordernow-server-dev.order-now-server.workers.dev`
+
+코드를 고친 뒤에는 이것만 합니다. `dev`에 합친 코드만 올립니다.
+
+```bash
+npm run check && npm run deploy:dev
+```
+
+다 올린 뒤 `npm run try -- https://ordernow-server-dev.order-now-server.workers.dev`로 주문 하나를 해 봅니다.
+
+다른 Cloudflare 계정에 처음부터 새로 만들 때는 이렇게 합니다.
 
 ```bash
 npx wrangler login
