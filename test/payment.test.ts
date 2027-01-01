@@ -98,5 +98,12 @@ describe('결과를 모르는 결제', () => {
     expect(await k.call('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ status: 'ACCEPTANCE_PENDING' })
   })
 
+  it('손님이 떠난 뒤에 실패로 밝혀지면 주문도 닫는다', async () => {
+    const k = await kiosk(), { order, session } = await ordered(k), a = await pay(k, order)
+    await report(k, a, { result: 'NO_RESULT', amountWon: a.amountWon, terminalId: a.terminalId })
+    await k.call('DELETE', `/v1/sessions/${session.sessionId}?reason=HOME`)
+    await report(k, a, { result: 'DECLINED', amountWon: a.amountWon, terminalId: a.terminalId, declineCode: 'LIMIT' })
+    expect(await k.call('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ status: 'CANCELLED', payment: { status: 'FAILED', declineCode: 'LIMIT' } })
+  })
 })
 
