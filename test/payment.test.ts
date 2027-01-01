@@ -40,5 +40,11 @@ describe('같은 요청이 여러 번 온다', () => {
     expect(await attemptsOf(order)).toHaveLength(1)
   })
 
+  it('코드가 틀려도 데이터베이스가 두 번째 결제를 막는다', async () => {
+    const k = await kiosk(), { order } = await paid(k)
+    await expect(query(`INSERT INTO payment_attempts (attempt_id, order_id, method, status, revision, amount_won, created_at) VALUES ('att_x', '${order.orderId}', 'CASH', 'AWAITING_CASH', 1, 100, 0)`))
+      .rejects.toThrow(/UNIQUE/)
+  })
+
 })
 
