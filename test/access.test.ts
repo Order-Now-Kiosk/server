@@ -95,5 +95,9 @@ describe('직원 PIN', () => {
     expect((await t.fails('PIN_REJECTED', 'POST', '/v1/staff/unlock', { staffId, pin: '000000' })).retryAfterSec).toBeGreaterThan(0)
   })
 
+  it('다른 지점 직원으로는 열 수 없다', async () => {
+    const t = await tablet('korean'), { staff: others } = await (await tablet()).call<{ staff: { staffId: string }[] }>('GET', '/v1/stores/coffee/staff')
+    await t.fails('PIN_REJECTED', 'POST', '/v1/staff/unlock', { staffId: others[0]!.staffId, pin: '000000' })
+  })
 })
 
