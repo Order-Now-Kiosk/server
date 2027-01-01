@@ -88,4 +88,12 @@ describe('주문 만들기', () => {
     expect(await k.call('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ status: 'CANCELLED' })
   })
 
+  it('비었거나 손님이 본 금액이 다르면 만들지 않는다', async () => {
+    const { k, session, cart } = await open()
+    await k.fails('EMPTY_CART', 'POST', '/v1/orders', { ...orderBody(session, cart), expectedTotalWon: 100 })
+    const c = await change(k, cart, { op: 'ADD', lines: [AMERICANO] })
+    await k.fails('QUOTE_CHANGED', 'POST', '/v1/orders', { ...orderBody(session, c), expectedTotalWon: 100 })
+    await k.fails('CART_CHANGED', 'POST', '/v1/orders', { ...orderBody(session, c), expectedRevision: 1 })
+  })
+
 })
