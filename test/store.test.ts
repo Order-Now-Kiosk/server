@@ -124,5 +124,24 @@ describe('실시간 알림', () => {
     await feed.waitFor('payment.changed', e => e.data.orderId === order.orderId)
   })
 
+  it('ping 에 답하고, 토큰이 끝나면 닫고, 새 토큰을 보내면 이어 간다', async () => {
+    const k = await kiosk(), old = await k.listen('coffee'), kept = await k.listen('coffee')
+    old.socket.send('ping')
+    await vi.waitFor(() => expect(old.texts).toEqual(['pong']))
+    await pass(10 * MINUTE)
+    await k.login()
+    kept.socket.send(JSON.stringify({ type: 'auth', accessToken: k.token }))
+    await vi.waitFor(async () => {
+      kept.socket.send('ping')
+      await Promise.resolve()
+      expect(kept.texts.length).toBeGreaterThan(0)
+    })
+    await pass(6 * MINUTE)
+    await vi.waitFor(() => expect(old.closed).toMatchObject({ code: 4401 }))
+    expect(kept.closed).toBeNull()
+    kept.socket.send(JSON.stringify({ type: 'auth', accessToken: 'nonsense' }))
+    await vi.waitFor(() => expect(kept.closed).toMatchObject({ code: 4401 }))
+  })
+
 })
 
