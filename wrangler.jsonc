@@ -1,0 +1,42 @@
+// Cloudflare 가 이 서버를 어떻게 띄울지 적는 설정 파일
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ordernow-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+
+  // 기본값은 운영용이라 체험 기능이 모두 꺼져 있다.
+  // 내 컴퓨터에서는 .dev.vars 가, 공유 개발 서버에서는 아래 env.dev 가 켠다.
+  "vars": {
+    "DEMO": "off",
+    "MOCK_STAFF": "off",
+    "PHOTO_BASE_URL": "https://order-now-kiosk.github.io/dummy-api/"
+  },
+
+  // 지점마다 하나씩 생기는 작은 서버(StoreHub). 진행 중인 주문의 원본
+  "durable_objects": { "bindings": [{ "name": "STORE_HUB", "class_name": "StoreHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StoreHub"] }],
+
+  // 여러 지점이 함께 쓰는 데이터베이스 (기기, 직원, 메뉴판 공개본)
+  "d1_databases": [
+    { "binding": "DB", "database_name": "ordernow", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+
+  "env": {
+    // 프론트가 함께 쓰는 개발 서버. npm run deploy:dev
+    "dev": {
+      "name": "ordernow-server-dev",
+      "vars": {
+        "DEMO": "on",
+        "MOCK_STAFF": "on",
+        "PHOTO_BASE_URL": "https://order-now-kiosk.github.io/dummy-api/"
+      },
+      "durable_objects": { "bindings": [{ "name": "STORE_HUB", "class_name": "StoreHub" }] },
+      "d1_databases": [
+        // npx wrangler d1 create ordernow-dev 가 알려 주는 번호로 바꾼다
+        { "binding": "DB", "database_name": "ordernow-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+      ]
+    }
+  }
+}
