@@ -20,3 +20,35 @@ export const helpView = (r: HelpRow, forStaff: boolean): HelpRequest => ({
 })
 export const findHelp = (x: HubContext, helpId: string) => x.sql.one<HelpRow>('SELECT * FROM help_requests WHERE help_id = ?', helpId)
 
+function emitHelp(x: HubContext, helpId: string): void {
+  const r = findHelp(x, helpId)!
+  x.emit('help.changed', helpId, r.revision, ['staff'], helpView(r, true))
+  x.emit('help.changed', helpId, r.revision, [`kiosk:${r.device_id}`], helpView(r, false))
+}
+function move(x: HubContext, r: HelpRow, event: string, to: HelpRow['status'], more: Record<string, SqlStorageValue> = {}): void {
+  x.sql.update('help_requests', { help_id: r.help_id }, { status: x.next('helpRequest', r.status, event, to), revision: r.revision + 1, ...more })
+  emitHelp(x, r.help_id)
+}
+
+interface NewHelp { kind: HelpRow['kind']; sessionId?: string | null; step: string; askedText?: string | null; amountWon?: number; itemCount?: number; orderId?: string | null }
+export function newHelp(x: HubContext, device: { id: string; label: string }, h: NewHelp): string {
+  const helpId = x.id('hlp')
+  x.sql.insert('help_requests', {
+    help_id: helpId, kind: h.kind, device_id: device.id, device_label: device.label, session_id: h.sessionId ?? null, order_id: h.orderId ?? null,
+    status: 'NEW', revision: 1, step: h.step, asked_text: h.askedText ?? null, amount_won: h.amountWon ?? null, item_count: h.itemCount ?? 0, created_at: x.now,
+  })
+  emitHelp(x, helpId)
+  return helpId
+}
+/** 끝내고, 손님이 한 말을 모든 곳에서 지운다 */
+export function finishHelp(x: HubContext, r: HelpRow, event: 'staff.complete' | 'auto_resolved' | 'customer.cancel'): void {
+  x.sql.run("UPDATE events SET data = json_set(data, '$.askedText', NULL) WHERE entity_id = ?", r.help_id)
+  move(x, r, event, 'DONE', { asked_text: null })
+}
+export const claimHelp = (x: HubContext, r: HelpRow, name: string) => move(x, r, 'staff.claim', 'COMING', { assignee_name: name, claimed_at: x.now })
+/** 부른 손님이 떠났다. 요청은 남기고 표시만 한다 */
+export const markCustomerLeft = (x: HubContext, r: HelpRow) => move(x, r, 'session.ended', r.status, { customer_left: 1 })
+
+export const openCashHelp = (x: HubContext, orderId: string) =>
+  x.sql.one<HelpRow>("SELECT * FROM help_requests WHERE kind = 'CASH' AND order_id = ? AND status <> 'DONE'", orderId)
+
