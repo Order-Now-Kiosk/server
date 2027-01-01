@@ -1,4 +1,4 @@
-import { posterIssue } from "./kiosk/poster";
+import { posterIssue, backgroundIssue } from "./kiosk/poster";
 import { Preview } from "./kiosk/Preview";
 import { Thumb, PhotoEditor } from "./PhotoEditor";
 import { Options } from "./Options";
@@ -587,6 +587,39 @@ export function Editor() {
   const issue =
     posterIssue(poster) ||
     (!product ? "판매 중인 메뉴를 포스터에 연결해 주세요." : "");
+  const banners = l.blocks.filter((b) => b.type === "banner");
+  const bannerProblem = banners
+    .map((b, index) => {
+      const name = "배너 " + (index + 1);
+      if (!items.some((x) => x.itemId === b.itemId))
+        return name + "에 판매 중인 메뉴를 연결해 주세요.";
+      if (!b.title.trim() && !b.desc.trim())
+        return name + "에 제목이나 설명을 입력해 주세요.";
+      return backgroundIssue(b.bg, name);
+    })
+    .find(Boolean);
+  function reviewLayout() {
+    const lines = banners.map((b) => {
+      const item = items.find((i) => i.itemId === b.itemId)!;
+      return [
+        b.title.trim() || b.desc,
+        item.name,
+        won(item.priceWon) + "부터",
+      ].join(" · ");
+    });
+    return confirm(
+      [
+        "대기 화면 · " +
+          product?.name +
+          " · " +
+          won(product?.priceWon ?? 0) +
+          "부터",
+        ...lines,
+        "",
+        "연결한 메뉴와 표시 가격이 맞나요? 이 배치를 손님 화면에 내보낼까요?",
+      ].join("\n"),
+    );
+  }
   function editPoster(fields: Partial<Layout["poster"]>) {
     change({ poster: { ...poster, ...fields } });
   }
@@ -613,7 +646,7 @@ export function Editor() {
             변경 취소
           </button>
           <button
-            disabled={!editing || save.isPending || !!issue}
+            disabled={!editing || save.isPending || !!issue || !!bannerProblem}
             onClick={() =>
               save.mutate((a) => a.saveLayout(l, data.draftRevision), {
                 onSuccess: () => set(undefined),
@@ -625,16 +658,15 @@ export function Editor() {
           <button
             className="primary"
             disabled={
-              !!editing || save.isPending || !!data.problems.length || !!issue
+              !!editing ||
+              save.isPending ||
+              !!data.problems.length ||
+              !!issue ||
+              !!bannerProblem
             }
             onClick={() =>
-              confirm(
-                "대기 화면 · " +
-                  product?.name +
-                  " · " +
-                  won(product?.priceWon ?? 0) +
-                  "부터\n이 배치를 손님 화면에 내보낼까요?",
-              ) && save.mutate((a) => a.publishLayout(data, version))
+              reviewLayout() &&
+              save.mutate((a) => a.publishLayout(data, version))
             }
           >
             손님 화면에 내보내기
@@ -654,6 +686,11 @@ export function Editor() {
       {issue && (
         <p className="danger" role="alert">
           대기 화면 · {issue}
+        </p>
+      )}
+      {bannerProblem && (
+        <p className="danger" role="alert">
+          메뉴 화면 · {bannerProblem}
         </p>
       )}
       {!editing &&
@@ -791,6 +828,7 @@ export function Editor() {
                         <label>
                           문구
                           <input
+                            maxLength={b.type === "notice" ? 28 : 16}
                             value={b.title}
                             onChange={(e) =>
                               update(i, { ...b, title: e.target.value })
@@ -814,12 +852,40 @@ export function Editor() {
                           <label>
                             설명
                             <input
+                              maxLength={30}
                               value={b.desc}
                               onChange={(e) =>
                                 update(i, { ...b, desc: e.target.value })
                               }
                             />
                           </label>
+                          <div className="grid2">
+                            <label>
+                              배너 크기
+                              <select
+                                value={b.size}
+                                onChange={(e) =>
+                                  update(i, {
+                                    ...b,
+                                    size: e.target.value === "m" ? "m" : "s",
+                                  })
+                                }
+                              >
+                                <option value="m">기본</option>
+                                <option value="s">작게</option>
+                              </select>
+                            </label>
+                            <label>
+                              배너 배경색
+                              <input
+                                type="color"
+                                value={b.bg}
+                                onChange={(e) =>
+                                  update(i, { ...b, bg: e.target.value })
+                                }
+                              />
+                            </label>
+                          </div>
                           <label>
                             연결 메뉴
                             <select
@@ -832,6 +898,11 @@ export function Editor() {
                                 })
                               }
                             >
+                              {!items.some((x) => x.itemId === b.itemId) && (
+                                <option value={b.itemId} disabled>
+                                  연결 메뉴 선택
+                                </option>
+                              )}
                               {items.map((x) => (
                                 <option key={x.itemId} value={x.itemId}>
                                   {x.name} · {won(x.priceWon)}
@@ -839,12 +910,47 @@ export function Editor() {
                               ))}
                             </select>
                           </label>
+                          <small>
+                            연결 메뉴의 사진을 사용해요. 문구에 적은 가격은 직접
+                            확인해 주세요.
+                          </small>
+                          <button
+                            onClick={() =>
+                              change({
+                                blocks: l.blocks.filter((x) => x.id !== b.id),
+                              })
+                            }
+                          >
+                            배너 지우기
+                          </button>
                         </>
                       )}
                     </SortRow>
                   ))}
                 </SortableContext>
               </DndContext>
+              <button
+                disabled={l.blocks.length >= 5 || !items.length}
+                onClick={() => {
+                  const blocks = l.blocks.slice();
+                  blocks.splice(
+                    blocks.findIndex((b) => b.type === "menu"),
+                    0,
+                    {
+                      type: "banner",
+                      id: crypto.randomUUID(),
+                      title: "",
+                      desc: "",
+                      itemId: "",
+                      bg: l.color,
+                      size: "m",
+                    },
+                  );
+                  change({ blocks });
+                }}
+              >
+                광고 배너 추가
+              </button>
               <button
                 disabled={l.blocks.length >= 5}
                 onClick={() =>
