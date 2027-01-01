@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Order Now API 문서</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css" integrity="sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc" crossorigin="anonymous">
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; }
+  #tokens { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 20px; background: #1b1b1b; color: #fff; }
+  #tokens select, #tokens button { min-height: 40px; padding: 0 12px; border: 0; border-radius: 6px; font: inherit; }
+  #tokens button { background: #49cc90; color: #06281a; font-weight: 700; cursor: pointer; }
+  #tokens button:disabled { opacity: .5; cursor: wait; }
+  #status { flex: 1 1 260px; }
+</style>
+</head>
+<body>
+<form id="tokens">
+  <label>매장
+    <select id="store">
+      <option value="coffee">coffee (카페)</option>
+      <option value="burger">burger (버거)</option>
+      <option value="korean">korean (한식)</option>
+    </select>
+  </label>
+  <label>누구로
+    <select id="who">
+      <option value="KIOSK">키오스크</option>
+      <option value="STAFF_TABLET">직원 태블릿</option>
+      <option value="DISPLAY">번호판</option>
+      <option value="STAFF">직원</option>
+      <option value="MANAGER">점장</option>
+      <option value="OWNER">점주</option>
+    </select>
+  </label>
+  <button>체험 토큰 받기</button>
+  <span id="status" role="status">먼저 토큰을 받으세요. 그다음 API 를 펼쳐 Execute 를 누르면 됩니다.</span>
+</form>
+<div id="docs"></div>
+<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js" integrity="sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+" crossorigin="anonymous"></script>
+<script>
+  const $ = id => document.getElementById(id)
+  const CODES = { coffee: '1111111', burger: '2222222', korean: '3333333' }
+  const LAST = { STAFF_TABLET: '8', DISPLAY: '9' }
+  const CLIENT = { KIOSK: 'kiosk/1.0.0', DISPLAY: 'display/1.0.0' }
+  const NOT_READY = '🚧'
+  let client = CLIENT.KIOSK
+
+  const ui = SwaggerUIBundle({
+    url: '/openapi.json',
+    dom_id: '#docs',
+    deepLinking: true,
+    tryItOutEnabled: true,
+    displayOperationId: true,
+    displayRequestDuration: true,
+    defaultModelsExpandDepth: 0,
+    /* 되는 것을 위로 */
+    operationsSorter: (a, b) => later(a) - later(b),
+    requestInterceptor: r => {
+      if (r.loadSpec) return r
+      const has = name => Object.entries(r.headers).some(([k, v]) => k.toLowerCase() === name && v)
+      if (!has('x-client')) r.headers['X-Client'] = client
+      if (r.method !== 'GET' && !has('idempotency-key')) r.headers['Idempotency-Key'] = actionIdOf(r.body) ?? crypto.randomUUID()
+      return r
+    },
+  })
+  const later = op => Number(op.getIn(['operation', 'summary'], '').startsWith(NOT_READY))
+  /* 장바구니 명령은 actionId 와 같은 값을 키로 쓴다 */
+  function actionIdOf(body) {
+    try { return JSON.parse(body).actionId } catch { return undefined }
+  }
+
+  async function call(method, path, body, token) {
+    const r = await fetch(path, {
+      method,
+      headers: {
+        'x-client': client, 'idempotency-key': crypto.randomUUID(),
+        ...(body && { 'content-type': 'application/json' }), ...(token && { authorization: `Bearer ${token}` }),
+      },
+      body: body && JSON.stringify(body),
+    })
+    const answer = await r.json()
+    if (!r.ok) throw new Error(`${r.status} ${answer.code ?? ''}`)
+    return answer
+  }
+
+  /* 기기마다 한 번만 등록하고, 토큰은 누를 때마다 새로 받는다 */
+  const devices = new Map()
+  async function deviceToken(store, kind) {
+    const code = CODES[store] + (LAST[kind] ?? CODES[store][0])
+    if (!devices.has(code)) {
+      const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
+      const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', keys.publicKey)
+      const { deviceId } = await call('POST', '/v1/devices', { code, publicKeyJwk: { kty, crv, x, y }, appVersion: '1.0.0' })
+      devices.set(code, { deviceId, key: keys.privateKey })
+    }
+    const { deviceId, key } = devices.get(code), signedAt = new Date().toISOString(), nonce = crypto.randomUUID()
+    const signed = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(`${deviceId}.${signedAt}.${nonce}`))
+    const signature = btoa(String.fromCharCode(...new Uint8Array(signed))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+    return { deviceId, ...await call('POST', `/v1/devices/${deviceId}/token`, { signedAt, nonce, signature }) }
+  }
+
+  $('tokens').addEventListener('submit', async e => {
+    e.preventDefault()
+    const store = $('store').value, who = $('who').value, button = e.target.querySelector('button')
+    const isPerson = ['STAFF', 'MANAGER', 'OWNER'].includes(who)
+    button.disabled = true
+    $('status').textContent = '받는 중…'
+    try {
+      client = CLIENT[who] ?? 'manager/1.0.0'
+      const device = await deviceToken(store, isPerson ? 'STAFF_TABLET' : who)
+      let token = device.accessToken
+      if (isPerson) {
+        const { staff } = await call('GET', `/v1/stores/${store}/staff`, undefined, token)
+        const { staffId } = staff.find(s => s.role === who)
+        token = (await call('POST', '/v1/staff/unlock', { staffId, pin: '000000' }, token)).tokens.accessToken
+      }
+      ui.preauthorizeApiKey('bearer', token)
+      $('status').textContent = `${$('who').selectedOptions[0].text} 토큰을 넣었습니다. 15분 동안 쓸 수 있습니다. 매장은 ${store}, 기기는 ${device.deviceId}`
+    } catch (error) {
+      $('status').textContent = `토큰을 못 받았습니다: ${error.message}`
+    } finally {
+      button.disabled = false
+    }
+  })
+</script>
+</body>
+</html>

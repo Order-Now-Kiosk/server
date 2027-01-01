@@ -10,6 +10,8 @@ import { SOCKET_HEADER, type SocketRequest } from './hub/store-hub'
 import { contract, type Operation } from './lib/contract'
 import { ApiError, errorBody, fail, httpStatus, invalid } from './lib/errors'
 import { newId, sha256, stableJson } from './lib/ids'
+import { apiDocs } from './worker/docs'
+import docsPage from './worker/docs.html'
 import { guide } from './worker/guide'
 import type { Answer, WorkerHandler } from './worker/handler'
 import { issueDeviceToken, listStaff, registerDevice, unlockStaff } from './worker/devices'
@@ -67,8 +69,13 @@ app.use(cors({
 }))
 app.use(bodyLimit({ maxSize: 64 * 1024, onError: c => errorAnswer(c as Ctx, new ApiError('INVALID_REQUEST', { errors: [{ field: '', code: 'INVALID_REQUEST', message: '본문이 너무 커요' }] })) }))
 
-app.get('/', c => c.text('Order Now 서버입니다. 쓰는 법은 docs/FRONTEND.md 에 있습니다.'))
+app.get('/', c => c.text(`Order Now 서버입니다.${isOn(c.env.DEMO) ? ' API 문서는 /docs 에 있습니다.' : ''}`))
 app.get('/ordernow.json', c => (isOn(c.env.DEMO) ? c.json(guide, 200, { 'cache-control': 'no-store' }) : errorAnswer(c, new ApiError('NOT_FOUND'))))
+
+/* API 문서 화면. 체험용 번호로 토큰을 받으므로 운영에서는 없는 주소다 */
+const ready = new Set([...Object.keys(workerHandlers), ...Object.keys(hubHandlers), 'openEvents'])
+app.get('/docs', c => (isOn(c.env.DEMO) ? c.html(docsPage) : errorAnswer(c, new ApiError('NOT_FOUND'))))
+app.get('/openapi.json', c => (isOn(c.env.DEMO) ? c.json(apiDocs(ready), 200, { 'cache-control': 'no-store' }) : errorAnswer(c, new ApiError('NOT_FOUND'))))
 
 /* ── 계약에 있는 API ── */
 async function answer(c: Ctx, op: Operation): Promise<Response> {
@@ -96,9 +103,8 @@ async function answer(c: Ctx, op: Operation): Promise<Response> {
 /* /v1/staff/unlock 같은 정해진 주소가 /v1/staff/{staffId} 보다 먼저 걸리게 줄을 세운다 */
 const inOrder = [...contract.operations].sort((a, b) => (a.path.replaceAll('{', '~') < b.path.replaceAll('{', '~') ? -1 : 1))
 for (const op of inOrder) {
-  const ready = op.id in workerHandlers || op.id in hubHandlers
   app.on(op.method, op.path.replace(/\{(\w+)\}/g, ':$1'), c => {
-    if (ready) return answer(c, op)
+    if (ready.has(op.id)) return answer(c, op)
     const response = errorAnswer(c, new ApiError('NOT_FOUND'))
     response.headers.set('x-ordernow-note', `not-implemented-yet; ${op.id}`)
     return response
