@@ -1,0 +1,319 @@
+import createClient from "openapi-fetch";
+import type { paths, components } from "./schema";
+import { create } from "zustand";
+import { QueryClient, useQuery, useMutation } from "@tanstack/react-query";
+
+export type Model = components["schemas"];
+export type Membership = Model["Me"]["memberships"][number];
+type Session = {
+  token: string;
+  stores: Membership[];
+  current?: Membership;
+  set: (s: Partial<Session>) => void;
+};
+export const session = create<Session>((set) => ({
+  token: "",
+  stores: [],
+  set,
+}));
+export const queries = new QueryClient({
+  defaultOptions: {
+    queries: { retry: false, staleTime: 5000, refetchInterval: 30000 },
+    mutations: { retry: false },
+  },
+});
+let timer: ReturnType<typeof setTimeout>;
+export function scheduleRefresh(tokens: Model["Tokens"]) {
+  clearTimeout(timer);
+  if (!tokens.refreshToken) return;
+  timer = setTimeout(
+    async () => {
+      if (session.getState().token !== tokens.accessToken) return;
+      try {
+        const result = await unwrap(
+          http.POST("/v1/auth/refresh", {
+            params: { header: client },
+            body: { refreshToken: tokens.refreshToken! },
+          }),
+        );
+        if (session.getState().token !== tokens.accessToken) return;
+        session.setState({ token: result.accessToken });
+        scheduleRefresh(result);
+      } catch {
+        if (session.getState().token === tokens.accessToken) logout();
+      }
+    },
+    Math.max(5000, Date.parse(tokens.expiresAt) - Date.now() - 60000),
+  );
+}
+export function logout() {
+  clearTimeout(timer);
+  session.setState({ token: "", stores: [], current: undefined });
+  queries.clear();
+}
+const http = createClient<paths>();
+http.use({
+  onRequest({ request }) {
+    const t = session.getState().token;
+    if (t) request.headers.set("Authorization", "Bearer " + t);
+    return new Request(request, { cache: "no-store" });
+  },
+  onResponse({ response, request }) {
+    if (
+      response.status === 401 &&
+      request.headers.get("Authorization") ===
+        "Bearer " + session.getState().token
+    )
+      logout();
+  },
+});
+const client = { "X-Client": "manager/1.0.0" };
+const write = () => ({ ...client, "Idempotency-Key": crypto.randomUUID() });
+const version = (n: number) => ({ ...write(), "If-Match": String(n) });
+async function unwrap<T>(
+  promise: Promise<{ response: Response; data?: T; error?: unknown }>,
+): Promise<T> {
+  const { data, error, response } = await promise;
+  if (!response.ok) {
+    const e = error as {
+      message?: string;
+      code?: string;
+      errors?: { message: string }[];
+    };
+    throw Error(
+      response.status === 409 || e?.code === "DRAFT_CHANGED"
+        ? "다른 곳에서 바뀌었어요. 최신 내용을 다시 확인해 주세요."
+        : e?.errors?.[0]?.message ||
+            e?.message ||
+            "서버 요청 실패 (" + response.status + ")",
+    );
+  }
+  return data as T;
+}
+export const login = (phone: string) =>
+  unwrap(
+    http.POST("/v1/auth/phone", {
+      params: { header: write() },
+      body: { phone },
+    }),
+  );
+export const verify = (challengeId: string, code: string) =>
+  unwrap(
+    http.POST("/v1/auth/phone/verify", {
+      params: { header: write() },
+      body: { challengeId, code },
+    }),
+  );
+export function api(storeId: string) {
+  const path = { storeId },
+    params = { path, header: client };
+  const device = (deviceId: string) => ({
+    path: { deviceId },
+    header: write(),
+  });
+  return {
+    startPhoto: (
+      body: paths["/v1/stores/{storeId}/photos"]["post"]["requestBody"]["content"]["application/json"],
+      signal: AbortSignal,
+    ) =>
+      unwrap(
+        http.POST("/v1/stores/{storeId}/photos", {
+          body,
+          params: { path, header: write() },
+          signal,
+        }),
+      ),
+    finishPhoto: (photoId: string, signal: AbortSignal) =>
+      unwrap(
+        http.POST("/v1/photos/{photoId}/complete", {
+          params: { path: { photoId }, header: write() },
+          signal,
+        }),
+      ),
+    photo: (photoId: string, signal: AbortSignal) =>
+      unwrap(
+        http.GET("/v1/photos/{photoId}", {
+          params: { path: { photoId }, header: client },
+          signal,
+        }),
+      ),
+    settings: () =>
+      unwrap(http.GET("/v1/stores/{storeId}/settings", { params })),
+    saveSettings: (body: Model["StoreSettings"]) =>
+      unwrap(
+        http.PUT("/v1/stores/{storeId}/settings", {
+          params: { path, header: version(body.revision) },
+          body,
+        }),
+      ),
+    stock: () => unwrap(http.GET("/v1/stores/{storeId}/stock", { params })),
+    stockChange: (targetKey: string, soldOut: boolean) =>
+      unwrap(
+        http.PUT("/v1/stores/{storeId}/stock/{targetKey}", {
+          params: { path: { storeId, targetKey }, header: write() },
+          body: { soldOut },
+        }),
+      ),
+    catalog: () => unwrap(http.GET("/v1/stores/{storeId}/catalog", { params })),
+    draft: () =>
+      unwrap(http.GET("/v1/stores/{storeId}/catalog-draft", { params })),
+    item: (body: Model["Item"], rev: number) =>
+      unwrap(
+        http.PUT("/v1/stores/{storeId}/items/{itemId}", {
+          params: {
+            path: { storeId, itemId: body.itemId },
+            header: version(rev),
+          },
+          body,
+        }),
+      ),
+    group: (body: Model["OptionGroup"], rev: number) =>
+      unwrap(
+        http.PUT("/v1/stores/{storeId}/option-groups/{groupId}", {
+          params: {
+            path: { storeId, groupId: body.groupId },
+            header: version(rev),
+          },
+          body,
+        }),
+      ),
+    categories: (categories: Model["Category"][], rev: number) =>
+      unwrap(
+        http.PUT("/v1/stores/{storeId}/categories", {
+          params: { path, header: version(rev) },
+          body: { categories },
+        }),
+      ),
+    publish: (expectedCatalogVersion: number) =>
+      unwrap(
+        http.POST("/v1/stores/{storeId}/catalog/publish", {
+          params: { path, header: write() },
+          body: { expectedCatalogVersion },
+        }),
+      ),
+    layout: () =>
+      unwrap(http.GET("/v1/stores/{storeId}/layout-draft", { params })),
+    saveLayout: (layout: Model["Layout"], rev: number) =>
+      unwrap(
+        http.PUT("/v1/stores/{storeId}/layout-draft", {
+          params: { path, header: version(rev) },
+          body: { layout },
+        }),
+      ),
+    publishLayout: (d: Model["LayoutDraft"], catalogVersion: number) =>
+      unwrap(
+        http.POST("/v1/stores/{storeId}/layouts/publish", {
+          params: { path, header: write() },
+          body: {
+            draftRevision: d.draftRevision,
+            expectedLayoutVersion: d.baseLayoutVersion,
+            catalogVersion,
+          },
+        }),
+      ),
+    devices: () => unwrap(http.GET("/v1/stores/{storeId}/devices", { params })),
+    register: (
+      kind: Model["Device"]["kind"],
+      label: string,
+      place: string,
+      terminalId: string,
+    ) =>
+      unwrap(
+        http.POST("/v1/stores/{storeId}/device-codes", {
+          params: { path, header: write() },
+          body: {
+            kind,
+            label,
+            ...(place ? { place } : {}),
+            ...(terminalId ? { terminalId } : {}),
+          },
+        }),
+      ),
+    update: (
+      id: string,
+      body: Partial<
+        Pick<Model["Device"], "label" | "paused" | "place" | "terminalId">
+      >,
+    ) =>
+      unwrap(
+        http.PATCH("/v1/devices/{deviceId}", { params: device(id), body }),
+      ),
+    remove: (id: string) =>
+      unwrap(http.DELETE("/v1/devices/{deviceId}", { params: device(id) })),
+    command: (id: string, orderId?: string) =>
+      unwrap(
+        http.POST("/v1/devices/{deviceId}/commands", {
+          params: device(id),
+          body: orderId ? { type: "REPRINT", orderId } : { type: "RESTART" },
+        }),
+      ),
+    report: (businessDate: string) =>
+      unwrap(
+        http.GET("/v1/stores/{storeId}/reports/daily", {
+          params: { ...params, query: { businessDate } },
+        }),
+      ),
+    orders: (
+      status: "ACTIVE" | "PICKED_UP" | "CANCELLED",
+      businessDate: string,
+    ) =>
+      unwrap(
+        http.GET("/v1/stores/{storeId}/orders", {
+          params: { ...params, query: { status, businessDate } },
+        }),
+      ),
+    unresolved: () =>
+      unwrap(http.GET("/v1/stores/{storeId}/payments/unresolved", { params })),
+    resolve: async (
+      p: Model["PaymentAttempt"],
+      outcome: "SUCCEEDED" | "FAILED",
+      note: string,
+      pin: string,
+      terminalTxId: string,
+    ) => {
+      const { attemptId, orderId } = p;
+      const latest = await unwrap(
+        http.GET("/v1/stores/{storeId}/payments/unresolved", { params }),
+      );
+      if (
+        !latest.attempts.some(
+          (a) =>
+            a.attemptId === attemptId &&
+            a.orderId === orderId &&
+            a.status === "UNKNOWN",
+        )
+      )
+        throw Error("이미 처리됐거나 결제 상태가 바뀌었어요.");
+      return unwrap(
+        http.POST("/v1/orders/{orderId}/payments/{attemptId}/resolve", {
+          params: { path: { orderId, attemptId }, header: write() },
+          body: {
+            outcome,
+            note,
+            pin,
+            ...(terminalTxId ? { terminalTxId } : {}),
+          },
+        }),
+      );
+    },
+  };
+}
+export const useShop = () => session((s) => s.current!);
+export function useData<T>(
+  key: string,
+  fetcher: (a: ReturnType<typeof api>) => Promise<T>,
+) {
+  const { storeId } = useShop();
+  return useQuery({
+    queryKey: [storeId, key],
+    queryFn: () => fetcher(api(storeId)),
+  });
+}
+export function useSave() {
+  const { storeId } = useShop();
+  return useMutation({
+    mutationFn: (action: (a: ReturnType<typeof api>) => Promise<unknown>) =>
+      action(api(storeId)),
+    onSettled: () => queries.invalidateQueries({ queryKey: [storeId] }),
+  });
+}

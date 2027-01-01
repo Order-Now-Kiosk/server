@@ -1,0 +1,263 @@
+import { test, expect } from "@playwright/test";
+test("매장 전환과 관리 API", async ({ page: p }) => {
+  test.setTimeout(90000);
+  p.setDefaultTimeout(7000);
+  const errors: string[] = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("response", (r) => {
+    if (r.status() >= 400) console.log(r.status(), r.url());
+  });
+  p.on("console", (m) => {
+    if (["error", "warning"].includes(m.type()))
+      errors.push(m.text().slice(0, 150));
+  });
+  await p.setViewportSize({ width: 1440, height: 930 });
+  const click = (name: string) =>
+    p.getByRole("button", { name, exact: true }).first().click();
+  const go = (name: string) =>
+    p.getByRole("link", { name, exact: true }).first().click();
+  const shot = async (name: string) => {
+    await p.waitForTimeout(300);
+    console.log(name, (await p.locator("body").innerText()).slice(-105));
+    await p.screenshot({ path: ".local/" + name + ".png" });
+    expect(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+  };
+  p.on("dialog", (d) => d.accept());
+  await p.goto("/");
+  await expect(p).toHaveTitle("Order Now 매장 관리");
+  await p.getByLabel("휴대폰 번호").waitFor();
+  await shot("login");
+  await p.getByLabel("휴대폰 번호").fill("01000000000");
+  await click("인증번호 받기");
+  await p.getByLabel("인증번호", { exact: true }).fill("123456");
+  await click("로그인");
+  await expect(
+    p.getByRole("heading", { name: "모은커피 시청점" }),
+  ).toBeVisible();
+  await shot("home");
+  await p.getByLabel("매장 선택").selectOption("burger", { timeout: 3000 });
+  await expect(
+    p.getByRole("heading", { name: "모은버거 강남역점" }),
+  ).toBeVisible();
+  await p.getByLabel("매장 선택").selectOption("coffee");
+  await go("메뉴 관리");
+  await p.getByRole("switch").first().waitFor();
+  await shot("menu");
+  const sw = p.getByRole("switch").first(),
+    was = await sw.getAttribute("aria-checked");
+  await sw.click();
+  await expect(sw).not.toHaveAttribute("aria-checked", was!);
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", was!);
+  await p.locator(".open").first().click();
+  await p.getByLabel("가격 (원)").fill("3600");
+  await click("초안 저장");
+  await click("손님 화면에 내보내기");
+  await click("확인하고 내보내기");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await click("메뉴 등록");
+  await p.getByLabel("메뉴 이름", { exact: true }).fill("테스트 메뉴");
+  await p.getByLabel("가격 (원)").fill("1200");
+  await p
+    .locator("dialog input[type=checkbox], [role=dialog] input[type=checkbox]")
+    .first()
+    .check();
+  await click("초안 저장");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await expect(p.getByText("테스트 메뉴", { exact: true })).toBeVisible();
+  await click("옵션 관리");
+  await click("옵션 그룹 등록");
+  await p.getByLabel("그룹 이름").fill("시럽 종류");
+  await p.getByLabel("최소 선택 수").fill("1");
+  await p
+    .getByRole("textbox", { name: "선택지 1", exact: true })
+    .fill("바닐라 시럽");
+  await p.getByLabel("추가 금액 (원)").fill("500");
+  await click("선택지 추가");
+  await p
+    .getByRole("textbox", { name: "선택지 2", exact: true })
+    .fill("바닐라 시럽");
+  await expect(p.getByText("선택지 이름이 겹쳐요.")).toBeVisible();
+  await p.getByRole("button", { name: "선택지 빼기" }).last().click();
+  await click("옵션 초안 저장");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await click("시럽 종류 그룹 수정");
+  await expect(p.getByLabel("추가 금액 (원)")).toHaveValue("500");
+  await p.getByLabel("추가 금액 (원)").fill("600");
+  await click("옵션 초안 저장");
+  await click("메뉴 목록");
+  await p.locator(".open").filter({ hasText: "테스트 메뉴" }).click();
+  await p.getByLabel("시럽 종류", { exact: true }).check();
+  await click("초안 저장");
+  await click("손님 화면에 내보내기");
+  await expect(p.getByText(/옵션 변경 · 시럽 종류/)).toContainText("600원");
+  await click("확인하고 내보내기");
+  await click("옵션 관리");
+  const syrup = p.getByRole("switch", { name: "시럽 종류 바닐라 시럽 판매" });
+  await syrup.click();
+  await expect(syrup).toHaveAttribute("aria-checked", "false");
+  await click("메뉴 목록");
+  await click("시럽 종류 필수 옵션 품절 · 옵션 보기");
+  await syrup.click();
+  await expect(syrup).toHaveAttribute("aria-checked", "true");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await click("시럽 종류 그룹 수정");
+  await shot("option-editor");
+  await click("닫기");
+  await p.setViewportSize({ width: 1440, height: 930 });
+  await click("메뉴 목록");
+  await p.locator(".open").filter({ hasText: "테스트 메뉴" }).click();
+  await p.getByLabel("가격 (원)").fill("120");
+  await click("초안 저장");
+  await click("손님 화면에 내보내기");
+  await click("가격 수정");
+  await p.getByLabel("가격 (원)").fill("1200");
+  await click("초안 저장");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await checkPhotos(p);
+  await go("화면 꾸미기");
+  await p.locator(".screen").waitFor();
+  await shot("editor");
+  await click("안내 문구 추가");
+  await p.getByLabel("문구", { exact: true }).last().fill("테스트 안내");
+  await click("초안 저장");
+  await expect(p.getByText("서버에 반영했어요.")).toBeVisible();
+  await click("손님 화면에 내보내기");
+  await expect(p.getByText("서버에 반영했어요.")).toBeVisible();
+  await go("매장 설정");
+  await p.getByLabel("음식 받는 곳").fill("1번 창구");
+  await click("저장하기");
+  await expect(p.getByText("저장했어요.")).toBeVisible();
+  await go("결제 관리");
+  await expect(p.getByText("영업일 결제 내역")).toBeVisible();
+  await go("기기 관리");
+  await click("기기 넣기");
+  await p.getByLabel("기기 이름").fill("키오스크 1");
+  await p.getByLabel("단말기 번호").fill("T123");
+  await click("번호 받기");
+  await expect(p.locator(".code")).toHaveText(/\d{4} \d{4}/);
+  await p.setViewportSize({ width: 402, height: 873 });
+  await go("홈");
+  await shot("mobile");
+  await go("메뉴 관리");
+  await expect(p.getByRole("button", { name: "옵션 관리" })).toBeInViewport({
+    ratio: 1,
+  });
+  await shot("small-menu");
+  await click("로그아웃");
+  await expect(p.getByLabel("휴대폰 번호")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+async function checkPhotos(p: import("@playwright/test").Page) {
+  const click = (name: string) =>
+    p.getByRole("button", { name, exact: true }).first().click();
+  const menu = p.locator(".open").first();
+  const picker = p.getByLabel("메뉴 사진");
+  const picture = p.locator(".photo-edit img");
+  const saving = p.getByRole("button", { name: "초안 저장", exact: true });
+  const file = async (type: string, opaque = false) => {
+    const base64 = await p.evaluate(
+      ({ type, opaque }) => {
+        const c = document.createElement("canvas");
+        c.width = 1200;
+        c.height = 800;
+        const ctx = c.getContext("2d")!;
+        ctx.fillStyle = "#bb7822";
+        ctx.fillRect(0, 0, opaque ? 1200 : 700, 800);
+        return c.toDataURL(type).split(",")[1];
+      },
+      { type, opaque },
+    );
+    return {
+      name: type === "image/png" ? "cup.png" : "cup.webp",
+      mimeType: type,
+      buffer: Buffer.from(base64, "base64"),
+    };
+  };
+  await menu.click();
+  const old = await picture.getAttribute("src");
+  expect(old).toBeTruthy();
+  await picker.setInputFiles("public/assets/food/latte.png");
+  await expect(p.getByText(/긴 변이 1,200px/)).toBeVisible();
+  await expect(saving).toBeDisabled();
+  await picker.setInputFiles({
+    name: "bad.png",
+    mimeType: "image/png",
+    buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  });
+  await expect(p.getByText(/사진을 읽지 못/)).toBeVisible();
+  await picker.setInputFiles(await file("image/png", true));
+  await expect(p.getByText(/배경은 투명하고/)).toBeVisible();
+  await click("선택 취소");
+  await expect(picture).toHaveAttribute("src", old!);
+  const png = await file("image/png");
+  await picker.setInputFiles(png);
+  await p.getByLabel(/컵 높이/).fill("128");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator(".photo-edit").scrollIntoViewIfNeeded();
+  await p.screenshot({ path: ".local/photo-edit.png" });
+  await expect(p.locator(".photo-edit")).toHaveJSProperty(
+    "scrollWidth",
+    await p.locator(".photo-edit").evaluate((e) => e.clientWidth),
+  );
+  await p.route(
+    "**/v1/photos/*/complete",
+    async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({
+        response: res,
+        json: {
+          ...(await res.json()),
+          status: "REJECTED",
+          rejectReason: "검사 거절",
+        },
+      });
+    },
+    { times: 1 },
+  );
+  await click("사진 올리기");
+  await expect(p.getByText("검사 거절")).toBeVisible();
+  await click("선택 취소");
+  await expect(picture).toHaveAttribute("src", old!);
+  await picker.setInputFiles(await file("image/webp"));
+  await click("사진 올리기");
+  await p.getByText(/서버에서 사진을 확인/).waitFor();
+  await click("선택 취소");
+  await expect(picture).toHaveAttribute("src", old!);
+  await picker.setInputFiles(png);
+  await p.getByLabel(/컵 높이/).fill("128");
+  const sent = p.waitForRequest(
+    (r) => r.method() === "PUT" && r.url().includes("/__dummy/uploads/"),
+  );
+  await click("사진 올리기");
+  const put = await sent;
+  expect(put.headers().authorization).toBeUndefined();
+  expect(await put.headerValue("content-length")).toBe(
+    String(png.buffer.length),
+  );
+  expect(put.headers()["content-type"]).toBe("image/png");
+  await expect(p.getByText(/사진을 올렸어요/)).toBeVisible({ timeout: 10000 });
+  await expect(picture).toHaveAttribute("src", /^data:image/);
+  await click("초안 저장");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await p.setViewportSize({ width: 1440, height: 930 });
+  await expect(menu.locator("img")).toHaveAttribute("src", /^data:image/);
+  await click("손님 화면에 내보내기");
+  await expect(p.getByText(/사진 변경/)).toBeVisible();
+  await click("확인하고 내보내기");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await menu.click();
+  await click("사진 제거");
+  await expect(picture).toHaveCount(0);
+  await click("사진 되돌리기");
+  await expect(picture).toHaveAttribute("src", /^data:image/);
+  await click("사진 제거");
+  await click("초안 저장");
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await expect(menu.locator("img")).toHaveCount(0);
+}

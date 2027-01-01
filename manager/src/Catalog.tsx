@@ -1,0 +1,784 @@
+import { Thumb, PhotoEditor } from "./PhotoEditor";
+import { Options } from "./Options";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { DndContext } from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  arrayMove,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { GripVertical, ArrowUp, ArrowDown } from "lucide-react";
+import { type Model, useData, useSave } from "./api";
+import { ErrorBox, Wait, Modal, Toggle, won } from "./common";
+
+type Item = Model["Item"];
+type Entry = { value: Item; revision: number };
+const schema = z.object({
+  name: z.string().trim().min(1).max(20),
+  priceWon: z.number().int().min(0).max(1000000),
+  easyName: z.string().trim(),
+  unit: z.string().trim().min(1),
+  maxQuantity: z.number().int().min(1).max(20),
+  active: z.boolean(),
+  note: z.string(),
+});
+function newItem(): Entry {
+  return {
+    revision: 0,
+    value: {
+      itemId: "m" + crypto.randomUUID().replaceAll("-", "").slice(0, 12),
+      name: "",
+      easyName: "",
+      unit: "개",
+      active: true,
+      priceWon: 0,
+      maxQuantity: 20,
+      aliases: [],
+      serving: null,
+      note: null,
+      tag: null,
+      hideQuantity: false,
+      photoId: null,
+      photoWhen: [],
+      groupIds: [],
+      facts: { hot: null, rice: null, coffee: null },
+    },
+  };
+}
+function EditItem({
+  entry,
+  close,
+  groups,
+  categories,
+}: {
+  entry: Entry;
+  close: () => void;
+  groups: Model["OptionGroup"][];
+  categories: { revision: number; value: Model["Category"][] };
+}) {
+  const [base] = useState(categories);
+  const [photoId, setPhoto] = useState(entry.value.photoId);
+  const [photoPending, setPending] = useState(false);
+  const [groupIds, link] = useState(entry.value.groupIds);
+  const [selected, choose] = useState(
+    base.value
+      .filter((c) => c.itemIds.includes(entry.value.itemId))
+      .map((c) => c.categoryId),
+  );
+  const [saved, remember] = useState<number>();
+  const { value, revision } = entry,
+    save = useSave();
+  const {
+    register,
+    handleSubmit,
+    formState: { isValid, errors },
+  } = useForm({
+    resolver: zodResolver(schema),
+    mode: "onChange",
+    defaultValues: { ...value, note: value.note || "" },
+  });
+  return (
+    <Modal title={revision ? "메뉴 고치기" : "메뉴 등록"} close={close}>
+      <form
+        className="stack"
+        onSubmit={handleSubmit((v) => {
+          if (photoPending || save.isPending) return;
+          save.mutate(
+            async (a) => {
+              const updated = await a.item(
+                {
+                  ...value,
+                  ...v,
+                  groupIds,
+                  photoId,
+                  easyName: v.easyName || v.name,
+                  note: v.note || null,
+                },
+                saved ?? revision,
+              );
+              remember(updated.revision);
+              const changed = base.value.map((c) => {
+                const present = c.itemIds.includes(value.itemId),
+                  needed = selected.includes(c.categoryId);
+                return present === needed
+                  ? c
+                  : {
+                      ...c,
+                      itemIds: needed
+                        ? [...c.itemIds, value.itemId]
+                        : c.itemIds.filter((i) => i !== value.itemId),
+                    };
+              });
+              if (changed.some((c, i) => base.value[i] !== c))
+                await a.categories(changed, base.revision);
+            },
+            { onSuccess: close },
+          );
+        })}
+      >
+        <label>
+          메뉴 이름
+          <input
+            {...register("name")}
+            maxLength={20}
+            aria-invalid={!!errors.name}
+          />
+          {errors.name && (
+            <small className="danger">메뉴 이름을 입력해 주세요.</small>
+          )}
+        </label>
+        <label>
+          큰 글씨 화면 이름
+          <input {...register("easyName")} maxLength={16} />
+        </label>
+        <label>
+          가격 (원)
+          <input
+            {...register("priceWon", { valueAsNumber: true })}
+            required
+            type="number"
+            min="0"
+            max="1000000"
+            aria-invalid={!!errors.priceWon}
+          />
+          {errors.priceWon && (
+            <small className="danger">
+              0원부터 100만 원까지 정수로 입력해 주세요.
+            </small>
+          )}
+        </label>
+        <PhotoEditor
+          original={value.photoId}
+          id={photoId}
+          change={setPhoto}
+          pending={setPending}
+          locked={save.isPending}
+        />
+        <label>
+          설명
+          <input {...register("note")} />
+        </label>
+        <div className="grid2">
+          <label>
+            수량 제한
+            <input
+              type="number"
+              min="1"
+              max="20"
+              {...register("maxQuantity", { valueAsNumber: true })}
+            />
+          </label>
+          <label>
+            세는 말<input {...register("unit")} />
+          </label>
+        </div>
+        <fieldset>
+          <legend>표시할 카테고리</legend>
+          <div className="actions">
+            {base.value.map((c) => (
+              <label key={c.categoryId} className="actions">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(c.categoryId)}
+                  onChange={(e) =>
+                    choose(
+                      e.target.checked
+                        ? [...selected, c.categoryId]
+                        : selected.filter((x) => x !== c.categoryId),
+                    )
+                  }
+                />
+                {c.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>연결할 옵션 그룹</legend>
+          <div className="actions">
+            {groups.map((g) => (
+              <label key={g.groupId} className="actions">
+                <input
+                  type="checkbox"
+                  checked={groupIds.includes(g.groupId)}
+                  onChange={(e) =>
+                    link(
+                      e.target.checked
+                        ? [...groupIds, g.groupId]
+                        : groupIds.filter((id) => id !== g.groupId),
+                    )
+                  }
+                />
+                {g.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {saved && save.isError && (
+          <small>메뉴 정보는 저장됐어요. 카테고리를 다시 확인해 주세요.</small>
+        )}
+        <label className="actions">
+          <input type="checkbox" {...register("active")} />
+          판매 메뉴로 사용
+        </label>
+        <ErrorBox error={save.error} />
+        <small>저장한 초안은 내보낸 뒤 손님에게 보여요.</small>
+        <button
+          className="primary"
+          disabled={
+            photoPending || !isValid || save.isPending || !selected.length
+          }
+        >
+          초안 저장
+        </button>
+      </form>
+    </Modal>
+  );
+}
+export function Menu() {
+  const draft = useData("draft", (a) => a.draft()),
+    live = useData("catalog", (a) => a.catalog()),
+    stock = useData("stock", (a) => a.stock()),
+    save = useSave();
+  const [entry, edit] = useState<Entry>(),
+    [options, setOptions] = useState(false),
+    [term, search] = useState(""),
+    [category, filter] = useState(""),
+    [review, show] = useState(false);
+  if (!draft.data || !live.data || !stock.data)
+    return <Wait list={[draft, live, stock]} />;
+  const d = draft.data,
+    published = live.data.items,
+    cat = d.categories.value.find((c) => c.categoryId === category);
+  const soldKeys = new Set(
+    stock.data.stock.filter((x) => x.soldOut).map((x) => x.targetKey),
+  );
+  const prices = d.items.flatMap(({ value: i }) => {
+    const old = published.find((x) => x.itemId === i.itemId);
+    return old && old.priceWon !== i.priceWon
+      ? [{ id: i.itemId, name: i.name, old: old.priceWon, next: i.priceWon }]
+      : [];
+  });
+  const list = d.items.filter(
+    ({ value: i }) =>
+      (!cat || cat.itemIds.includes(i.itemId)) && i.name.includes(term.trim()),
+  );
+  return (
+    <>
+      <div className="row catalog-heading">
+        <h1>메뉴 관리</h1>
+        <div className="actions">
+          <button aria-pressed={!options} onClick={() => setOptions(false)}>
+            메뉴 목록
+          </button>
+          <button aria-pressed={options} onClick={() => setOptions(true)}>
+            옵션 관리
+          </button>
+        </div>
+      </div>
+      <section>
+        <div className="row">
+          {!options && (
+            <>
+              <div className="actions search">
+                <input
+                  aria-label="메뉴 검색"
+                  placeholder="메뉴 이름 검색"
+                  value={term}
+                  onChange={(e) => search(e.target.value)}
+                />
+                <select
+                  aria-label="카테고리"
+                  value={category}
+                  onChange={(e) => filter(e.target.value)}
+                >
+                  <option value="">전체 메뉴</option>
+                  {d.categories.value.map((c) => (
+                    <option key={c.categoryId} value={c.categoryId}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button onClick={() => edit(newItem())}>메뉴 등록</button>
+            </>
+          )}
+          <button
+            className="primary"
+            disabled={!d.changed || save.isPending}
+            onClick={() => show(true)}
+          >
+            손님 화면에 내보내기
+          </button>
+        </div>
+        {d.changed && (
+          <small>
+            저장된 초안이 있어요. 게시 전 메뉴와 가격을 확인해 주세요.
+          </small>
+        )}
+        {options ? (
+          <Options
+            groups={d.groups}
+            items={d.items.map((r) => r.value)}
+            live={live.data.groups}
+            sold={soldKeys}
+          />
+        ) : (
+          <>
+            <small>
+              {list.length}개 · 품절은 바로 반영돼요. 이름과 가격을 고치려면
+              메뉴를 눌러 주세요.
+            </small>
+            <ErrorBox error={save.error} />
+            {list.map((row) => {
+              const i = row.value,
+                key = "item:" + i.itemId,
+                sold = soldKeys.has(key),
+                active = published.find((x) => x.itemId === i.itemId),
+                shortages = live.data.groups.filter(
+                  (g) =>
+                    active?.groupIds.includes(g.groupId) &&
+                    !g.visibleWhen?.length &&
+                    g.options.filter(
+                      (o) =>
+                        !soldKeys.has("option:" + g.groupId + ":" + o.optionId),
+                    ).length < g.min,
+                );
+              return (
+                <div className="row line item" key={key}>
+                  <button className="open" onClick={() => edit(row)}>
+                    <Thumb id={i.photoId} />
+                    <span>
+                      {i.name}
+                      <small>{i.note}</small>
+                      {i.groupIds.length > 0 && (
+                        <small>
+                          {i.groupIds
+                            .map(
+                              (id) =>
+                                d.groups.find((r) => r.value.groupId === id)
+                                  ?.value.name,
+                            )
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
+                      )}
+                    </span>
+                    <b>{won(i.priceWon)}</b>
+                  </button>
+                  <div className="actions">
+                    {shortages.length > 0 && (
+                      <button
+                        className="danger"
+                        onClick={() => {
+                          setOptions(true);
+                          requestAnimationFrame(() =>
+                            document
+                              .getElementById("group-" + shortages[0].groupId)
+                              ?.focus(),
+                          );
+                        }}
+                      >
+                        {shortages.map((g) => g.name).join(", ")} 필수 옵션 품절
+                        · 옵션 보기
+                      </button>
+                    )}
+                    <small>
+                      {!i.active
+                        ? "판매 종료"
+                        : !published.some((p) => p.itemId === i.itemId)
+                          ? "게시 전"
+                          : sold
+                            ? "품절"
+                            : shortages.length
+                              ? "주문 불가"
+                              : "판매 중"}
+                    </small>
+                    <Toggle
+                      label={i.name + " 판매"}
+                      on={!sold}
+                      disabled={
+                        save.isPending ||
+                        !published.some((p) => p.itemId === i.itemId)
+                      }
+                      toggle={() =>
+                        save.mutate((a) => a.stockChange(key, !sold))
+                      }
+                    />
+                  </div>
+                </div>
+              );
+            })}
+            {!list.length && <p>검색 결과가 없어요.</p>}
+          </>
+        )}
+      </section>
+      {entry && (
+        <EditItem
+          groups={d.groups.map((r) => r.value)}
+          categories={d.categories}
+          entry={entry}
+          close={() => edit(undefined)}
+        />
+      )}
+      {review && (
+        <Modal title="메뉴판 내보내기" close={() => show(false)}>
+          <p>현재 매장의 저장된 메뉴판 전체를 공개해요.</p>
+          {d.items
+            .filter(
+              ({ value: i }) =>
+                (published.find((x) => x.itemId === i.itemId)?.photoId ??
+                  null) !== i.photoId,
+            )
+            .map(({ value: i }) => (
+              <div className="actions" key={i.itemId}>
+                <Thumb id={i.photoId} />
+                <span>
+                  {i.name} · {won(i.priceWon)} ·{" "}
+                  {i.photoId ? "사진 변경" : "사진 제거"}
+                </span>
+              </div>
+            ))}
+          {prices.map((p) => (
+            <p
+              key={p.id}
+              className={Math.abs(p.next - p.old) > p.old / 2 ? "warning" : ""}
+            >
+              {p.name} · {won(p.old)} → {won(p.next)}{" "}
+              {Math.abs(p.next - p.old) > p.old / 2 ? (
+                <button
+                  autoFocus={
+                    p ===
+                    prices.find((x) => Math.abs(x.next - x.old) > x.old / 2)
+                  }
+                  onClick={() => {
+                    show(false);
+                    edit(d.items.find((row) => row.value.itemId === p.id));
+                  }}
+                >
+                  가격 수정
+                </button>
+              ) : (
+                ""
+              )}
+            </p>
+          ))}
+          {d.groups
+            .filter(
+              ({ value: g }) =>
+                JSON.stringify(g) !==
+                JSON.stringify(
+                  live.data.groups.find((o) => o.groupId === g.groupId),
+                ),
+            )
+            .map(({ value: g }) => (
+              <p key={g.groupId}>
+                옵션 변경 · {g.name} ·{" "}
+                {g.options
+                  .map((o) => o.name + " +" + won(o.priceDeltaWon))
+                  .join(", ")}
+              </p>
+            ))}
+          {d.problems.map((x) => (
+            <p key={x.field} className="danger">
+              {x.message}
+            </p>
+          ))}
+          <ErrorBox error={save.error} />
+          <button
+            className="primary"
+            disabled={save.isPending || !!d.problems.length}
+            onClick={() =>
+              save.mutate((a) => a.publish(d.publishedVersion), {
+                onSuccess: () => show(false),
+              })
+            }
+          >
+            확인하고 내보내기
+          </button>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+type Layout = Model["Layout"];
+type Block = Layout["blocks"][number];
+const labels = {
+  menu: "메뉴",
+  banner: "광고 배너",
+  notice: "안내 문구",
+  pick: "추천 메뉴",
+};
+function SortRow({
+  b,
+  move,
+  first,
+  last,
+  children,
+}: {
+  b: Block;
+  move: (n: number) => void;
+  first: boolean;
+  last: boolean;
+  children: React.ReactNode;
+}) {
+  const sort = useSortable({ id: b.id });
+  return (
+    <div
+      className="line stack"
+      ref={sort.setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(sort.transform),
+        transition: sort.transition,
+        background: "white",
+      }}
+    >
+      <div className="row">
+        <div className="actions">
+          <button
+            className="grip"
+            {...sort.attributes}
+            {...sort.listeners}
+            aria-label={labels[b.type] + " 이동"}
+          >
+            <GripVertical />
+          </button>
+          <b>{labels[b.type]}</b>
+        </div>
+        <div className="actions">
+          <button aria-label="위로" disabled={first} onClick={() => move(-1)}>
+            <ArrowUp />
+          </button>
+          <button aria-label="아래로" disabled={last} onClick={() => move(1)}>
+            <ArrowDown />
+          </button>
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+export function Editor() {
+  const draft = useData("layout", (a) => a.layout()),
+    catalog = useData("catalog", (a) => a.catalog()),
+    save = useSave();
+  const [editing, set] = useState<Model["LayoutDraft"]>();
+  if (!draft.data || !catalog.data) return <Wait list={[draft, catalog]} />;
+  const data = editing || draft.data,
+    l = data.layout,
+    items = catalog.data.items.filter((i) => i.active),
+    version = catalog.data.catalogVersion;
+  function change(diff: Partial<Layout>) {
+    set({ ...data, layout: { ...l, ...diff } });
+  }
+  function update(index: number, b: Block) {
+    change({ blocks: l.blocks.map((old, i) => (index === i ? b : old)) });
+  }
+  function move(i: number, j: number) {
+    change({ blocks: arrayMove(l.blocks, i, j) });
+  }
+  return (
+    <>
+      <h1>화면 꾸미기</h1>
+      <div className="row">
+        <small>
+          {editing
+            ? "저장하지 않은 변경이 있어요"
+            : "초안 버전 " + data.draftRevision}
+        </small>
+        <div className="actions">
+          <button
+            disabled={!editing || save.isPending}
+            onClick={() => set(undefined)}
+          >
+            변경 취소
+          </button>
+          <button
+            disabled={!editing || save.isPending}
+            onClick={() =>
+              save.mutate((a) => a.saveLayout(l, data.draftRevision), {
+                onSuccess: () => set(undefined),
+              })
+            }
+          >
+            초안 저장
+          </button>
+          <button
+            className="primary"
+            disabled={!!editing || save.isPending || !!data.problems.length}
+            onClick={() =>
+              confirm("이 배치를 손님 화면에 내보낼까요?") &&
+              save.mutate((a) => a.publishLayout(data, version))
+            }
+          >
+            손님 화면에 내보내기
+          </button>
+        </div>
+      </div>
+      <ErrorBox error={save.error} />
+      {save.isSuccess && !editing && <p role="status">서버에 반영했어요.</p>}
+      {data.problems.map((p) => (
+        <p className="warning" key={p.field}>
+          {p.message}
+        </p>
+      ))}
+      <div className="grid2">
+        <section className="preview">
+          <h2>메뉴 화면 미리보기</h2>
+          <div className={"screen " + l.tpl}>
+            <div style={{ background: l.color, color: "white" }}>
+              {catalog.data.name} · {catalog.data.branch}
+            </div>
+            {l.blocks.map((b) => (
+              <div
+                key={b.id}
+                className={b.type}
+                style={
+                  b.type === "banner"
+                    ? { background: b.bg, color: "white" }
+                    : {}
+                }
+              >
+                {b.type === "menu" ? (
+                  items.slice(0, 9).map((i) => (
+                    <div key={i.itemId}>
+                      <Thumb id={i.photoId} />
+                      <b>{i.name}</b>
+                      {won(i.priceWon)}
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <b>{b.title}</b>
+                    {b.type === "banner" && <p>{b.desc}</p>}
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+          <small>블록과 색상을 확인하는 축소 예시예요.</small>
+        </section>
+        <section>
+          <h2>화면 배치</h2>
+          <label>
+            매장 색
+            <input
+              type="color"
+              value={l.color}
+              onChange={(e) => change({ color: e.target.value })}
+            />
+          </label>
+          <label>
+            메뉴 배치
+            <select
+              value={l.tpl}
+              onChange={(e) => change({ tpl: e.target.value as Layout["tpl"] })}
+            >
+              <option value="top">위쪽 탭</option>
+              <option value="side">옆쪽 탭</option>
+              <option value="list">목록</option>
+            </select>
+          </label>
+          <DndContext
+            onDragEnd={({ active, over }) => {
+              if (over)
+                move(
+                  l.blocks.findIndex((b) => b.id === active.id),
+                  l.blocks.findIndex((b) => b.id === over.id),
+                );
+            }}
+          >
+            <SortableContext
+              items={l.blocks}
+              strategy={verticalListSortingStrategy}
+            >
+              {l.blocks.map((b, i) => (
+                <SortRow
+                  key={b.id}
+                  b={b}
+                  first={!i}
+                  last={i === l.blocks.length - 1}
+                  move={(n) => move(i, i + n)}
+                >
+                  {b.type !== "menu" && (
+                    <label>
+                      문구
+                      <input
+                        value={b.title}
+                        onChange={(e) =>
+                          update(i, { ...b, title: e.target.value })
+                        }
+                      />
+                    </label>
+                  )}
+                  {b.type === "notice" && (
+                    <button
+                      onClick={() =>
+                        change({
+                          blocks: l.blocks.filter((x) => x.id !== b.id),
+                        })
+                      }
+                    >
+                      문구 지우기
+                    </button>
+                  )}
+                  {b.type === "banner" && (
+                    <>
+                      <label>
+                        설명
+                        <input
+                          value={b.desc}
+                          onChange={(e) =>
+                            update(i, { ...b, desc: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        연결 메뉴
+                        <select
+                          value={b.itemId}
+                          onChange={(e) =>
+                            update(i, {
+                              ...b,
+                              itemId: e.target.value,
+                              options: undefined,
+                            })
+                          }
+                        >
+                          {items.map((x) => (
+                            <option key={x.itemId} value={x.itemId}>
+                              {x.name} · {won(x.priceWon)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </>
+                  )}
+                </SortRow>
+              ))}
+            </SortableContext>
+          </DndContext>
+          <button
+            disabled={l.blocks.length >= 5}
+            onClick={() =>
+              change({
+                blocks: [
+                  ...l.blocks,
+                  { type: "notice", id: crypto.randomUUID(), title: "" },
+                ],
+              })
+            }
+          >
+            안내 문구 추가
+          </button>
+        </section>
+      </div>
+    </>
+  );
+}
