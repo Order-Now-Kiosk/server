@@ -101,3 +101,22 @@ describe('직원 PIN', () => {
   })
 })
 
+describe('남의 것은 보이지 않는다', () => {
+  it('다른 키오스크, 다른 지점, 역할이 모자란 사람', async () => {
+    const mine = await kiosk(), next = await kiosk(), far = await kiosk('burger'), { order, cart, session } = await ordered(mine)
+    for (const other of [next, far]) {
+      await other.fails('NOT_FOUND', 'GET', `/v1/orders/${order.orderId}`)
+      await other.fails('NOT_FOUND', 'GET', `/v1/carts/${cart.cartId}`)
+      await other.fails('NOT_FOUND', 'DELETE', `/v1/sessions/${session.sessionId}?reason=HOME`)
+      await other.fails('NOT_FOUND', 'POST', `/v1/orders/${order.orderId}/payments`, { method: 'CASH', expectedAmountWon: order.totalWon })
+    }
+    await far.fails('FORBIDDEN', 'GET', '/v1/stores/coffee/stock')
+    await mine.fails('FORBIDDEN', 'POST', '/v1/sessions', { storeId: 'burger', channel: 'KIOSK' })
+    await mine.fails('FORBIDDEN', 'GET', '/v1/stores/coffee/orders')
+    await mine.fails('FORBIDDEN', 'POST', `/v1/orders/${order.orderId}/acceptance`, { revision: 1 })
+    await mine.fails('FORBIDDEN', 'POST', `/v1/devices/${next.id}/heartbeat`, { appVersion: '1.0.0' })
+    await new Caller(null).fails('UNAUTHENTICATED', 'GET', `/v1/orders/${order.orderId}`)
+  })
+
+})
+
