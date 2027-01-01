@@ -45,6 +45,56 @@ function put(x: HubContext, cart: CartData, line: Omit<Line, 'lineId'>): Line {
   return old
 }
 
+/** 명령 하나를 하고 마지막으로 바뀐 줄을 돌려준다 */
+function apply(x: HubContext, cart: CartData, c: CartStep, at: string): Line | null {
+  const field = (name: string) => (at ? `${at}.${name}` : name)
+  const remove = (line: Line) => { cart.lines = cart.lines.filter(l => l !== line) }
+
+  if (c.op === 'ADD') {
+    let last: Line | null = null
+    c.lines.forEach((s, i) => {
+      const p = priced(x, cart, s, field(`lines[${i}]`))
+      last = put(x, cart, { itemId: s.itemId, options: p.options, quantity: s.quantity, unitPriceWon: p.unitPriceWon })
+    })
+    return last
+  }
+  if (c.op === 'CLEAR') {
+    cart.lines = []
+    return null
+  }
+  if (c.op === 'SET_FULFILLMENT') {
+    cart.fulfillment = c.fulfillment
+    return null
+  }
+
+  const line = byId(cart.lines, c.lineId) ?? fail('NOT_FOUND')
+  if (c.op === 'REMOVE' || (c.op === 'SET_QUANTITY' && c.quantity === 0)) {
+    remove(line)
+    return null
+  }
+  if (c.op === 'SET_QUANTITY') {
+    /* 줄이는 것은 품절이어도 된다 */
+    if (c.quantity > line.quantity) priced(x, cart, { ...line, quantity: c.quantity }, at)
+    line.quantity = c.quantity
+    return line
+  }
+
+  /* SET_OPTIONS. applyQuantity 를 주면 그만큼만 떼어 바꾼다 (두 잔 가운데 한 잔만 아이스로) */
+  const quantity = c.applyQuantity ?? line.quantity
+  if (quantity > line.quantity) invalid(field('applyQuantity'), '담은 수량보다 많아요')
+  const p = priced(x, cart, { itemId: line.itemId, options: c.options, quantity }, at)
+  const next = { itemId: line.itemId, options: p.options, quantity, unitPriceWon: p.unitPriceWon }
+  if (quantity < line.quantity) {
+    if (isSame(line, next)) return line
+    line.quantity -= quantity
+    return put(x, cart, next)
+  }
+  const twin = cart.lines.some(l => l !== line && isSame(l, next))
+  if (!twin) return Object.assign(line, next)
+  remove(line)
+  return put(x, cart, next)
+}
+
 /** 지금 고쳐도 되는 장바구니 */
 export function editableCart(x: HubContext, cartId: string): CartData {
   const cart = myCart(x, cartId)
