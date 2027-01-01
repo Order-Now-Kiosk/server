@@ -94,6 +94,32 @@ CREATE TABLE order_lines (
   PRIMARY KEY (order_id, line_no)
 );
 
+CREATE TABLE payment_attempts (
+  attempt_id      TEXT PRIMARY KEY,
+  order_id        TEXT NOT NULL,
+  method          TEXT NOT NULL,             -- TERMINAL_CARD, CASH
+  status          TEXT NOT NULL,
+  revision        INTEGER NOT NULL,
+  amount_won      INTEGER NOT NULL CHECK (amount_won > 0),
+  terminal_id     TEXT,
+  terminal_tx_id  TEXT,
+  approval_no     TEXT,
+  approved_at     INTEGER,
+  card_name       TEXT,
+  masked_pan      TEXT,
+  decline_code    TEXT,
+  created_at      INTEGER NOT NULL,
+  read_at         INTEGER,
+  unknown_at      INTEGER,
+  finished_at     INTEGER
+);
+-- 가장 중요한 규칙: 한 주문에 살아 있거나 성공한 결제는 하나뿐이다. 코드가 틀려도 데이터베이스가 막는다
+CREATE UNIQUE INDEX one_payment_per_order ON payment_attempts (order_id)
+  WHERE status IN ('AWAITING_CARD', 'AWAITING_CASH', 'PROCESSING', 'UNKNOWN', 'SUCCEEDED');
+-- 단말기 승인 하나를 두 주문에 쓰지 못한다
+CREATE UNIQUE INDEX one_use_per_approval ON payment_attempts (terminal_id, terminal_tx_id) WHERE terminal_tx_id IS NOT NULL;
+CREATE INDEX attempts_by_order ON payment_attempts (order_id);
+CREATE INDEX attempts_by_status ON payment_attempts (status);
 CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
 
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
