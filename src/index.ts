@@ -20,6 +20,7 @@ import { hubOf } from './worker/hub'
 import { readInput } from './worker/input'
 import { finishPhoneLogin, getMe, refreshTokens, startPhoneLogin } from './worker/login'
 import { getCatalog, getLayout } from './worker/menu'
+import { getCatalogDraft, publishCatalog, saveAlternatives, saveCategories, saveItem, saveOptionGroup } from './worker/menu-draft'
 import { once } from './worker/once'
 import { getSettings, saveSettings } from './worker/settings'
 
@@ -30,6 +31,7 @@ const workerHandlers: Record<string, WorkerHandler> = {
   startPhoneLogin, finishPhoneLogin, refreshTokens, getMe,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff,
   getSettings, saveSettings, getCatalog, getLayout,
+  getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, publishCatalog,
 }
 
 type App = { Bindings: Env; Variables: { requestId: string; op?: string; code?: string } }

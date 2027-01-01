@@ -191,17 +191,18 @@ export const move = (s: Caller, order: Order, to: string, more = {}) =>
 export const callStaff = (k: Caller, body: Record<string, unknown> = {}) => k.raw<HelpRequest>('POST', '/v1/help-requests', { kind: 'HELP', step: 'MENU', ...body })
 
 /* ── 메뉴판 ── */
-/** 메뉴 하나를 고쳐 메뉴판을 새 버전으로 낸다 */
+export interface Entry<T> { revision: number; value: T }
+export interface CatalogDraft {
+  publishedVersion: number; changed: boolean; categories: Entry<Catalog['categories']>; groups: Entry<Catalog['groups'][number]>[]; items: Entry<Catalog['items'][number]>[]
+  alternatives: Entry<Catalog['alternatives']>; problems: { field: string; code: string; message: string }[]
+}
+export const openDraft = (who: Caller, storeId = 'coffee') => who.call<CatalogDraft>('GET', `/v1/stores/${storeId}/catalog-draft`)
+export const ifMatch = (revision: number) => ({ headers: { 'if-match': String(revision) } })
+/** 점장이 메뉴 하나를 고쳐 메뉴판을 새 버전으로 낸다 */
 export async function publish(storeId: string, itemId: string, edit: Partial<Catalog['items'][number]>): Promise<void> {
-  const { body } = (await env.DB.prepare('SELECT v.body FROM stores s JOIN catalog_versions v ON v.store_id = s.store_id AND v.version = s.catalog_version WHERE s.store_id = ?').bind(storeId).first<{ body: string }>())!
-  const catalog = JSON.parse(body) as Catalog, version = catalog.catalogVersion + 1
-  Object.assign(catalog.items.find(i => i.itemId === itemId)!, edit)
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO catalog_versions VALUES (?, ?, ?, 0)').bind(storeId, version, JSON.stringify({ ...catalog, catalogVersion: version })),
-    env.DB.prepare('UPDATE stores SET catalog_version = ? WHERE store_id = ?').bind(version, storeId),
-  ])
-  /* 서버는 매장 정보를 10초 동안 기억해 둔다 */
-  vi.setSystemTime(Date.now() + 11_000)
+  const manager = await member('MANAGER'), draft = await openDraft(manager, storeId), { value, revision } = draft.items.find(e => e.value.itemId === itemId)!
+  await manager.call('PUT', `/v1/stores/${storeId}/items/${itemId}`, { ...value, ...edit }, ifMatch(revision))
+  await manager.call('POST', `/v1/stores/${storeId}/catalog/publish`, { expectedCatalogVersion: draft.publishedVersion })
 }
 
 /* ── 시계 ── */

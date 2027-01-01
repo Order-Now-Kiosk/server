@@ -5,7 +5,7 @@ import { fail, invalid } from '../lib/errors'
 import { dateOf, dayOf } from '../lib/time'
 import type { FieldError } from '../lib/validate'
 import type { WorkerHandler } from './handler'
-import { tellHub } from './hub'
+import { announce } from './hub'
 
 const read = async (env: Parameters<WorkerHandler>[0]['env'], storeId: string): Promise<StoreSettings> => {
   const s = await env.DB.prepare('SELECT settings, settings_revision FROM stores WHERE store_id = ?').bind(storeId).first<{ settings: string; settings_revision: number }>()
@@ -33,6 +33,6 @@ export const saveSettings: WorkerHandler = async ({ env, actor, params, body, re
   const saved = await env.DB.prepare('UPDATE stores SET settings = ?, settings_revision = settings_revision + 1 WHERE store_id = ? AND settings_revision = ?')
     .bind(JSON.stringify(settings), storeId, revision).run()
   if (!saved.meta.changes) fail('DRAFT_CHANGED', { currentRevision: (await read(env, storeId)).revision })
-  await tellHub(env, storeActor(actor), 'storeChanged')
+  await announce(env, storeActor(actor))
   return { status: 200, body: await read(env, storeId) }
 }

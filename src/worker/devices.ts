@@ -9,7 +9,7 @@ import { bytes, fromBase64Url, newId, sha256, stableJson } from '../lib/ids'
 import { iso, MINUTE } from '../lib/time'
 import type { Device, StaffRole } from '../generated/schema'
 import type { WorkerHandler } from './handler'
-import { hubOf, tellHub } from './hub'
+import { announce, hubOf, tellHub } from './hub'
 import { countOrFail, uncount } from './limit'
 
 interface DeviceRow {
@@ -161,7 +161,7 @@ export const updateDevice: WorkerHandler = async ({ env, actor, params, body, no
   const columns = Object.keys(change)
   if (columns.length) {
     await env.DB.prepare(`UPDATE devices SET ${columns.map(c => `${c} = ?`).join(', ')} WHERE device_id = ?`).bind(...Object.values(change), d.device_id).run()
-    await tellHub(env, me, 'storeChanged')
+    await announce(env, me)
   }
   const states = await hubOf(env, storeId).deviceStates(storeId)
   return { status: 200, body: deviceView(await myDevice(env, storeId, d.device_id), states.find(s => s.device_id === d.device_id), now) }
@@ -171,7 +171,7 @@ export const updateDevice: WorkerHandler = async ({ env, actor, params, body, no
 export const revokeDevice: WorkerHandler = async ({ env, actor, params, now }) => {
   const me = storeActor(actor), d = await myDevice(env, me.storeId, params.deviceId!)
   await env.DB.prepare('UPDATE devices SET revoked_at = ? WHERE device_id = ?').bind(now, d.device_id).run()
-  await tellHub(env, me, 'storeChanged')
+  await announce(env, me)
   return { status: 204 }
 }
 
