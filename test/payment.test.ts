@@ -142,3 +142,18 @@ describe('맞지 않는 승인은 저절로 고치지 않고 적어 둔다', () 
   })
 })
 
+describe('카드를 대기 전', () => {
+  it('거절되면 다시 낼 수 있고, 시간이 지나면 시도만 끝난다', async () => {
+    const k = await kiosk(), { order } = await ordered(k), a = await pay(k, order)
+    expect(await report(k, a, { result: 'DECLINED', amountWon: a.amountWon, terminalId: a.terminalId, declineCode: 'LIMIT' })).toMatchObject({ status: 'FAILED', declineCode: 'LIMIT' })
+    const b = await pay(k, order)
+    expect(await report(k, b, { result: 'TIMEOUT', amountWon: b.amountWon, terminalId: b.terminalId })).toMatchObject({ status: 'CANCELLED' })
+    const c = await pay(k, order)
+    expect(await report(k, c, approval(c))).toMatchObject({ status: 'SUCCEEDED' })
+    await k.fails('ALREADY_PAID', 'POST', `/v1/orders/${order.orderId}/payments`, { method: 'CASH', expectedAmountWon: order.totalWon })
+    await k.fails('ALREADY_PAID', 'POST', `/v1/orders/${order.orderId}/payments/${c.attemptId}/cancel`, { reason: 'BACK' })
+    await k.fails('ALREADY_PAID', 'POST', `/v1/orders/${order.orderId}/cancel`, { reason: 'LEFT' })
+  })
+
+})
+
