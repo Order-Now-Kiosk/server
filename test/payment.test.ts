@@ -153,6 +153,15 @@ describe('맞지 않는 승인은 저절로 고치지 않고 적어 둔다', () 
     /* 가려서 같은 키로 다시 보낼 수 있다 */
     expect(await k.call('POST', url, approval(a), { key: 'same-key-for-approval' })).toMatchObject({ status: 'SUCCEEDED' })
   })
+
+  it('가린 모양이 아니면 거절하고, 번호를 모르면 null 로 받는다', async () => {
+    const k = await kiosk(), { order } = await ordered(k), a = await pay(k, order), url = `/v1/orders/${a.orderId}/payments/${a.attemptId}/result`
+    for (const maskedPan of ['', '7890', '1234-5678-****-3456', '1234-567*-****-3456', '1234-56**-****-34567', '****-****-***2-3456']) {
+      expect((await k.fails('INVALID_REQUEST', 'POST', url, approval(a, { maskedPan }))).errors, maskedPan).toMatchObject([{ field: 'maskedPan' }])
+    }
+    expect(await k.call('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ status: 'PAYMENT_PENDING', payment: { status: 'AWAITING_CARD' } })
+    expect(await report(k, a, approval(a, { maskedPan: null }))).toMatchObject({ status: 'SUCCEEDED', maskedPan: null })
+  })
 })
 
 describe('카드를 대기 전', () => {
