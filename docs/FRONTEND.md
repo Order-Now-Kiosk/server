@@ -2,12 +2,14 @@
 
 메뉴 고르기 → 담기 → 결제 → 번호까지 됩니다. 요청과 답의 모양은 더미 서버와 같은 계약(`contracts/openapi.yaml`)을 따르므로, **주소만 바꾸면** 됩니다.
 
-## 키오스크 화면 붙이기
+## 키오스크 화면으로 시험하기
 
-**함께 쓰는 개발 서버**가 늘 켜져 있습니다. 아무것도 설치하지 않고 이 주소만 열면 됩니다.
+**함께 쓰는 개발 서버**가 늘 켜져 있습니다. 서버 주소는 `https://ordernow-server-dev.order-now-server.workers.dev`입니다.
 
-- 서버 주소: `https://ordernow-server-dev.order-now-server.workers.dev`
-- 키오스크 화면을 붙인 주소: <https://order-now-kiosk.github.io/kiosk/?store=coffee&api=https://ordernow-server-dev.order-now-server.workers.dev>
+키오스크는 아직 이 서버에 붙어 있지 않습니다. 언제 어떻게 붙일지는 프론트 팀이 정합니다. 그 전에 시험만 해 보려면 키오스크 주소 뒤에 `?api=`를 붙여서 엽니다. 연 사람의 브라우저에서만 바뀌고 다른 사람이 보는 키오스크는 그대로입니다.
+
+- 시험용 주소: <https://order-now-kiosk.github.io/kiosk/?store=coffee&api=https://ordernow-server-dev.order-now-server.workers.dev>
+- 되돌리기: <https://order-now-kiosk.github.io/kiosk/?store=coffee&api=>
 
 여러 사람이 같은 매장을 함께 쓰므로 남의 주문이 번호판에 보일 수 있습니다. 혼자 써 보려면 내 컴퓨터에서 켭니다.
 
