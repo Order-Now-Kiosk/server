@@ -30,6 +30,11 @@ const jobs: NextJob[] = [
     const a = sql.one<AttemptRow>("SELECT * FROM payment_attempts WHERE status = 'PROCESSING' ORDER BY read_at LIMIT 1")
     return a && { at: a.read_at! + RESULT_WAIT, run: x => void loseResult(x, findOrder(x, a.order_id)!, a) }
   },
+  /* 직원 화면이 아직 못 받은 주문을 다시 알린다 */
+  sql => {
+    const o = sql.one<OrderRow>("SELECT * FROM orders WHERE status = 'ACCEPTANCE_PENDING' ORDER BY nudge_at LIMIT 1")
+    return o && { at: o.nudge_at!, run: x => nudgeStaff(x, o) }
+  },
 ]
 
 /** 다음에 할 일. more 는 모의 직원처럼 더 넣는 일 */
