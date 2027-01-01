@@ -57,6 +57,13 @@ export async function demoSeed(seeds, pinSecret, now) {
       sql: 'INSERT INTO layout_versions (store_id, version, body, published_at) VALUES (?, ?, ?, ?) ON CONFLICT (store_id, version) DO UPDATE SET body = excluded.body',
       values: [storeId, layout.layoutVersion, JSON.stringify(layout), now],
     })
+    /* 메뉴에서 뺐던 사진을 다시 고를 수 있게 적어 둔다 */
+    for (const p of seed.photos) {
+      out.push({
+        sql: "INSERT INTO photos (store_id, photo_id, status, path_400, path_1200, cup_height_mm, created_at) VALUES (?, ?, 'READY', ?, ?, ?, ?) ON CONFLICT (store_id, photo_id) DO NOTHING",
+        values: [storeId, p.photoId, p.url400, p.url1200, p.cupHeightMm, now],
+      })
+    }
     for (const [kind, code] of [['KIOSK', DEMO_CODES[storeId]], ['STAFF_TABLET', DEMO_CODES[storeId].slice(0, 7) + '8'], ['DISPLAY', DEMO_CODES[storeId].slice(0, 7) + '9']]) {
       out.push({
         sql: 'INSERT INTO device_codes (code, store_id, kind, label, place, terminal_id, reusable, expires_at, used_at) VALUES (?, ?, ?, NULL, NULL, NULL, 1, NULL, NULL) ON CONFLICT (code) DO NOTHING',

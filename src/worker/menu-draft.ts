@@ -24,18 +24,21 @@ interface Draft {
   groups: Entry<OptionGroup>[]
   items: Entry<Item>[]
   alternatives: Entry<Alternative[]>
+  /** 쓸 수 있는 사진. 지금 메뉴판의 것과 다듬기가 끝난 것 */
+  photos: Map<string, Catalog['photos'][number]>
 }
 type Part = 'item' | 'group' | 'categories' | 'alternatives'
 
 /* ── 읽기 ── */
 async function readDraft(env: Env, storeId: string): Promise<Draft> {
-  const [stores, rows] = await env.DB.batch<unknown>([
+  const [stores, rows, ready] = await env.DB.batch<unknown>([
     env.DB.prepare(
       `SELECT c.body AS catalog, l.body AS layout, s.layout_version, s.menu_edits, (SELECT MAX(version) FROM catalog_versions WHERE store_id = s.store_id) AS newest
        FROM stores s JOIN catalog_versions c ON c.store_id = s.store_id AND c.version = s.catalog_version
        JOIN layout_versions l ON l.store_id = s.store_id AND l.version = s.layout_version WHERE s.store_id = ?`,
     ).bind(storeId),
     env.DB.prepare('SELECT part, part_id, revision, body FROM menu_drafts WHERE store_id = ? ORDER BY rowid').bind(storeId),
+    env.DB.prepare("SELECT photo_id AS photoId, path_400 AS url400, path_1200 AS url1200, cup_height_mm AS cupHeightMm FROM photos WHERE store_id = ? AND status = 'READY'").bind(storeId),
   ])
   const s = stores!.results[0] as { catalog: string; layout: string; layout_version: number; menu_edits: number; newest: number } | undefined ?? fail('NOT_FOUND')
   const live = JSON.parse(s.catalog) as Catalog, edited = rows!.results as { part: Part; part_id: string; revision: number; body: string }[]
@@ -51,10 +54,10 @@ async function readDraft(env: Env, storeId: string): Promise<Draft> {
     live, layout: JSON.parse(s.layout) as Layout, layoutVersion: s.layout_version, newest: s.newest, edits: s.menu_edits,
     categories: one('categories', live.categories), alternatives: one('alternatives', live.alternatives),
     groups: many('group', live.groups, g => g.groupId), items: many('item', live.items, i => i.itemId),
+    photos: new Map([...ready!.results as Catalog['photos'], ...live.photos].map(p => [p.photoId, p])),
   }
 }
 const menuOf = (d: Draft) => ({ categories: d.categories.value, groups: d.groups.map(e => e.value), items: d.items.map(e => e.value), alternatives: d.alternatives.value })
-const livePhotos = (d: Draft) => new Set(d.live.photos.map(p => p.photoId))
 
 export const getCatalogDraft: WorkerHandler = async ({ env, params }) => {
   const d = await readDraft(env, params.storeId!), menu = menuOf(d), { categories, groups, items, alternatives } = d.live
@@ -62,7 +65,7 @@ export const getCatalogDraft: WorkerHandler = async ({ env, params }) => {
     status: 200,
     body: {
       publishedVersion: d.live.catalogVersion, changed: stableJson(menu) !== stableJson({ categories, groups, items, alternatives }),
-      categories: d.categories, groups: d.groups, items: d.items, alternatives: d.alternatives, problems: menuProblems(menu, livePhotos(d)),
+      categories: d.categories, groups: d.groups, items: d.items, alternatives: d.alternatives, problems: menuProblems(menu, d.photos),
     },
   }
 }
@@ -113,16 +116,16 @@ export const saveAlternatives: WorkerHandler = async r => {
 /* ── 공개 ── */
 /** 편집본을 한 벌로 굳힌다. 걸리는 것이 있으면 하지 않는다 */
 function freeze(d: Draft, version: number): Catalog {
-  const menu = menuOf(d), problems = menuProblems(menu, livePhotos(d)), clash = problems.filter(p => p.code === 'LABEL_CONFLICT')
+  const menu = menuOf(d), problems = menuProblems(menu, d.photos), clash = problems.filter(p => p.code === 'LABEL_CONFLICT')
   if (clash.length) fail('LABEL_CONFLICT', { errors: clash.slice(0, 20) })
   if (problems.length) fail('INVALID_REQUEST', { errors: problems.slice(0, 20) })
   const gone = layoutMenuProblems(d.layout, menu)
   if (gone.length) fail('LAYOUT_INVALID', { errors: gone.slice(0, 20) })
 
-  const used = photosIn(menu), exists = (key: string) => menu.groups.some(g => g.options.some(o => key === `option:${g.groupId}:${o.optionId}`))
+  const photos = [...photosIn(menu)].map(id => d.photos.get(id)!), exists = (key: string) => menu.groups.some(g => g.options.some(o => key === `option:${g.groupId}:${o.optionId}`))
   /* 지운 선택지는 함께 품절되는 목록에서도 뺀다 */
   const stockLinks = d.live.stockLinks?.map(l => ({ ...l, targetKeys: l.targetKeys.filter(exists) })).filter(l => l.targetKeys.length)
-  return { ...d.live, ...menu, catalogVersion: version, photos: d.live.photos.filter(p => used.has(p.photoId)), ...(stockLinks && { stockLinks }) }
+  return { ...d.live, ...menu, catalogVersion: version, photos, ...(stockLinks && { stockLinks }) }
 }
 
 const PUBLISH_TRIES = 5

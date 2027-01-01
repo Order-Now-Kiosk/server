@@ -12,7 +12,11 @@ export interface Env {
   DEMO: string
   /** on 이면 직원 화면이 없어도 서버가 접수, 나왔어요, 현금 받기를 대신한다 */
   MOCK_STAFF: string
-  /** 메뉴판에 적힌 사진 주소 앞에 붙인다 */
+  /** 메뉴 사진 (R2). 연결하지 않은 서버에서는 사진을 올릴 수 없다 */
+  PHOTOS?: R2Bucket
+  /** 사진 크기 바꾸기 (Cloudflare Images) */
+  IMAGES?: ImagesBinding
+  /** 체험 매장 사진의 주소 앞에 붙인다 */
   PHOTO_BASE_URL: string
 }
 

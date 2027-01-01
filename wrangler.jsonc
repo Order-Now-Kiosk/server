@@ -23,6 +23,10 @@
     { "binding": "DB", "database_name": "ordernow", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
 
+  // 메뉴 사진. 파일은 R2 에 두고, 크기는 Cloudflare Images 가 바꾼다 (한 달 5,000장까지 무료)
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "ordernow-photos" }],
+  "images": { "binding": "IMAGES" },
+
   "env": {
     // 프론트가 함께 쓰는 개발 서버. npm run deploy:dev
     "dev": {

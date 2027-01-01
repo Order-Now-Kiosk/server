@@ -4,6 +4,7 @@ import { fail } from '../lib/errors'
 import type { Catalog } from '../generated/schema'
 import { hubOf } from './hub'
 import type { WorkerHandler } from './handler'
+import { photoUrl } from './photos'
 
 async function published(env: Env, kind: 'catalog' | 'layout', storeId: string, version: unknown) {
   return await env.DB.prepare(
@@ -14,13 +15,12 @@ async function published(env: Env, kind: 'catalog' | 'layout', storeId: string, 
 /* 판 번호가 붙은 메뉴판은 바뀌지 않는다. 기기가 가진 것과 같으면 304 로 짧게 답한다 */
 const etag = (version: number) => ({ etag: `"${version}"` })
 
-export const getCatalog: WorkerHandler = async ({ env, params, query }) => {
+export const getCatalog: WorkerHandler = async ({ env, params, query, origin }) => {
   const storeId = params.storeId!, row = await published(env, 'catalog', storeId, query.version)
   const catalog = JSON.parse(row.body) as Catalog
-  const at = (url: string) => (/^https?:/.test(url) ? url : env.PHOTO_BASE_URL + url)
   const body = {
     ...catalog,
-    photos: catalog.photos.map(p => ({ ...p, url400: at(p.url400), url1200: at(p.url1200) })),
+    photos: catalog.photos.map(p => ({ ...p, url400: photoUrl(env, origin, p.url400), url1200: photoUrl(env, origin, p.url1200) })),
     stock: await hubOf(env, storeId).soldOut(storeId),
   }
   return { status: 200, body, headers: etag(row.version) }

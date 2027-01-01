@@ -13,6 +13,10 @@ export interface WorkerRequest {
   revision: number | null
   /** 부른 곳의 인터넷 주소. 마구 부르는 것을 막을 때만 쓴다 */
   ip: string
+  /** 이 서버의 주소. https://… */
+  origin: string
+  /** 답을 보낸 뒤에도 이어서 할 일 */
+  later: (work: Promise<unknown>) => void
   now: number
 }
 export interface Answer { status: number; body?: unknown; headers?: Record<string, string> }
