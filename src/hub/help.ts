@@ -89,4 +89,10 @@ export const helpHandlers = {
     if (r.status !== 'DONE') finishHelp(x, r, 'staff.complete')
     return answer(x, r.help_id)
   },
+  cancelHelp(x, { params }) {
+    const r = myHelp(x, params.helpId!)
+    if (r.kind !== 'HELP' && r.kind !== 'BRING') fail('NOT_FOUND')
+    if (r.status !== 'DONE') finishHelp(x, r, 'customer.cancel')
+    return answer(x, r.help_id)
+  },
 } satisfies Record<string, HubHandler>
