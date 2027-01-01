@@ -133,5 +133,12 @@ describe('맞지 않는 승인은 저절로 고치지 않고 적어 둔다', () 
     expect(await report(k, a, approval(a))).toMatchObject({ status: 'SUCCEEDED' })
   })
 
+  it('전체 카드번호는 받지 않고, 어디에도 남기지 않는다', async () => {
+    const k = await kiosk(), { order } = await ordered(k), a = await pay(k, order), url = `/v1/orders/${a.orderId}/payments/${a.attemptId}/result`
+    const e = await k.fails('INVALID_REQUEST', 'POST', url, approval(a, { maskedPan: '1234-5678-9012-3456' }), { key: 'same-key-for-approval' })
+    expect(JSON.stringify(e)).not.toContain('9012')
+    /* 가려서 같은 키로 다시 보낼 수 있다 */
+    expect(await k.call('POST', url, approval(a), { key: 'same-key-for-approval' })).toMatchObject({ status: 'SUCCEEDED' })
+  })
 })
 
