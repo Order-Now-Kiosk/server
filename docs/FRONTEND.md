@@ -77,7 +77,7 @@
 
 직원 화면을 만들 때는 `.dev.vars`에서 `MOCK_STAFF=off`로 바꾸면 직접 눌러 볼 수 있습니다.
 
-## 되는 API (33개)
+## 되는 API
 
 - 기기·직원: registerDevice, issueDeviceToken, reportHealth, listStaff, unlockStaff
 - 메뉴: getCatalog, getLayout, getStock, setStock
@@ -86,12 +86,12 @@
 - 매장: listStoreOrders, acceptOrder, moveOrder, recallOrder, getBoard, openEvents
 - 도움: callStaff, listHelp, claimHelp, completeHelp, cancelHelp
 
-나머지 계약의 API는 `404 NOT_FOUND`이고 답에 `x-ordernow-note: not-implemented-yet` 머리글이 붙습니다.
+매장 관리 웹이 쓰는 것은 [MANAGER.md](MANAGER.md)에 따로 있습니다. 나머지 계약의 API는 `404 NOT_FOUND`이고 답에 `x-ordernow-note: not-implemented-yet` 머리글이 붙습니다.
 
 ## 더미와 다른 점
 
 - 말로 주문, 휴대폰 이어서 주문, 새 배치, 앱 결제는 꺼 두었습니다. `capabilities`가 `false`라서 화면에서 단추가 사라집니다.
-- 휴대폰 앱은 아직 붙을 수 없습니다. 손님 로그인(`/v1/auth/*`)이 없습니다.
+- 휴대폰 앱은 아직 붙을 수 없습니다. 비회원(`/v1/auth/guest`)과 앱 주문이 없습니다.
 - `/__dummy/*` 조작 주소가 없습니다.
 - 메뉴 사진은 더미 서버의 것을 가리킵니다.
 

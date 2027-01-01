@@ -2,7 +2,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env, exports } from 'cloudflare:workers'
 import { expect, vi } from 'vitest'
-import type { Cart, CartCommand, Catalog, ErrorBody, HelpRequest, Order, PaymentAttempt, Session } from '../../src/generated/schema'
+import type { Cart, CartCommand, Catalog, ErrorBody, HelpRequest, Order, PaymentAttempt, Session, Tokens } from '../../src/generated/schema'
 import { contract, type JsonSchema } from '../../src/lib/contract'
 import { newId, toBase64Url } from '../../src/lib/ids'
 import { check } from '../../src/lib/validate'
@@ -135,6 +135,16 @@ export const display = (storeId = 'coffee') => device('display/1.0.0', `${CODES[
 export async function staff(on: DeviceCaller, role = 'STAFF', pin = '000000'): Promise<Caller> {
   const { staff } = await on.call<{ staff: { staffId: string; role: string }[] }>('GET', `/v1/stores/${on.storeId}/staff`)
   const { tokens } = await on.call<{ tokens: { accessToken: string } }>('POST', '/v1/staff/unlock', { staffId: staff.find(s => s.role === role)!.staffId, pin })
+  return new Caller(tokens.accessToken, 'manager/1.0.0')
+}
+
+export const PHONES = { OWNER: '01000000000', MANAGER: '01000000001', STAFF: '01000000002' }
+export const SMS_CODE = '123456'
+/** 매장 관리에 휴대폰 번호로 로그인한 사람. 체험 매장 세 곳에서 모두 같은 역할이다 */
+export async function member(role: keyof typeof PHONES = 'OWNER', phone = PHONES[role]): Promise<Caller> {
+  const web = new Caller(null, 'manager/1.0.0')
+  const { challengeId } = await web.call<{ challengeId: string }>('POST', '/v1/auth/phone', { phone })
+  const { tokens } = await web.call<{ tokens: Tokens }>('POST', '/v1/auth/phone/verify', { challengeId, code: SMS_CODE })
   return new Caller(tokens.accessToken, 'manager/1.0.0')
 }
 

@@ -9,6 +9,7 @@ export type DeviceKind = 'KIOSK' | 'STAFF_TABLET' | 'DISPLAY'
 export type Claims =
   | { kind: 'DEVICE'; sub: string; storeId: string; role: DeviceKind; exp: number }
   | { kind: 'STAFF'; sub: string; storeId: string; role: StaffRole; /** 이 태블릿에서만 쓴다 */ deviceId: string; exp: number }
+  | { kind: 'MEMBER'; sub: string; /** users.login_epoch. 달라졌으면 끊긴 로그인이다 */ epoch: number; exp: number }
 type NewClaims = Claims extends infer C ? (C extends Claims ? Omit<C, 'exp'> : never) : never
 
 const keys = new Map<string, Promise<CryptoKey>>()
