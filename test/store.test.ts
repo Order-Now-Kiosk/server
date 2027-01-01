@@ -221,5 +221,10 @@ describe('브라우저에서 부르기', () => {
     expect(error.status).toBe(401)
     expect(error.headers.get('access-control-allow-origin')).toBe('*')
   })
+  it('메뉴판이 그대로면 304 로 짧게 답한다', async () => {
+    const k = await kiosk(), first = await k.raw('GET', '/v1/stores/coffee/catalog')
+    const again = await k.raw('GET', '/v1/stores/coffee/catalog', undefined, { headers: { 'if-none-match': first.headers.get('etag')! } })
+    expect(again.status).toBe(304)
+  })
 })
 
