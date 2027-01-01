@@ -118,5 +118,10 @@ describe('남의 것은 보이지 않는다', () => {
     await new Caller(null).fails('UNAUTHENTICATED', 'GET', `/v1/orders/${order.orderId}`)
   })
 
+  it('직원은 우리 지점 주문만 본다', async () => {
+    const k = await kiosk(), { order } = await ordered(k), here = await staff(await tablet()), there = await staff(await tablet('korean'))
+    expect((await here.call<Order>('GET', `/v1/orders/${order.orderId}`)).orderId).toBe(order.orderId)
+    await there.fails('NOT_FOUND', 'GET', `/v1/orders/${order.orderId}`)
+  })
 })
 
