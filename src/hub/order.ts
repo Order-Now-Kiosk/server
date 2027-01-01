@@ -139,6 +139,8 @@ export const orderHandlers = {
       saveCart(x, cart)
       fail('QUOTE_CHANGED', { diffs, currentRevision: cart.revision }, true)
     }
+    /* 0원짜리 메뉴만 담으면 결제할 것이 없다 */
+    if (!cartTotal(cart)) invalid('expectedTotalWon', '0원은 결제할 수 없어요')
     if (b.expectedTotalWon !== cartTotal(cart)) fail('QUOTE_CHANGED', { diffs: [], currentRevision: cart.revision })
     if (old) {
       if (liveAttempt(x, old.order_id)) fail('CART_CHANGED', { currentRevision: cart.revision })

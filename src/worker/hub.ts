@@ -12,3 +12,15 @@ export async function tellHub(env: Env, actor: StoreActor, op: Notice, body: unk
   const reply = await hubOf(env, storeId).run({ storeId, op, actor, client: '', params: {}, query: {}, body, idempotency: null, fresh: true })
   if ('error' in reply) fail(reply.error, reply.extra)
 }
+
+const ANNOUNCE_TRIES = 3
+/** 매장 설정, 기기, 메뉴판, 배치가 바뀌었다고 알린다. 저장은 이미 끝났으므로 못 알려도 오류로 답하지 않는다. 화면은 다음 손님부터 새것을 받는다 */
+export async function announce(env: Env, actor: StoreActor): Promise<void> {
+  for (let i = 1; i <= ANNOUNCE_TRIES; i++) {
+    try {
+      return await tellHub(env, actor, 'storeChanged')
+    } catch (e) {
+      console.error(JSON.stringify({ storeId: actor.storeId, error: 'announce failed', try: i, detail: String(e) }))
+    }
+  }
+}

@@ -81,6 +81,34 @@
   - `averageOrderSec`은 손님이 첫 화면을 누르고 번호를 받을 때까지입니다.
 - 날짜는 달력이 아니라 **영업일**입니다. 설정의 `businessDayStart`(체험 매장은 05:00)에 바뀌므로 새벽 2시 주문은 어제 것입니다.
 
+## 메뉴 편집과 공개
+
+저장은 **편집본(초안)** 에만 합니다. 공개(`publishCatalog`)해야 손님에게 보이고, 그때도 지금 고르던 손님은 보던 메뉴판을 그대로 씁니다. 품절(`setStock`)만 공개 없이 바로 바뀝니다.
+
+| 할 일 | API |
+|---|---|
+| 편집본 열기 | `GET /v1/stores/{storeId}/catalog-draft` |
+| 메뉴 고치기, 새로 만들기 | `PUT …/items/{itemId}` |
+| 선택 묶음 | `PUT …/option-groups/{groupId}` |
+| 음식 종류와 순서 | `PUT …/categories` |
+| 없는 메뉴 대신 권할 것 | `PUT …/alternatives` |
+| 공개 | `POST …/catalog/publish` |
+
+- **버전은 조각마다 따로**입니다. 편집본의 `items[].revision`, `groups[].revision`, `categories.revision`을 그 조각의 `If-Match`에 넣습니다. **새로 만들 때는 `0`** 입니다. 그래서 두 사람이 서로 다른 메뉴를 동시에 고쳐도 부딪히지 않습니다.
+- 메뉴, 묶음, 선택지의 번호에는 영어 소문자, 숫자, `_`, `-`만 쓸 수 있습니다. 값은 1,000만 원까지입니다.
+- 앞뒤가 안 맞아도 **저장은 되고**, 편집본의 `problems`에 나옵니다. 하나라도 있으면 공개는 안 됩니다. `field`는 `items.latte.photoId`, `groups.temp.defaultOptionId`처럼 어느 조각의 어느 칸인지입니다.
+
+| 걸리는 것 | `code` |
+|---|---|
+| 없는 묶음, 메뉴, 사진을 가리킴. 지운 선택지가 조건(`visibleWhen`, `photoWhen`)이나 기본 선택지에 남음 | `NOT_FOUND` |
+| 쉬운 이름이 같음 (판매하는 메뉴끼리, 한 묶음의 선택지끼리, 종류끼리) | `LABEL_CONFLICT` |
+| 이름이 빔, `min`이 `max`나 선택지 수보다 큼, 보이는 조건이 서로 물림 | `INVALID_REQUEST` |
+
+- **선택지를 지울 때**: 묶음에서 빼고 저장한 다음 편집본을 다시 읽어 `problems`에 나온 곳을 고칩니다. 기본 선택지를 지웠으면 `defaultOptionId`도 `null`이나 다른 것으로 바꿔 보냅니다. 서버가 마음대로 바꾸지 않습니다. 함께 품절되는 목록(`stockLinks`)에서는 공개할 때 저절로 빠집니다.
+- 공개할 때의 오류: 다른 사람이 먼저 공개함 `LAYOUT_CHANGED`, 이름이 겹침 `LABEL_CONFLICT`, 공개 중인 배치가 가리키는 메뉴를 내림 `LAYOUT_INVALID`, 그 밖에 걸림 `INVALID_REQUEST`. 모두 `errors[]`에 칸이 적혀 있습니다.
+- 금액은 늘 서버가 공개된 메뉴판으로 다시 셈합니다. 고르는 사이 값이 바뀌면 손님에게 `QUOTE_CHANGED`로 다시 확인받습니다.
+- 꼭 골라야 하는 묶음의 선택지가 모두 품절이면 그 메뉴는 담기지 않습니다(`SOLD_OUT`).
+
 ## 매장 설정
 
 - 읽기(`GET …/settings`)는 점장, 고치기(`PUT …/settings`)는 점주가 합니다.

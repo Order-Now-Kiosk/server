@@ -47,6 +47,8 @@ export async function demoSeed(seeds, pinSecret, now) {
       sql: 'INSERT INTO stores (store_id, name, branch, business_no, settings, catalog_version, layout_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (store_id) DO UPDATE SET settings = excluded.settings, settings_revision = settings_revision + 1, catalog_version = excluded.catalog_version, layout_version = excluded.layout_version',
       values: [storeId, seed.name, seed.branch, '000-00-00000', JSON.stringify(SETTINGS), seed.catalogVersion, layout.layoutVersion],
     })
+    /* 처음 메뉴판으로 돌아가므로 고치던 것도 버린다 */
+    out.push({ sql: 'DELETE FROM menu_drafts WHERE store_id = ?', values: [storeId] })
     out.push({
       sql: 'INSERT INTO catalog_versions (store_id, version, body, published_at) VALUES (?, ?, ?, ?) ON CONFLICT (store_id, version) DO UPDATE SET body = excluded.body',
       values: [storeId, seed.catalogVersion, JSON.stringify(catalog), now],
