@@ -2,7 +2,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env, exports } from 'cloudflare:workers'
 import { expect, vi } from 'vitest'
-import type { Cart, CartCommand, ErrorBody, HelpRequest, Order, PaymentAttempt, Session } from '../../src/generated/schema'
+import type { Cart, CartCommand, Catalog, ErrorBody, HelpRequest, Order, PaymentAttempt, Session } from '../../src/generated/schema'
 import { contract, type JsonSchema } from '../../src/lib/contract'
 import { newId, toBase64Url } from '../../src/lib/ids'
 import { check } from '../../src/lib/validate'
@@ -179,6 +179,20 @@ export const accept = (t: Caller, order: Order) => t.call<Order>('POST', `/v1/or
 export const move = (s: Caller, order: Order, to: string, more = {}) =>
   s.call<Order>('POST', `/v1/orders/${order.orderId}/transitions`, { to, expectedRevision: order.revision, ...more })
 export const callStaff = (k: Caller, body: Record<string, unknown> = {}) => k.raw<HelpRequest>('POST', '/v1/help-requests', { kind: 'HELP', step: 'MENU', ...body })
+
+/* ── 메뉴판 ── */
+/** 메뉴 하나를 고쳐 메뉴판을 새 버전으로 낸다 */
+export async function publish(storeId: string, itemId: string, edit: Partial<Catalog['items'][number]>): Promise<void> {
+  const { body } = (await env.DB.prepare('SELECT v.body FROM stores s JOIN catalog_versions v ON v.store_id = s.store_id AND v.version = s.catalog_version WHERE s.store_id = ?').bind(storeId).first<{ body: string }>())!
+  const catalog = JSON.parse(body) as Catalog, version = catalog.catalogVersion + 1
+  Object.assign(catalog.items.find(i => i.itemId === itemId)!, edit)
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO catalog_versions VALUES (?, ?, ?, 0)').bind(storeId, version, JSON.stringify({ ...catalog, catalogVersion: version })),
+    env.DB.prepare('UPDATE stores SET catalog_version = ? WHERE store_id = ?').bind(version, storeId),
+  ])
+  /* 서버는 매장 정보를 10초 동안 기억해 둔다 */
+  vi.setSystemTime(Date.now() + 11_000)
+}
 
 /* ── 시계 ── */
 export const hub = (storeId = 'coffee') => env.STORE_HUB.get(env.STORE_HUB.idFromName(storeId))
