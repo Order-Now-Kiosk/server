@@ -44,5 +44,39 @@ const errorAnswer = (c: Ctx, e: unknown): Response => {
 app.onError((e, c) => errorAnswer(c, e))
 app.notFound(c => errorAnswer(c, new ApiError('NOT_FOUND')))
 
+/* ── 계약에 있는 API ── */
+async function answer(c: Ctx, op: Operation): Promise<Response> {
+  const { env } = c, now = Date.now(), params = { ...c.req.param() } as Record<string, string>
+  c.set('op', op.id)
+  const actor = await authorize(env, op, c.req.header('authorization')?.replace(/^Bearer /i, ''), params.storeId, now)
+  const { query, body, key, client } = await readInput(c, op, params)
+
+  let result: Answer
+  const handler = workerHandlers[op.id]
+  if (handler) {
+    result = await handler({ env, actor, params, query, body, key, now })
+  } else {
+    const idempotency = key === null ? null : { key, mark: await sha256(stableJson([params, query, body])) }
+    const reply = await hubOf(env, actor!.storeId).run({ storeId: actor!.storeId, op: op.id, actor: actor!, client, params, query, body, idempotency })
+    if ('error' in reply) return fail(reply.error, reply.extra)
+    result = reply
+  }
+
+  const headers = { 'cache-control': 'no-store', ...result.headers }
+  if (result.headers?.etag && c.req.header('if-none-match') === result.headers.etag) return new Response(null, { status: 304, headers })
+  return result.body === undefined ? new Response(null, { status: result.status, headers }) : Response.json(result.body, { status: result.status, headers })
+}
+
+/* /v1/staff/unlock 같은 정해진 주소가 /v1/staff/{staffId} 보다 먼저 걸리게 줄을 세운다 */
+const inOrder = [...contract.operations].sort((a, b) => (a.path.replaceAll('{', '~') < b.path.replaceAll('{', '~') ? -1 : 1))
+for (const op of inOrder) {
+  const ready = op.id in workerHandlers || op.id in hubHandlers
+  app.on(op.method, op.path.replace(/\{(\w+)\}/g, ':$1'), c => {
+    if (ready) return answer(c, op)
+    const response = errorAnswer(c, new ApiError('NOT_FOUND'))
+    response.headers.set('x-ordernow-note', `not-implemented-yet; ${op.id}`)
+    return response
+  })
+}
 
 export default app
