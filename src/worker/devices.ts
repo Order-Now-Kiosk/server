@@ -91,3 +91,25 @@ export const listStaff: WorkerHandler = async ({ env, params }) => {
   return { status: 200, body: { staff: results } }
 }
 
+const PIN_TRIES = 5, PIN_LOCK = 10 * MINUTE
+
+/** PIN 으로 직원 화면을 연다. 5번 틀리면 10분 막는다 */
+export const unlockStaff: WorkerHandler = async ({ env, actor, body, now }) => {
+  const { staffId, pin } = body as { staffId: string; pin: string }, storeId = actor!.storeId
+  /* 맞는지 보기 전에 시도 횟수부터 올린다. 한꺼번에 여러 번 보내도 다섯 번을 넘길 수 없다 */
+  const s = await env.DB.prepare(
+    `UPDATE staff_members SET
+       locked_until = CASE WHEN pin_fails + 1 >= ?4 THEN ?3 + ?5 ELSE 0 END,
+       pin_fails = CASE WHEN pin_fails + 1 >= ?4 THEN 0 ELSE pin_fails + 1 END
+     WHERE staff_id = ?1 AND store_id = ?2 AND active = 1 AND locked_until <= ?3
+     RETURNING pin_hash, display_name, role, locked_until`,
+  ).bind(staffId, storeId, now, PIN_TRIES, PIN_LOCK).first<{ pin_hash: string; display_name: string; role: StaffRole; locked_until: number }>()
+  if (!s) {
+    const locked = await env.DB.prepare('SELECT locked_until FROM staff_members WHERE staff_id = ? AND store_id = ? AND active = 1').bind(staffId, storeId).first<{ locked_until: number }>()
+    return fail('PIN_REJECTED', locked && locked.locked_until > now ? { retryAfterSec: Math.ceil((locked.locked_until - now) / 1000) } : {})
+  }
+  if (!sameText(s.pin_hash, await hashPin(env.PIN_SECRET, staffId, pin))) fail('PIN_REJECTED', s.locked_until > now ? { retryAfterSec: PIN_LOCK / 1000 } : {})
+  await env.DB.prepare('UPDATE staff_members SET pin_fails = 0, locked_until = 0 WHERE staff_id = ?').bind(staffId).run()
+  const tokens = await signToken(env.TOKEN_SECRET, { kind: 'STAFF', sub: staffId, storeId, role: s.role, deviceId: actor!.id }, now)
+  return { status: 200, body: { tokens, displayName: s.display_name, role: s.role } }
+}
