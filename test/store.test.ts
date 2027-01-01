@@ -45,6 +45,20 @@ describe('주문 번호', () => {
   })
 })
 
+describe('직원 화면', () => {
+  it('접수가 늦으면 2·4·8·16·30초에 다시 알리고 30초부터 늦었다고 알린다', async () => {
+    const t = await tablet('korean'), k = await kiosk('korean'), feed = await t.listen('korean')
+    const { order } = await paid(k, 'korean', { itemId: (await firstPlain(k, 'korean')), options: {}, quantity: 1 })
+    for (const seconds of [2, 2, 4, 8, 14]) await pass(seconds * SECOND, 'korean')
+    await feed.waitFor('order.acceptance_delayed')
+    expect(feed.of('order.paid').filter(e => e.entityId === order.orderId)).toHaveLength(6)
+    expect(feed.of('order.acceptance_delayed')).toMatchObject([{ data: { orderId: order.orderId, attempts: 5 } }])
+    await accept(t, order)
+    await pass(5 * MINUTE, 'korean')
+    expect(feed.of('order.paid')).toHaveLength(6)
+  })
+})
+
 const firstPlain = async (k: Awaited<ReturnType<typeof kiosk>>, storeId: string) =>
   (await k.call<{ items: { itemId: string; active: boolean; groupIds: string[] }[] }>('GET', `/v1/stores/${storeId}/catalog`)).items.find(i => i.active && !i.groupIds.length)!.itemId
 
