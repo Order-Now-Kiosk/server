@@ -123,4 +123,30 @@ describe('주문 만들기', () => {
     expect(await s.call('PUT', '/v1/stores/coffee/stock/item%3Aame', { soldOut: false })).toEqual({ targetKey: 'item:ame', soldOut: false, until: null })
   })
 
+  it('고르는 사이 메뉴판이 바뀌면 달라진 것을 보여 주고 다시 확인받는다', async () => {
+    const k = await kiosk('korean'), session = await start(k, 'korean'), catalog = await k.call<Catalog>('GET', session.catalogUrl)
+    const item = catalog.items.find(i => i.active && !i.groupIds.length)!
+    const cart = await change(k, { cartId: session.cartId, revision: 1 }, { op: 'ADD', lines: [{ itemId: item.itemId, options: {}, quantity: 2 }] })
+    const publish = async (version: number, edit: (c: any) => void) => {
+      const next = structuredClone(catalog) as any
+      delete next.stock
+      next.catalogVersion = version
+      edit(next.items.find((i: any) => i.itemId === item.itemId))
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO catalog_versions VALUES (?, ?, ?, 0)').bind('korean', version, JSON.stringify(next)),
+        env.DB.prepare('UPDATE stores SET catalog_version = ? WHERE store_id = ?').bind(version, 'korean'),
+      ])
+      vi.setSystemTime(Date.now() + 11_000)
+    }
+    await publish(900, i => { i.priceWon += 500 })
+    const e = await k.fails('QUOTE_CHANGED', 'POST', '/v1/orders', orderBody(session, cart))
+    expect(e.diffs).toMatchObject([{ reason: 'PRICE_CHANGED', beforeWon: cart.totalWon, afterWon: cart.totalWon + 1000 }])
+    const fresh = await k.call<any>('GET', `/v1/carts/${cart.cartId}`)
+    expect(fresh).toMatchObject({ revision: e.currentRevision, totalWon: cart.totalWon + 1000 })
+    expect(await k.call('POST', '/v1/orders', orderBody(session, fresh))).toMatchObject({ totalWon: fresh.totalWon })
+
+    await publish(901, i => { i.active = false })
+    const again = await change(k, fresh, { op: 'SET_FULFILLMENT', fulfillment: 'DINE_IN' })
+    expect((await k.fails('MENU_CHANGED', 'POST', '/v1/orders', orderBody(session, again))).diffs).toMatchObject([{ reason: 'ITEM_REMOVED' }])
+  })
 })
