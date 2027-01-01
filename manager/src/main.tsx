@@ -1,0 +1,417 @@
+import { useEffect, useState, lazy, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  BrowserRouter,
+  NavLink,
+  Link,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from "react-router-dom";
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  Home as House,
+  PanelsTopLeft,
+  Coffee,
+  CreditCard,
+  Settings2,
+  MonitorSmartphone,
+  LogOut,
+  RefreshCw,
+  Store,
+} from "lucide-react";
+import {
+  queries,
+  session,
+  scheduleRefresh,
+  login,
+  verify,
+  logout,
+  useShop,
+  useData,
+  useSave,
+} from "./api";
+import { ErrorBox, Wait, shopTime, won, problem, useClock } from "./common";
+const Menu = lazy(() => import("./Catalog").then((m) => ({ default: m.Menu }))),
+  Editor = lazy(() => import("./Catalog").then((m) => ({ default: m.Editor })));
+import { Settings, Devices, Payments } from "./Operations";
+import "./style.css";
+const logo = (
+  <img src="/assets/ordernow.svg" className="logo" alt="Order Now" />
+);
+function Login() {
+  const [phone, setPhone] = useState(""),
+    [challenge, setChallenge] = useState(""),
+    [code, setCode] = useState(""),
+    [err, setErr] = useState(""),
+    [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState<{ ownerPhone: string; smsCode: string }>();
+  useEffect(() => {
+    if (import.meta.env.DEV)
+      fetch("/ordernow.json")
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.dummy && d.demo) setDemo(d.demo);
+        })
+        .catch(() => {});
+  }, []);
+  async function enter(number: string, example?: string) {
+    if (busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const id = challenge || (await login(number)).challengeId;
+      if (!challenge && !example) {
+        setChallenge(id);
+        return;
+      }
+      const { tokens, me } = await verify(id, example || code);
+      const stores = me.memberships.filter(
+        (m) => m.role === "OWNER" || m.role === "MANAGER",
+      );
+      if (!stores.length) throw Error("관리할 수 있는 매장이 없어요.");
+      session.setState({
+        stores,
+        token: tokens.accessToken,
+        current: stores[0],
+      });
+      scheduleRefresh(tokens);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="login">
+      <section className="stack">
+        {logo}
+        <h1>매장 관리</h1>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            enter(phone);
+          }}
+        >
+          <label>
+            휴대폰 번호
+            <input
+              type="tel"
+              required
+              autoComplete="tel"
+              readOnly={!!challenge}
+              pattern="01[0-9]{8,9}"
+              placeholder="01012345678"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+            />
+          </label>
+          {challenge && (
+            <label>
+              인증번호
+              <input
+                autoFocus
+                required
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                inputMode="numeric"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+          )}
+          {err && (
+            <p role="alert" className="danger">
+              {err}
+            </p>
+          )}
+          <button className="primary" disabled={busy}>
+            {challenge ? "로그인" : "인증번호 받기"}
+          </button>
+          {challenge && (
+            <button
+              type="button"
+              onClick={() => {
+                setChallenge("");
+                setCode("");
+              }}
+            >
+              다른 번호로 인증하기
+            </button>
+          )}
+        </form>
+        {demo && (
+          <div className="demo stack">
+            <small>연습 서버 · 실제 개인정보를 입력하지 마세요.</small>
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (!challenge) enter(demo.ownerPhone, demo.smsCode);
+                else setCode(demo.smsCode);
+              }}
+            >
+              {challenge ? "연습용 인증번호 입력" : "점주 계정으로 체험하기"}
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+function Home() {
+  const store = useShop(),
+    settings = useData("settings", (a) => a.settings()),
+    dev = useData("devices", (a) => a.devices()),
+    stock = useData("stock", (a) => a.stock()),
+    catalog = useData("catalog", (a) => a.catalog()),
+    un = useData("unresolved", (a) => a.unresolved()),
+    save = useSave(),
+    now = useClock();
+  if (!settings.data || !dev.data || !stock.data || !catalog.data || !un.data)
+    return <Wait list={[settings, dev, stock, catalog, un]} />;
+  const s = settings.data,
+    { businessDate, reason } = shopTime(s, now),
+    devices = dev.data.devices,
+    k = devices.filter((d) => d.kind === "KIOSK"),
+    count = k.filter((d) => !d.paused && problem(d) !== "연결 끊김").length;
+  const bad = devices.filter(problem),
+    sold = stock.data.stock.filter((x) => x.soldOut),
+    pending =
+      un.data.attempts.length +
+      un.data.conflicts.length +
+      un.data.failedRefunds.length;
+  return (
+    <>
+      <h1>{store.storeLabel}</h1>
+      {bad.length > 0 && (
+        <Link className="warning row" to="/devices">
+          <strong>확인할 기기 {bad.length}대</strong>
+          {bad[0].label} · {problem(bad[0])} ›
+        </Link>
+      )}
+      <section className="row">
+        <div>
+          <h2>
+            {reason ||
+              (count ? "주문을 받고 있어요" : "주문 가능한 키오스크가 없어요")}
+          </h2>
+          <p>
+            {reason
+              ? "새 주문을 받지 않아요."
+              : k.length
+                ? "키오스크 " + k.length + "대 중 " + count + "대 사용 가능"
+                : "기기 관리에서 새 기기를 등록해 주세요."}
+          </p>
+        </div>
+        <div className="actions">
+          <Link
+            className="btn"
+            to={reason ? "/settings" : count ? "/editor" : "/devices"}
+          >
+            {reason ? "매장 설정" : count ? "화면 미리보기" : "기기 관리"}
+          </Link>
+          {store.role === "OWNER" && (
+            <button
+              disabled={save.isPending}
+              onClick={() => {
+                if (
+                  s.paused ||
+                  confirm("이미 받은 주문은 유지하고 새 주문을 멈출까요?")
+                )
+                  save.mutate((a) =>
+                    a.saveSettings({ ...s, paused: !s.paused }),
+                  );
+              }}
+            >
+              {s.paused ? "다시 받기" : "잠시 멈추기"}
+            </button>
+          )}
+        </div>
+        <ErrorBox error={save.error} />
+      </section>
+      <Report
+        date={businessDate}
+        start={s.businessDayStart}
+        pending={pending}
+      />
+      <div className="grid2">
+        <section>
+          <h2>품절 {sold.length}개</h2>
+          {sold.slice(0, 5).map((x) => (
+            <p className="line" key={x.targetKey}>
+              {catalog.data.items.find(
+                (i) => "item:" + i.itemId === x.targetKey,
+              )?.name || x.targetKey}
+            </p>
+          ))}
+          <Link to="/menu">품절 관리하기 ›</Link>
+        </section>
+        <section>
+          <h2>기기 {devices.length}대</h2>
+          {devices.map((d) => (
+            <div key={d.deviceId} className="row line">
+              {d.label}
+              <small>{problem(d) || (d.paused ? "멈춤" : "정상")}</small>
+            </div>
+          ))}
+          <Link to="/devices">기기 관리로 가기 ›</Link>
+        </section>
+      </div>
+    </>
+  );
+}
+function Report({
+  date,
+  start,
+  pending,
+}: {
+  date: string;
+  start: string;
+  pending: number;
+}) {
+  const q = useData("report" + date, (a) => a.report(date)),
+    o = useData("active" + date, (a) => a.orders("ACTIVE", date));
+  const d = q.data;
+  if (!d || !o.data) return <Wait list={[q, o]} />;
+  return (
+    <section>
+      <h2>
+        오늘 <small>{date} 영업일</small>
+      </h2>
+      <div className="stats">
+        {[
+          ["주문", d.orders + "건"],
+          ["판매", won(d.cardWon + d.cashWon - d.refundedWon)],
+          ["진행 중", o.data.orders.length + "건"],
+        ].map(([t, x]) => (
+          <div key={t}>
+            <small>{t}</small>
+            <strong>{x}</strong>
+          </div>
+        ))}
+      </div>
+      <small>하루는 {start}에 새로 시작해요.</small>
+      <div className="row line">
+        <b>확인할 결제 {pending}건</b>
+        <Link className="btn" to="/payments">
+          결제 관리
+        </Link>
+      </div>
+    </section>
+  );
+}
+const nav = [
+  ["home", "홈", House, Home],
+  ["editor", "화면 꾸미기", PanelsTopLeft, Editor],
+  ["menu", "메뉴 관리", Coffee, Menu],
+  ["payments", "결제 관리", CreditCard, Payments],
+  ["settings", "매장 설정", Settings2, Settings],
+  ["devices", "기기 관리", MonitorSmartphone, Devices],
+] as const;
+function Shell() {
+  const { stores, current, set } = session(),
+    loc = useLocation(),
+    settings = useData("settings", (a) => a.settings()),
+    devices = useData("devices", (a) => a.devices());
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.querySelector("main")?.focus({ preventScroll: true });
+  }, [loc.pathname]);
+  return (
+    <>
+      <aside>
+        {logo}
+        <nav>
+          {nav.map(([path, title, Icon]) => (
+            <NavLink to={"/" + path} key={path} aria-label={title}>
+              <Icon />
+              <span>
+                {path === "settings" ? (
+                  <>
+                    <i>매장 </i>설정
+                  </>
+                ) : (
+                  title.split(" ")[0]
+                )}
+                <i>
+                  {path === "settings"
+                    ? ""
+                    : title.includes(" ")
+                      ? title.slice(title.indexOf(" "))
+                      : ""}
+                </i>
+              </span>
+              {path === "devices" && devices.data?.devices.some(problem) && (
+                <em />
+              )}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="account">
+          <small>
+            <Store size={15} /> {current?.role === "OWNER" ? "점주" : "매니저"}
+          </small>
+          <select
+            aria-label="매장 선택"
+            value={current?.storeId}
+            onChange={(e) => {
+              if (
+                confirm(
+                  "매장을 바꾸면 저장하지 않은 입력은 사라져요. 이동할까요?",
+                )
+              )
+                set({
+                  current: stores.find((s) => s.storeId === e.target.value),
+                });
+            }}
+          >
+            {stores.map((s) => (
+              <option key={s.storeId} value={s.storeId}>
+                {s.storeLabel}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button onClick={logout} aria-label="로그아웃">
+          <LogOut />
+          <span>로그아웃</span>
+        </button>
+      </aside>
+      <main tabIndex={-1} className="stack">
+        <button
+          className="sync"
+          onClick={() => queries.invalidateQueries()}
+          aria-label="새로고침"
+        >
+          <RefreshCw />
+        </button>
+        {settings.data?.paused && loc.pathname !== "/home" && (
+          <Link className="warning" to="/home">
+            주문 받기를 멈췄어요 · 홈에서 확인하기 ›
+          </Link>
+        )}
+        <Suspense fallback={<section>불러오는 중…</section>}>
+          <Routes>
+            {nav.map(([path, , , Page]) => (
+              <Route key={path} path={"/" + path} element={<Page />} />
+            ))}
+            <Route path="*" element={<Navigate to="/home" replace />} />
+          </Routes>
+        </Suspense>
+      </main>
+    </>
+  );
+}
+function App() {
+  const current = session((s) => s.current);
+  return current ? <Shell key={current.storeId} /> : <Login />;
+}
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={queries}>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </QueryClientProvider>,
+);
