@@ -183,5 +183,10 @@ describe('도움 요청', () => {
     for (const table of ['events', 'help_requests', 'command_receipts']) expect(JSON.stringify(await query(`SELECT * FROM ${table}`)), table).not.toContain(words)
   })
 
+  it('손님이 잘못 불렀으면 거둔다', async () => {
+    const k = await kiosk(), { body } = await callStaff(k)
+    expect(await k.call('POST', `/v1/help-requests/${body.helpId}/cancel`)).toMatchObject({ status: 'DONE' })
+    await (await kiosk()).fails('NOT_FOUND', 'POST', `/v1/help-requests/${body.helpId}/cancel`)
+  })
 })
 
