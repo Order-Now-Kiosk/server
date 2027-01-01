@@ -19,6 +19,7 @@ import { checkPin, commandDevice, createDeviceCode, issueDeviceToken, listDevice
 import { hubOf } from './worker/hub'
 import { readInput } from './worker/input'
 import { finishPhoneLogin, getMe, refreshTokens, startPhoneLogin } from './worker/login'
+import { getLayoutDraft, listLayouts, publishLayout, restoreLayout, saveLayoutDraft } from './worker/layout-draft'
 import { getCatalog, getLayout } from './worker/menu'
 import { getCatalogDraft, publishCatalog, saveAlternatives, saveCategories, saveItem, saveOptionGroup } from './worker/menu-draft'
 import { once } from './worker/once'
@@ -32,6 +33,7 @@ const workerHandlers: Record<string, WorkerHandler> = {
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff,
   getSettings, saveSettings, getCatalog, getLayout,
   getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, publishCatalog,
+  getLayoutDraft, saveLayoutDraft, publishLayout, listLayouts, restoreLayout,
 }
 
 type App = { Bindings: Env; Variables: { requestId: string; op?: string; code?: string } }

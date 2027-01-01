@@ -69,10 +69,10 @@ export function check(schema: JsonSchema, value: unknown, schemas: Schemas, at =
   return errors
 }
 
-/** 여러 모양 가운데 하나. 장바구니 명령처럼 종류를 적는 칸(op)이 있으면 그 종류로만 본다 */
+/** 여러 모양 가운데 하나. 장바구니 명령(op)이나 배치의 블록(type)처럼 종류를 적는 칸이 있으면 그 종류로만 본다 */
 function checkChoices(s: JsonSchema, choices: JsonSchema[], value: unknown, schemas: Schemas, at: string): FieldError[] {
-  const tag = s.discriminator?.propertyName ?? 'op'
-  const tagValue = value && typeof value === 'object' ? (value as Record<string, unknown>)[tag] : undefined
+  const object = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const tag = s.discriminator?.propertyName ?? ('op' in object ? 'op' : 'type'), tagValue = object[tag]
   const picked = tagValue === undefined ? undefined : choices.find(c => {
     const p = resolve(c, schemas).properties?.[tag]
     return p && (p.const ?? p.enum?.[0]) === tagValue

@@ -1,6 +1,5 @@
 // 메뉴 편집본과 공개. 고친 것은 편집본에만 있다가, 공개하면 한 벌로 굳혀 새 판이 된다
-import type { StoreActor } from '../auth/actor'
-import { storeActor } from '../auth/actor'
+import { storeActor, type StoreActor } from '../auth/actor'
 import type { Env } from '../env'
 import type { Alternative, Catalog, Category, Item, Layout, OptionGroup } from '../generated/schema'
 import { fail, invalid } from '../lib/errors'
