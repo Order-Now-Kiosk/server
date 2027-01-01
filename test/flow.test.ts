@@ -56,4 +56,21 @@ describe('메뉴를 고르고 담고 결제한다', () => {
     await k.call('DELETE', `/v1/sessions/${session.sessionId}?reason=DONE`)
   })
 
+  it('현금을 고르면 직원을 부르고, 직원이 받으면 끝난다', async () => {
+    const k = await kiosk(), t = await tablet(), s = await staff(t), feed = await k.listen('coffee')
+    const session = await start(k), cart = await change(k, { cartId: session.cartId, revision: 1 }, { op: 'ADD', lines: [AMERICANO] })
+    const order = await k.call<Order>('POST', '/v1/orders', orderBody(session, cart)), attempt = await pay(k, order, 'CASH')
+    expect(attempt.status).toBe('AWAITING_CASH')
+    const { helpRequests } = await t.call<{ helpRequests: { helpId: string; kind: string; amountWon: number; orderId: string }[] }>('GET', '/v1/stores/coffee/help-requests')
+    expect(helpRequests).toMatchObject([{ kind: 'CASH', amountWon: order.totalWon, orderId: order.orderId }])
+
+    const url = `/v1/orders/${order.orderId}/payments/${attempt.attemptId}/cash-received`
+    await k.fails('FORBIDDEN', 'POST', url, { receivedWon: 10000 })
+    await s.fails('INVALID_REQUEST', 'POST', url, { receivedWon: order.totalWon - 100 })
+    expect(await s.call('POST', url, { receivedWon: 10000 })).toMatchObject({ attempt: { status: 'SUCCEEDED' }, changeWon: 10000 - order.totalWon })
+    await feed.waitFor('payment.changed', e => e.data.status === 'SUCCEEDED')
+    expect(await t.call('GET', '/v1/stores/coffee/help-requests')).toEqual({ helpRequests: [] })
+    expect((await k.call<Receipt>('GET', `/v1/orders/${order.orderId}/receipt`)).cardName).toBeNull()
+  })
+
 })
