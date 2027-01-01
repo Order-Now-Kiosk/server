@@ -34,4 +34,18 @@ export function changeStock(x: HubContext, targetKey: string, soldOut: boolean, 
 export const stockHandlers = {
   getStock: x => [200, { stock: soldOutList(x.sql) }],
 
+  setStock(x, { params, body }) {
+    const targetKey = params.targetKey!, { soldOut, until } = body as { soldOut: boolean; until?: string | null }
+    const [, item, group, option] = /^(?:item:([a-z0-9_-]+)|option:([a-z0-9_-]+):([a-z0-9_-]+))$/.exec(targetKey) ?? invalid('targetKey', 'item:… 또는 option:…:… 이어야 해요')
+    const catalog = x.catalog()
+    const exists = item ? catalog.items.some(i => i.itemId === item) : catalog.groups.some(g => g.groupId === group && g.options.some(o => o.optionId === option))
+    if (!exists) fail('NOT_FOUND')
+
+    /* until 을 안 보냈으면 영업일이 끝날 때까지, null 이면 직원이 다시 켤 때까지 */
+    const end = until === undefined ? businessDayEnd(x.now, x.store.settings.businessDayStart) : until === null ? null : Date.parse(until)
+    const changed = changeStock(x, targetKey, soldOut, end)
+    /* 콜라가 품절이면 세트 음료의 콜라도 품절이다 */
+    for (const linked of catalog.stockLinks?.find(l => `item:${l.itemId}` === targetKey)?.targetKeys ?? []) changeStock(x, linked, soldOut, end)
+    return [200, changed]
+  },
 } satisfies Record<string, HubHandler>
