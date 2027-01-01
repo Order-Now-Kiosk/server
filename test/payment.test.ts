@@ -107,3 +107,22 @@ describe('결과를 모르는 결제', () => {
   })
 })
 
+describe('맞지 않는 승인은 저절로 고치지 않고 적어 둔다', () => {
+  it('취소한 뒤에 온 승인, 다른 금액, 다른 주문에 쓴 거래번호', async () => {
+    const k = await kiosk(), one = await ordered(k), a = await pay(k, one.order), before = (await conflicts()).length
+    await k.call('POST', `/v1/orders/${a.orderId}/payments/${a.attemptId}/cancel`, { reason: 'BACK' })
+    const late = approval(a)
+    for (let i = 0; i < 3; i++) expect(await report(k, a, late)).toMatchObject({ status: 'CANCELLED' })
+    expect(await k.call('GET', `/v1/orders/${a.orderId}`)).toMatchObject({ status: 'PAYMENT_PENDING' })
+
+    const b = await pay(k, one.order), good = approval(b)
+    expect(await report(k, b, approval(b, { amountWon: 400 }))).toMatchObject({ status: 'AWAITING_CARD' })
+    expect(await report(k, b, good)).toMatchObject({ status: 'SUCCEEDED' })
+
+    const two = await ordered(k), c = await pay(k, two.order)
+    expect(await report(k, c, approval(c, { terminalTxId: good.terminalTxId }))).toMatchObject({ status: 'AWAITING_CARD' })
+    expect((await conflicts()).slice(before).map(c => c.kind)).toEqual(['LATE_APPROVAL', 'AMOUNT_MISMATCH', 'DUPLICATE_TX'])
+  })
+
+})
+
