@@ -86,5 +86,7 @@ export const orderHandlers = {
     return answer(x, placeOrder(x, cart, b.fulfillment), 201)
   },
 
+  getOrder: (x, { params }) => answer(x, myOrder(x, params.orderId!).order_id),
+
 } satisfies Record<string, HubHandler>
 
