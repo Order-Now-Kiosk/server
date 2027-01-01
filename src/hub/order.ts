@@ -28,3 +28,63 @@ function differences(x: HubContext, cart: CartData): LineDiff[] {
   })
 }
 
+function placeOrder(x: HubContext, cart: CartData, fulfillment: Fulfillment): string {
+  const orderId = x.id('ord'), catalog = x.catalog(cart.catalogVersion)
+  x.sql.insert('orders', {
+    order_id: orderId, session_id: cart.sessionId, cart_id: cart.cartId, cart_revision: cart.revision, channel: 'KIOSK', device_id: x.kiosk.id, device_label: x.kiosk.label,
+    fulfillment, status: 'PAYMENT_PENDING', revision: 1, total_won: cartTotal(cart), business_date: x.businessDate, created_at: x.now,
+  })
+  cart.lines.forEach((l, i) => {
+    const names = labels(catalog, l.itemId, l.options)
+    x.sql.insert('order_lines', {
+      order_id: orderId, line_no: i + 1, item_id: l.itemId, name: names.name, easy_name: names.easyName, options: JSON.stringify(l.options),
+      option_labels: JSON.stringify(names.optionLabels), easy_option_labels: JSON.stringify(names.easyOptionLabels), ticket_notes: JSON.stringify(names.ticketNotes),
+      quantity: l.quantity, unit_price_won: l.unitPriceWon, line_amount_won: l.unitPriceWon * l.quantity,
+    })
+  })
+  return orderId
+}
+
+
+const answer = (x: HubContext, orderId: string, status = 200): [number, Order] => [status, orderView(x, orderId)]
+export const orderHandlers = {
+  createOrder(x, { body }) {
+    const b = body as { sessionId: string; cartId: string; expectedRevision: number; expectedTotalWon: number; fulfillment: Fulfillment; handoffId?: string }
+    const session = x.mine(findSession(x, b.sessionId))
+    if (b.handoffId) invalid('handoffId', '받은 인계가 아니에요')
+    if (myCart(x, b.cartId).status === 'ORDERED') fail('ALREADY_PAID')
+    if (session.status !== 'ACTIVE') fail('SESSION_EXPIRED')
+    if (session.cart_id !== b.cartId) invalid('cartId', '이 세션의 장바구니가 아니에요')
+    const cart = editableCart(x, b.cartId)
+    if (b.expectedRevision !== cart.revision) fail('CART_CHANGED', { currentRevision: cart.revision })
+    if (!cart.lines.length) fail('EMPTY_CART')
+    if (!accepting(x).open) fail('STORE_CLOSED')
+
+    /* 단추를 두 번 눌렀거나 답을 못 받았다. 이미 만든 주문을 준다 */
+    const old = openOrderOf(x, cart.cartId)
+    if (old && old.cart_revision === cart.revision && old.fulfillment === b.fulfillment && old.total_won === b.expectedTotalWon) return answer(x, old.order_id)
+
+    const diffs = differences(x, cart), has = (...reasons: LineDiff['reason'][]) => diffs.some(d => reasons.includes(d.reason))
+    if (has('ITEM_REMOVED')) fail('MENU_CHANGED', { diffs, currentRevision: cart.revision })
+    if (has('SOLD_OUT', 'OPTION_UNAVAILABLE')) fail('SOLD_OUT', { diffs })
+    if (diffs.length) {
+      /* 값이 바뀌었다. 새 값으로 다시 매겨 저장해 두고(keep), 손님이 확인하고 다시 누르게 한다 */
+      cart.catalogVersion = x.store.catalogVersion
+      for (const d of diffs) {
+        const line = cart.lines.find(l => l.lineId === d.lineId)!
+        line.unitPriceWon = d.afterWon! / line.quantity
+      }
+      cart.revision++
+      saveCart(x, cart)
+      fail('QUOTE_CHANGED', { diffs, currentRevision: cart.revision }, true)
+    }
+    if (b.expectedTotalWon !== cartTotal(cart)) fail('QUOTE_CHANGED', { diffs: [], currentRevision: cart.revision })
+    if (old) {
+      if (liveAttempt(x, old.order_id)) fail('CART_CHANGED', { currentRevision: cart.revision })
+      cancelUnpaidOrder(x, old, 'customer.changed', 'CART_CHANGED')
+    }
+    return answer(x, placeOrder(x, cart, b.fulfillment), 201)
+  },
+
+} satisfies Record<string, HubHandler>
+
