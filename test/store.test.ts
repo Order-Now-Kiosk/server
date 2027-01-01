@@ -89,6 +89,13 @@ describe('직원 화면', () => {
     expect((await s.call<{ orders: Order[] }>('GET', '/v1/stores/coffee/orders?status=PICKED_UP')).orders.map(o => o.orderId)).toContain(accepted.orderId)
   })
 
+  it('10분이 지나도 안 찾아간 번호는 따로 보인다', async () => {
+    const t = await tablet(), s = await staff(t), screen = await display(), ready = await move(s, await accept(t, (await paid(await kiosk())).order), 'READY')
+    await pass(10 * MINUTE)
+    const board = await screen.call<Board>('GET', '/v1/stores/coffee/board')
+    expect(board.waiting).toContain(ready.ticket!.number)
+    expect(JSON.stringify(board)).not.toMatch(/아메리카노|Won/)
+  })
 })
 
 const firstPlain = async (k: Awaited<ReturnType<typeof kiosk>>, storeId: string) =>
