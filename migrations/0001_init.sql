@@ -38,3 +38,16 @@ CREATE TABLE staff_members (
 );
 CREATE INDEX staff_by_store ON staff_members (store_id);
 
+-- 기기를 등록할 때 누르는 번호. 한 번 쓰면 닫힌다
+CREATE TABLE device_codes (
+  code        TEXT PRIMARY KEY,
+  store_id    TEXT NOT NULL REFERENCES stores (store_id),
+  kind        TEXT NOT NULL CHECK (kind IN ('KIOSK', 'STAFF_TABLET', 'DISPLAY')),
+  label       TEXT,
+  place       TEXT,
+  terminal_id TEXT,
+  reusable    INTEGER NOT NULL DEFAULT 0,   -- 체험용 번호. DEMO=on 일 때만 여러 번 쓸 수 있다
+  expires_at  INTEGER,
+  used_at     INTEGER
+);
+
