@@ -30,3 +30,14 @@ function snapshot(x: HubContext, device: DeviceActor): unknown {
   }
 }
 
+/** 막 붙은 화면에 처음 보낼 것. after 는 그 화면이 마지막으로 받은 seq */
+export function welcome(x: HubContext, ws: WebSocket, device: DeviceActor, after: number | null): void {
+  const last = lastSeq(x.sql), oldest = x.sql.one<{ seq: number | null }>('SELECT MIN(seq) AS seq FROM events')?.seq ?? last + 1
+  const canReplay = after !== null && after <= last && after >= oldest - 1 && last - after <= REPLAY_LIMIT
+  const note: SocketNote = { deviceId: device.id, deviceKind: device.deviceKind, exp: device.exp, cursor: canReplay ? after : last }
+  if (!canReplay) {
+    ws.send(JSON.stringify({ seq: last, type: 'snapshot', entityId: x.store.storeId, revision: null, at: iso(x.now), data: snapshot(x, device) }))
+  }
+  ws.serializeAttachment(note)
+}
+
