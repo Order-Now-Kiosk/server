@@ -1,3 +1,4 @@
+import { posterIssue } from "./kiosk/poster";
 import { Preview } from "./kiosk/Preview";
 import { Thumb, PhotoEditor } from "./PhotoEditor";
 import { Options } from "./Options";
@@ -571,6 +572,7 @@ export function Editor() {
     stock = useData("stock", (a) => a.stock()),
     settings = useData("settings", (a) => a.settings()),
     save = useSave();
+  const [idle, onIdle] = useState(false);
   const [editing, set] = useState<Model["LayoutDraft"]>();
   if (!draft.data || !catalog.data) return <Wait list={[draft, catalog]} />;
   const data = editing || draft.data,
@@ -579,6 +581,14 @@ export function Editor() {
     version = catalog.data.catalogVersion;
   function change(diff: Partial<Layout>) {
     set({ ...data, layout: { ...l, ...diff } });
+  }
+  const poster = l.poster,
+    product = items.find((i) => i.itemId === poster.itemId);
+  const issue =
+    posterIssue(poster) ||
+    (!product ? "판매 중인 메뉴를 포스터에 연결해 주세요." : "");
+  function editPoster(fields: Partial<Layout["poster"]>) {
+    change({ poster: { ...poster, ...fields } });
   }
   function update(index: number, b: Block) {
     change({ blocks: l.blocks.map((old, i) => (index === i ? b : old)) });
@@ -603,7 +613,7 @@ export function Editor() {
             변경 취소
           </button>
           <button
-            disabled={!editing || save.isPending}
+            disabled={!editing || save.isPending || !!issue}
             onClick={() =>
               save.mutate((a) => a.saveLayout(l, data.draftRevision), {
                 onSuccess: () => set(undefined),
@@ -614,10 +624,17 @@ export function Editor() {
           </button>
           <button
             className="primary"
-            disabled={!!editing || save.isPending || !!data.problems.length}
+            disabled={
+              !!editing || save.isPending || !!data.problems.length || !!issue
+            }
             onClick={() =>
-              confirm("이 배치를 손님 화면에 내보낼까요?") &&
-              save.mutate((a) => a.publishLayout(data, version))
+              confirm(
+                "대기 화면 · " +
+                  product?.name +
+                  " · " +
+                  won(product?.priceWon ?? 0) +
+                  "부터\n이 배치를 손님 화면에 내보낼까요?",
+              ) && save.mutate((a) => a.publishLayout(data, version))
             }
           >
             손님 화면에 내보내기
@@ -626,13 +643,32 @@ export function Editor() {
       </div>
       <ErrorBox error={save.error} />
       {save.isSuccess && !editing && <p role="status">서버에 반영했어요.</p>}
-      {data.problems.map((p) => (
-        <p className="warning" key={p.field}>
-          {p.message}
+      <div className="actions" role="group" aria-label="편집 화면">
+        <button aria-pressed={idle} onClick={() => onIdle(true)}>
+          대기 화면
+        </button>
+        <button aria-pressed={!idle} onClick={() => onIdle(false)}>
+          메뉴 화면
+        </button>
+      </div>
+      {issue && (
+        <p className="danger" role="alert">
+          대기 화면 · {issue}
         </p>
-      ))}
+      )}
+      {!editing &&
+        data.problems.map((p) => (
+          <p className="warning" key={p.field}>
+            {p.message}
+          </p>
+        ))}
       <div className="grid2">
         <Preview
+          idle={idle}
+          onIdle={onIdle}
+          phone={settings.data?.flags.handoff ?? false}
+          camera={settings.data?.flags.camera ?? false}
+          baseLevel={settings.data?.baseLevel ?? 1}
           catalog={catalog.data}
           layout={l}
           sold={
@@ -645,118 +681,185 @@ export function Editor() {
           voice={settings.data?.flags.voice ?? false}
         />
         <section>
-          <h2>화면 배치</h2>
-          <label>
-            매장 색
-            <input
-              type="color"
-              value={l.color}
-              onChange={(e) => change({ color: e.target.value })}
-            />
-          </label>
-          <label>
-            메뉴 배치
-            <select
-              value={l.tpl}
-              onChange={(e) => change({ tpl: e.target.value as Layout["tpl"] })}
-            >
-              <option value="top">위쪽 탭</option>
-              <option value="side">옆쪽 탭</option>
-              <option value="list">목록</option>
-            </select>
-          </label>
-          <DndContext
-            onDragEnd={({ active, over }) => {
-              if (over)
-                move(
-                  l.blocks.findIndex((b) => b.id === active.id),
-                  l.blocks.findIndex((b) => b.id === over.id),
-                );
-            }}
-          >
-            <SortableContext
-              items={l.blocks}
-              strategy={verticalListSortingStrategy}
-            >
-              {l.blocks.map((b, i) => (
-                <SortRow
-                  key={b.id}
-                  b={b}
-                  first={!i}
-                  last={i === l.blocks.length - 1}
-                  move={(n) => move(i, i + n)}
+          {idle ? (
+            <fieldset disabled={save.isPending} className="stack poster-editor">
+              <h2>대기 화면 포스터</h2>
+              <label>
+                작은 문구
+                <input
+                  value={poster.small}
+                  maxLength={16}
+                  onChange={(e) => editPoster({ small: e.target.value })}
+                />
+              </label>
+              <label>
+                포스터 제목
+                <textarea
+                  rows={2}
+                  value={poster.title}
+                  onChange={(e) => editPoster({ title: e.target.value })}
+                />
+              </label>
+              <small>한 줄에 9자, 최대 두 줄까지 입력할 수 있어요.</small>
+              <label>
+                포스터 설명
+                <input
+                  value={poster.desc}
+                  maxLength={40}
+                  onChange={(e) => editPoster({ desc: e.target.value })}
+                />
+              </label>
+              <label>
+                포스터 배경색
+                <input
+                  type="color"
+                  value={poster.bg}
+                  onChange={(e) => editPoster({ bg: e.target.value })}
+                />
+              </label>
+              <label>
+                포스터 연결 메뉴
+                <select
+                  value={poster.itemId}
+                  onChange={(e) =>
+                    editPoster({ itemId: e.target.value, options: undefined })
+                  }
                 >
-                  {b.type !== "menu" && (
-                    <label>
-                      문구
-                      <input
-                        value={b.title}
-                        onChange={(e) =>
-                          update(i, { ...b, title: e.target.value })
-                        }
-                      />
-                    </label>
+                  {!product && (
+                    <option value={poster.itemId} disabled>
+                      메뉴를 다시 선택해 주세요
+                    </option>
                   )}
-                  {b.type === "notice" && (
-                    <button
-                      onClick={() =>
-                        change({
-                          blocks: l.blocks.filter((x) => x.id !== b.id),
-                        })
-                      }
+                  {items.map((i) => (
+                    <option key={i.itemId} value={i.itemId}>
+                      {i.name} · {won(i.priceWon)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <small>
+                연결 메뉴의 사진을 사용해요. 설명에 적은 가격은 자동으로 바뀌지
+                않아요.
+              </small>
+            </fieldset>
+          ) : (
+            <>
+              <h2>화면 배치</h2>
+              <label>
+                매장 색
+                <input
+                  type="color"
+                  value={l.color}
+                  onChange={(e) => change({ color: e.target.value })}
+                />
+              </label>
+              <label>
+                메뉴 배치
+                <select
+                  value={l.tpl}
+                  onChange={(e) =>
+                    change({ tpl: e.target.value as Layout["tpl"] })
+                  }
+                >
+                  <option value="top">위쪽 탭</option>
+                  <option value="side">옆쪽 탭</option>
+                  <option value="list">목록</option>
+                </select>
+              </label>
+              <DndContext
+                onDragEnd={({ active, over }) => {
+                  if (over)
+                    move(
+                      l.blocks.findIndex((b) => b.id === active.id),
+                      l.blocks.findIndex((b) => b.id === over.id),
+                    );
+                }}
+              >
+                <SortableContext
+                  items={l.blocks}
+                  strategy={verticalListSortingStrategy}
+                >
+                  {l.blocks.map((b, i) => (
+                    <SortRow
+                      key={b.id}
+                      b={b}
+                      first={!i}
+                      last={i === l.blocks.length - 1}
+                      move={(n) => move(i, i + n)}
                     >
-                      문구 지우기
-                    </button>
-                  )}
-                  {b.type === "banner" && (
-                    <>
-                      <label>
-                        설명
-                        <input
-                          value={b.desc}
-                          onChange={(e) =>
-                            update(i, { ...b, desc: e.target.value })
-                          }
-                        />
-                      </label>
-                      <label>
-                        연결 메뉴
-                        <select
-                          value={b.itemId}
-                          onChange={(e) =>
-                            update(i, {
-                              ...b,
-                              itemId: e.target.value,
-                              options: undefined,
+                      {b.type !== "menu" && (
+                        <label>
+                          문구
+                          <input
+                            value={b.title}
+                            onChange={(e) =>
+                              update(i, { ...b, title: e.target.value })
+                            }
+                          />
+                        </label>
+                      )}
+                      {b.type === "notice" && (
+                        <button
+                          onClick={() =>
+                            change({
+                              blocks: l.blocks.filter((x) => x.id !== b.id),
                             })
                           }
                         >
-                          {items.map((x) => (
-                            <option key={x.itemId} value={x.itemId}>
-                              {x.name} · {won(x.priceWon)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </>
-                  )}
-                </SortRow>
-              ))}
-            </SortableContext>
-          </DndContext>
-          <button
-            disabled={l.blocks.length >= 5}
-            onClick={() =>
-              change({
-                blocks: [
-                  ...l.blocks,
-                  { type: "notice", id: crypto.randomUUID(), title: "" },
-                ],
-              })
-            }
-          >
-            안내 문구 추가
-          </button>
+                          문구 지우기
+                        </button>
+                      )}
+                      {b.type === "banner" && (
+                        <>
+                          <label>
+                            설명
+                            <input
+                              value={b.desc}
+                              onChange={(e) =>
+                                update(i, { ...b, desc: e.target.value })
+                              }
+                            />
+                          </label>
+                          <label>
+                            연결 메뉴
+                            <select
+                              value={b.itemId}
+                              onChange={(e) =>
+                                update(i, {
+                                  ...b,
+                                  itemId: e.target.value,
+                                  options: undefined,
+                                })
+                              }
+                            >
+                              {items.map((x) => (
+                                <option key={x.itemId} value={x.itemId}>
+                                  {x.name} · {won(x.priceWon)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </>
+                      )}
+                    </SortRow>
+                  ))}
+                </SortableContext>
+              </DndContext>
+              <button
+                disabled={l.blocks.length >= 5}
+                onClick={() =>
+                  change({
+                    blocks: [
+                      ...l.blocks,
+                      { type: "notice", id: crypto.randomUUID(), title: "" },
+                    ],
+                  })
+                }
+              >
+                안내 문구 추가
+              </button>
+            </>
+          )}
         </section>
       </div>
     </>

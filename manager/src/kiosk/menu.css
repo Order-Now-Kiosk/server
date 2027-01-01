@@ -119,3 +119,18 @@ on-t{pointer-events:none}on-s{display:inline-block}on-n{white-space:nowrap}
 .l3.low .tiles button{grid-template-columns:28% 1fr}.l3.low .tiles small{display:none}
 /* 광고 글과 음식 사진이 닿지 않게 한다 */
 .poster .pic{width:560px;height:620px}
+
+/* 대기 화면 */
+.idle .poster{flex:1;min-height:0;background:var(--pb);color:#fff;position:relative;overflow:hidden}
+.poster .brand{position:absolute;left:64px;top:56px;font-size:46px;font-weight:900}.poster .txt{position:absolute;left:64px;top:174px;z-index:2}.poster .txt small{display:inline-block;background:#fff;color:var(--pb);font-size:34px;font-weight:800;padding:10px 24px;border-radius:8px}.poster h1{font-size:112px;line-height:1.14;font-weight:900;letter-spacing:-.045em;white-space:pre-line;margin:28px 0 20px}.poster p{font-size:36px;font-weight:600}
+.poster .disc{position:absolute;width:880px;height:880px;border-radius:50%;background:#fff;opacity:.13;right:-150px;bottom:-190px}.poster .pic{position:absolute;right:24px;bottom:16px;width:690px;height:690px}
+.idle .ask{flex:none;background:#fff;color:#16181d;padding:44px 48px 40px}.idle .ask h2{font-size:54px;font-weight:800;text-align:center;margin-bottom:30px}
+.dine{display:grid;grid-template-columns:1fr 1fr;gap:24px}.dine button{height:270px;border-radius:24px;background:var(--b);color:#fff;font-size:58px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}.dine svg{width:104px;height:104px;fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.dine button+button{background:var(--deep)}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:24px}.quick button{height:116px;border:3px solid #c9cdd5;border-radius:18px;font-size:33px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:12px}.quick svg{width:44px;height:44px;fill:none;stroke:#2f45ff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.idle .fine{font-size:34px;line-height:1.4;font-weight:500;color:#3a404b;text-align:center;margin-top:24px}
+.dine button{gap:22px;line-height:1.1}.dine svg{margin:-10px 0}.idle .ask{padding:44px 48px 36px}.idle .ask h2{line-height:1.2;margin-bottom:32px}.poster .brand,.poster .txt{left:48px}.quick button{line-height:1.1}
+.poster .pic{right:60px;bottom:48px;width:620px;height:640px}.poster .pic .food{object-position:right bottom}
+/* 첫 화면: ‘큰 글씨로 주문’은 이름대로 크게 */
+.quick{grid-template-columns:1fr 1fr}.quick .bigq{grid-column:1/3;height:148px;font-size:58px;font-weight:800;gap:22px;border:5px solid #2f45ff}.quick .bigq svg{width:64px;height:64px}
+.fine button{text-decoration:underline;text-underline-offset:6px;font-weight:700;color:var(--ink);padding:12px 8px;margin:-12px 0}.idle .notice{margin:22px 0 -4px}
+.notice.big1{margin:0 var(--g) 28px;font-size:40px;line-height:1.3;padding:22px 30px;border-radius:14px;background:#fff7e3}.hc .notice.big1{background:#000!important}

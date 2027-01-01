@@ -80,8 +80,8 @@ export class Menu {
       b = k(x.easyName);
     return a.includes(b) || b.includes(a) ? "" : x.name;
   }
-  photos(item: Item) {
-    const values = this.defaults(item);
+  photos(item: Item, options?: Options) {
+    const values = { ...this.defaults(item), ...options };
     const rule = item.photoWhen.find((r) =>
       r.when.every(
         (w) =>
@@ -146,6 +146,8 @@ export function Btn({
 }: ComponentProps<"button"> & { a: string; v?: string }) {
   const { act } = useView();
   const enabled = [
+    "start",
+    "startbig",
     "cat",
     "page",
     "low",
@@ -165,9 +167,17 @@ export function Btn({
     </button>
   );
 }
-export function Food({ item, big }: { item: Item; big?: boolean }) {
+export function Food({
+  item,
+  big,
+  options,
+}: {
+  item: Item;
+  big?: boolean;
+  options?: Options;
+}) {
   const { menu } = useView();
-  const { photos, large } = menu.photos(item);
+  const { photos, large } = menu.photos(item, options);
   if (!photos.length) return <b>{item.easyName}</b>;
   const images = photos.map((p) => (
     <img
