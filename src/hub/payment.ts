@@ -59,6 +59,38 @@ export function succeed(x: HubContext, o: OrderRow, a: AttemptRow, event: string
   emitPaid(x, paid)
 }
 
+/* ── 단말기 결과 ── */
+interface Report {
+  result: 'CARD_READ' | 'APPROVED' | 'DECLINED' | 'TIMEOUT' | 'NO_RESULT' | 'NOT_FOUND'
+  amountWon: number; terminalId: string; terminalTxId?: string | null; approvalNo?: string | null; approvedAt?: string | null
+  cardName?: string | null; maskedPan?: string | null; declineCode?: string | null
+}
+
+function approved(x: HubContext, o: OrderRow, a: AttemptRow, r: Report, ours: boolean): void {
+  const txId = r.terminalTxId ?? null
+  /* 답을 못 받은 키오스크가 같은 승인을 다시 올렸다 */
+  if (a.status === 'SUCCEEDED' && ours && a.terminal_tx_id === txId) return
+
+  const approval: Approval = {
+    terminal_id: r.terminalId, terminal_tx_id: txId, approval_no: r.approvalNo ?? null, approved_at: r.approvedAt ? Date.parse(r.approvedAt) : x.now,
+    card_name: r.cardName ?? null, masked_pan: r.maskedPan ?? null,
+  }
+  const usedElsewhere = txId !== null && x.sql.one('SELECT 1 FROM payment_attempts WHERE terminal_id = ? AND terminal_tx_id = ? AND attempt_id <> ?', r.terminalId, txId, a.attempt_id)
+  const conflict = usedElsewhere ? 'DUPLICATE_TX' : !isLive(a) ? 'LATE_APPROVAL' : !ours || r.amountWon !== a.amount_won ? 'AMOUNT_MISMATCH' : null
+  if (!conflict) {
+    /* 카드를 읽었다는 알림이 빠지고 승인이 먼저 올 수 있다 */
+    const read = a.status === 'AWAITING_CARD' ? readCard(x, o, a) : a
+    succeed(x, o, read, read.status === 'UNKNOWN' ? 'inquiry.approved' : 'bridge.approved', approval)
+    return
+  }
+  /* 맞지 않는 승인은 저절로 고치지 않는다. 적어 두고 매니저가 정한다 */
+  if (x.sql.one('SELECT 1 FROM payment_conflicts WHERE attempt_id = ? AND terminal_id = ? AND terminal_tx_id IS ?', a.attempt_id, r.terminalId, txId)) return
+  x.sql.insert('payment_conflicts', {
+    conflict_id: x.id('cfl'), order_id: o.order_id, attempt_id: a.attempt_id, kind: conflict, amount_won: r.amountWon, ...approval,
+    device_label: x.kiosk.label, status: 'OPEN', received_at: x.now,
+  })
+}
+
 const answer = (x: HubContext, a: AttemptRow, status = 200): [number, unknown] => [status, attemptView(x, findAttempt(x, a.attempt_id)!)]
 
 export const paymentHandlers = {
