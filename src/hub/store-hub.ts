@@ -175,6 +175,20 @@ export class StoreHub extends DurableObject<Env> {
     this.afterChange()
     return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': 'ordernow.v1' } })
   }
+  /** 화면은 {type:'auth'} 로 새 토큰을 보내 연결을 이어 간다. ping 에는 자동으로 pong 이 간다 */
+  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (typeof message !== 'string' || message.length > 4096) return
+    let m: unknown
+    try {
+      m = JSON.parse(message)
+    } catch {
+      return
+    }
+    if (!m || typeof m !== 'object' || !('type' in m) || m.type !== 'auth') return
+    const claims = await readToken(this.env.TOKEN_SECRET, 'accessToken' in m ? String(m.accessToken) : '', Date.now()), note = noteOf(ws)
+    if (claims?.kind === 'DEVICE' && claims.sub === note.deviceId) ws.serializeAttachment({ ...note, exp: claims.exp * 1000 })
+    else ws.close(CLOSE_EXPIRED, 'UNAUTHENTICATED')
+  }
   /* ── 준비 ── */
   private createTables(): void {
     this.ctx.storage.transactionSync(() => {
