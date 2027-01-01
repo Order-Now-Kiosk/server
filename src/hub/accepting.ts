@@ -9,7 +9,7 @@ const LOOK_AHEAD_DAYS = 366
 
 const isClosedDate = (s: StoreSettings, day: number) => s.closedDates.includes(dateOf(day))
 
-/** 그날 문을 여는 시간들. 닫는 시각이 여는 시각보다 이르면 다음 날 그 시각까지다 */
+/** 그날 문을 여는 시간들. 닫는 시각이 여는 시각보다 이르거나 같으면 다음 날 그 시각까지다 */
 function shifts(s: StoreSettings, day: number): [from: number, to: number][] {
   if (isClosedDate(s, day)) return []
   return (s.hours[WEEK[day % 7]!] ?? []).map(([open, close]) => {

@@ -4,8 +4,8 @@
 export const DEMO_CODES = { coffee: '11111111', burger: '22222222', korean: '33333333' }
 export const DEMO_PIN = '000000'
 
-/* 밤에 시험해도 막히지 않게 늘 열어 둔다 */
-const ALWAYS_OPEN = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(day => [day, [['00:00', '24:00']]]))
+/* 밤에 시험해도 막히지 않게 늘 열어 둔다. 여는 시각과 닫는 시각이 같으면 하루 내내다 */
+const ALWAYS_OPEN = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(day => [day, [['00:00', '00:00']]]))
 
 /** PDF 1차 범위: 카드와 현금만 켠다. 말로 주문·이어서 주문·앱 결제·미리 주문은 그 단계에서 켠다 */
 const SETTINGS = {
