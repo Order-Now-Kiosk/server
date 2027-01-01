@@ -49,6 +49,34 @@ CREATE TABLE cart_actions (
   PRIMARY KEY (cart_id, action_id)
 );
 
+CREATE TABLE orders (
+  order_id        TEXT PRIMARY KEY,
+  session_id      TEXT NOT NULL,
+  cart_id         TEXT NOT NULL,
+  cart_revision   INTEGER NOT NULL,
+  channel         TEXT NOT NULL,
+  device_id       TEXT,                      -- 키오스크. 휴대폰 앱이면 NULL
+  device_label    TEXT,
+  fulfillment     TEXT NOT NULL,
+  status          TEXT NOT NULL,
+  revision        INTEGER NOT NULL,
+  total_won       INTEGER NOT NULL CHECK (total_won > 0),
+  business_date   TEXT NOT NULL,
+  bring_to        TEXT,                      -- 자리로 가져다 달라는 주문이면 '3번 키오스크 옆'
+  recall_count    INTEGER NOT NULL DEFAULT 0,
+  cancel_reason   TEXT,
+  nudges          INTEGER NOT NULL DEFAULT 0, -- 직원 화면에 다시 알린 횟수
+  nudge_at        INTEGER,
+  created_at      INTEGER NOT NULL,
+  paid_at         INTEGER,
+  accepted_at     INTEGER,
+  ready_at        INTEGER,
+  picked_up_at    INTEGER,
+  cancelled_at    INTEGER
+);
+-- 장바구니 하나에 아직 안 낸 주문은 하나뿐
+CREATE UNIQUE INDEX one_open_order_per_cart ON orders (cart_id) WHERE status = 'PAYMENT_PENDING';
+CREATE INDEX orders_by_status ON orders (status);
 CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
 
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
