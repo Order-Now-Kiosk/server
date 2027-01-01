@@ -189,6 +189,18 @@ export class StoreHub extends DurableObject<Env> {
     if (claims?.kind === 'DEVICE' && claims.sub === note.deviceId) ws.serializeAttachment({ ...note, exp: claims.exp * 1000 })
     else ws.close(CLOSE_EXPIRED, 'UNAUTHENTICATED')
   }
+  /** 화면이 끊겠다고 하면 알겠다고 답한다. 답하지 않으면 화면 쪽 연결이 한참 동안 안 닫힌다 */
+  override webSocketClose(ws: WebSocket): void {
+    try {
+      ws.close(1000)
+    } catch {
+      /* 이미 닫혔다 */
+    }
+  }
+  override webSocketError(): void {
+    /* 끊긴 연결이다. 화면이 스스로 다시 붙는다 */
+  }
+
   /* ── 준비 ── */
   private createTables(): void {
     this.ctx.storage.transactionSync(() => {
