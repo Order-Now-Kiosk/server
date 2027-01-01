@@ -35,7 +35,7 @@ export function Thumb({ id }: { id: string | null }) {
   const published = catalog?.photos.find((p) => p.photoId === id)?.url400;
   const fallback =
     storeId === "coffee" && id && Object.hasOwn(photos, id)
-      ? "/assets/food/" + photos[id] + ".png"
+      ? import.meta.env.BASE_URL + "assets/food/" + photos[id] + ".png"
       : null;
   const { data } = useQuery<ImageResult>({
     queryKey: key(storeId, id),

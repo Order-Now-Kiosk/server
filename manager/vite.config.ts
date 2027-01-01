@@ -7,6 +7,7 @@ const proxy = {
   "/ordernow.json": { target, changeOrigin: true },
 };
 export default defineConfig({
+  base: "/manager/",
   plugins: [react(), tailwind()],
   server: {
     host: "127.0.0.1",
