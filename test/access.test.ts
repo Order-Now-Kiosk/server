@@ -35,5 +35,12 @@ describe('기기 등록', () => {
     await anyone.fails('KEY_REUSED', 'POST', '/v1/devices', { ...body, appVersion: '2.0.0' }, { key })
   })
 
+  it('없는 번호, 지난 번호, 엉뚱한 열쇠는 거절한다', async () => {
+    await code('55550003', { expires: Date.now() - 1 })
+    const anyone = new Caller(null), publicKeyJwk = await newKey()
+    for (const c of ['00000000', '55550003', "' OR 1=1 --"]) await anyone.fails('CODE_REJECTED', 'POST', '/v1/devices', { code: c, publicKeyJwk, appVersion: '1.0.0' })
+    await anyone.fails('INVALID_REQUEST', 'POST', '/v1/devices', { code: CODES.coffee, publicKeyJwk: { kty: 'RSA' }, appVersion: '1.0.0' })
+    await anyone.fails('INVALID_REQUEST', 'POST', '/v1/devices', { code: CODES.coffee, publicKeyJwk: { ...publicKeyJwk, x: 'AAAA' }, appVersion: '1.0.0' })
+  })
 })
 
