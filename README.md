@@ -33,3 +33,15 @@ npm run dev          # http://127.0.0.1:8787
 - **StoreHub**: 지점마다 하나씩 있는 작은 서버(Cloudflare Durable Object). 진행 중인 주문의 원본이고, 한 번에 하나씩 처리하므로 동시에 눌러도 꼬이지 않습니다.
 - **D1**: 여러 지점이 함께 쓰는 데이터베이스. 기기, 직원, 메뉴판 공개본이 있습니다.
 
+## 폴더
+
+| 폴더 | 내용 |
+|---|---|
+| `contracts/` | 서버와 화면의 약속(계약). `Order-Now-Kiosk/dummy-api`의 `contracts/`를 그대로 복사한 것 |
+| `src/hub/` | 세션, 장바구니, 주문, 결제, 번호, 도움 요청. `tables.ts`가 표, `jobs.ts`가 시간이 지나면 하는 일 |
+| `src/worker/`, `src/auth/` | 기기 등록, 토큰, PIN, 메뉴판, 요청 모양 확인 |
+| `src/providers/` | 아직 없는 바깥 것의 모의 구현. 지금은 모의 직원 하나 |
+| `src/generated/` | 계약에서 만든 파일. 손으로 고치지 않습니다 (`npm run contract`) |
+| `migrations/` | D1 의 표 |
+| `test/` | 시험. 오는 답마다 계약의 모양인지 함께 봅니다 |
+
