@@ -34,8 +34,8 @@
       },
       "durable_objects": { "bindings": [{ "name": "STORE_HUB", "class_name": "StoreHub" }] },
       "d1_databases": [
-        // npx wrangler d1 create ordernow-dev 가 알려 주는 번호로 바꾼다
-        { "binding": "DB", "database_name": "ordernow-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+        // 번호는 비밀이 아니다. 데이터베이스를 새로 만들었을 때만 바꾼다
+        { "binding": "DB", "database_name": "ordernow-dev", "database_id": "85550705-19d5-4c8a-9ad2-2d18b12710e1", "migrations_dir": "migrations" }
       ]
     }
   }
