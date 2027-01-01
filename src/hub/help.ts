@@ -78,4 +78,10 @@ export const helpHandlers = {
     helpRequests: x.sql.all<HelpRow>("SELECT * FROM help_requests WHERE status <> 'DONE' ORDER BY created_at, help_id").map(r => helpView(r, true)),
   }],
 
+  claimHelp(x, { params }) {
+    const r = myHelp(x, params.helpId!), me = x.actor.kind === 'STAFF' ? x.actor.name : ''
+    if (r.status !== 'NEW' && r.assignee_name !== me) fail('ALREADY_CLAIMED')
+    if (r.status === 'NEW') claimHelp(x, r, me)
+    return answer(x, r.help_id)
+  },
 } satisfies Record<string, HubHandler>
