@@ -161,4 +161,11 @@ export const paymentHandlers = {
     return answer(x, a)
   },
 
+  confirmCash(x, { params, body }) {
+    const [o, a] = myAttempt(x, params), { receivedWon } = body as { receivedWon: number }
+    if (a.status !== 'AWAITING_CASH') fail('ORDER_STATE')
+    if (receivedWon < a.amount_won) invalid('receivedWon', '받을 돈보다 적어요')
+    succeed(x, o, a, 'staff.cash_received')
+    return [200, { attempt: attemptView(x, findAttempt(x, a.attempt_id)!), changeWon: receivedWon - a.amount_won }]
+  },
 } satisfies Record<string, HubHandler>
