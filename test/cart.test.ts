@@ -54,5 +54,26 @@ describe('담기', () => {
     await changeFails(k, 'NOT_FOUND', c, { op: 'REMOVE', lineId })
   })
 
+  it('되돌리기', async () => {
+    const { k, cart } = await open()
+    let c = await change(k, cart, { op: 'ADD', lines: [AMERICANO] })
+    c = await change(k, c, { op: 'ADD', lines: [{ ...AMERICANO, quantity: 2 }] })
+    const added = c.lastChange!.actionId
+    c = await change(k, c, { op: 'UNDO', undoOf: added })
+    expect(c.lines).toMatchObject([{ quantity: 1 }])
+    await changeFails(k, 'UNDO_CONFLICT', c, { op: 'UNDO', undoOf: added })
+
+    c = await change(k, c, { op: 'ADD', lines: [HOT] })
+    const full = c.lines
+    c = await change(k, c, { op: 'CLEAR' })
+    const cleared = c.lastChange!.actionId
+    c = await change(k, c, { op: 'UNDO', undoOf: cleared })
+    expect(c.lines).toEqual(full)
+
+    c = await change(k, c, { op: 'MANY', commands: [{ op: 'REMOVE', lineId: full[0]!.lineId }, { op: 'SET_QUANTITY', lineId: full[1]!.lineId, quantity: 3 }] })
+    const many = c.lastChange!.actionId
+    c = await change(k, c, { op: 'SET_QUANTITY', lineId: full[1]!.lineId, quantity: 4 })
+    await changeFails(k, 'UNDO_CONFLICT', c, { op: 'UNDO', undoOf: many })
+  })
 })
 
