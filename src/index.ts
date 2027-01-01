@@ -1,0 +1,114 @@
+// 서버의 입구(Cloudflare Worker).
+// 요청 하나가 지나가는 길:  토큰과 역할 확인 → 요청 모양 확인 → 처리(D1 만 쓰면 여기서, 주문에 관한 것은 StoreHub 에서) → 답
+import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { cors } from 'hono/cors'
+import { authorize } from './auth/actor'
+import { isOn, type Env } from './env'
+import { hubHandlers } from './hub/handlers'
+import { SOCKET_HEADER, type SocketRequest } from './hub/store-hub'
+import { contract, type Operation } from './lib/contract'
+import { ApiError, errorBody, fail, httpStatus, invalid } from './lib/errors'
+import { newId, sha256, stableJson } from './lib/ids'
+import { apiDocs } from './worker/docs'
+import docsPage from './worker/docs.html'
+import { guide } from './worker/guide'
+import type { Answer, WorkerHandler } from './worker/handler'
+import { issueDeviceToken, listStaff, registerDevice, unlockStaff } from './worker/devices'
+import { hubOf } from './worker/hub'
+import { readInput } from './worker/input'
+import { getCatalog, getLayout } from './worker/menu'
+
+export { StoreHub } from './hub/store-hub'
+
+/** StoreHub 를 거치지 않는 API. 이름은 openapi.yaml 의 operationId */
+const workerHandlers: Record<string, WorkerHandler> = { registerDevice, issueDeviceToken, listStaff, unlockStaff, getCatalog, getLayout }
+
+type App = { Bindings: Env; Variables: { requestId: string; op?: string; code?: string } }
+type Ctx = Context<App>
+const app = new Hono<App>()
+
+/* ── 모든 요청 ── */
+app.use(async (c, next) => {
+  const started = Date.now()
+  c.set('requestId', newId('req', started))
+  await next()
+  /* 로그에는 누가 무엇을 눌렀는지, 전화번호, 카드, 손님의 말을 적지 않는다 */
+  if (c.get('op')) console.log(JSON.stringify({ requestId: c.get('requestId'), op: c.get('op'), status: c.res.status, code: c.get('code'), ms: Date.now() - started }))
+})
+
+const errorAnswer = (c: Ctx, e: unknown): Response => {
+  const error = e instanceof ApiError ? e : new ApiError('INTERNAL')
+  if (!(e instanceof ApiError)) console.error(JSON.stringify({ requestId: c.get('requestId'), op: c.get('op'), error: e instanceof Error ? e.stack : String(e) }))
+  c.set('code', error.code)
+  return Response.json(errorBody(error.code, c.get('requestId'), error.extra), { status: httpStatus(error.code), headers: { 'cache-control': 'no-store' } })
+}
+app.onError((e, c) => errorAnswer(c, e))
+app.notFound(c => errorAnswer(c, new ApiError('NOT_FOUND')))
+
+/* ── 실시간 연결. 브라우저는 여기에 헤더를 못 넣어서 토큰이 Sec-WebSocket-Protocol 로 온다 ── */
+app.get('/v1/stores/:storeId/events', async c => {
+  const op = contract.operations.find(o => o.id === 'openEvents')!, storeId = c.req.param('storeId')
+  c.set('op', op.id)
+  const protocols = (c.req.header('sec-websocket-protocol') ?? '').split(',').map(p => p.trim())
+  const actor = await authorize(c.env, op, protocols.find(p => p.startsWith('bearer.'))?.slice(7), storeId, Date.now())
+  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket' || !protocols.includes('ordernow.v1') || actor?.kind !== 'DEVICE') return fail('NOT_FOUND')
+  const after = c.req.query('after')
+  if (after !== undefined && !/^\d{1,15}$/.test(after)) invalid('after', '숫자여야 해요')
+  const request: SocketRequest = { actor, storeId, after: after === undefined ? null : Number(after) }
+  return hubOf(c.env, storeId).fetch('https://hub/events', { headers: { upgrade: 'websocket', [SOCKET_HEADER]: encodeURIComponent(JSON.stringify(request)) } })
+})
+
+/* ── 다른 주소(키오스크 화면)의 브라우저가 부를 수 있게 한다. 쿠키를 쓰지 않고 토큰만 보므로 어느 주소든 받는다 ── */
+app.use(cors({
+  origin: '*',
+  allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  allowHeaders: ['authorization', 'content-type', 'idempotency-key', 'if-match', 'if-none-match', 'x-client'],
+  exposeHeaders: ['etag', 'x-ordernow-note'],
+  maxAge: 86400,
+}))
+app.use(bodyLimit({ maxSize: 64 * 1024, onError: c => errorAnswer(c as Ctx, new ApiError('INVALID_REQUEST', { errors: [{ field: '', code: 'INVALID_REQUEST', message: '본문이 너무 커요' }] })) }))
+
+app.get('/', c => c.text(`Order Now 서버입니다.${isOn(c.env.DEMO) ? ' API 문서는 /docs 에 있습니다.' : ''}`))
+app.get('/ordernow.json', c => (isOn(c.env.DEMO) ? c.json(guide, 200, { 'cache-control': 'no-store' }) : errorAnswer(c, new ApiError('NOT_FOUND'))))
+
+/* API 문서 화면. 체험용 번호로 토큰을 받으므로 운영에서는 없는 주소다 */
+const ready = new Set([...Object.keys(workerHandlers), ...Object.keys(hubHandlers), 'openEvents'])
+app.get('/docs', c => (isOn(c.env.DEMO) ? c.html(docsPage) : errorAnswer(c, new ApiError('NOT_FOUND'))))
+app.get('/openapi.json', c => (isOn(c.env.DEMO) ? c.json(apiDocs(ready), 200, { 'cache-control': 'no-store' }) : errorAnswer(c, new ApiError('NOT_FOUND'))))
+
+/* ── 계약에 있는 API ── */
+async function answer(c: Ctx, op: Operation): Promise<Response> {
+  const { env } = c, now = Date.now(), params = { ...c.req.param() } as Record<string, string>
+  c.set('op', op.id)
+  const actor = await authorize(env, op, c.req.header('authorization')?.replace(/^Bearer /i, ''), params.storeId, now)
+  const { query, body, key, client } = await readInput(c, op, params)
+
+  let result: Answer
+  const handler = workerHandlers[op.id]
+  if (handler) {
+    result = await handler({ env, actor, params, query, body, key, now })
+  } else {
+    const idempotency = key === null ? null : { key, mark: await sha256(stableJson([params, query, body])) }
+    const reply = await hubOf(env, actor!.storeId).run({ storeId: actor!.storeId, op: op.id, actor: actor!, client, params, query, body, idempotency })
+    if ('error' in reply) return fail(reply.error, reply.extra)
+    result = reply
+  }
+
+  const headers = { 'cache-control': 'no-store', ...result.headers }
+  if (result.headers?.etag && c.req.header('if-none-match') === result.headers.etag) return new Response(null, { status: 304, headers })
+  return result.body === undefined ? new Response(null, { status: result.status, headers }) : Response.json(result.body, { status: result.status, headers })
+}
+
+/* /v1/staff/unlock 같은 정해진 주소가 /v1/staff/{staffId} 보다 먼저 걸리게 줄을 세운다 */
+const inOrder = [...contract.operations].sort((a, b) => (a.path.replaceAll('{', '~') < b.path.replaceAll('{', '~') ? -1 : 1))
+for (const op of inOrder) {
+  app.on(op.method, op.path.replace(/\{(\w+)\}/g, ':$1'), c => {
+    if (ready.has(op.id)) return answer(c, op)
+    const response = errorAnswer(c, new ApiError('NOT_FOUND'))
+    response.headers.set('x-ordernow-note', `not-implemented-yet; ${op.id}`)
+    return response
+  })
+}
+
+export default app
