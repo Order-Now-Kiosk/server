@@ -67,4 +67,9 @@ export const sessionHandlers = {
     return [201, sessionView(x, sessionOf(x, sessionId))]
   },
 
+  endSession(x, { params, query }) {
+    const s = x.mine(findSession(x, params.sessionId!))
+    if (s.status === 'ACTIVE') closeSession(x, s, 'ENDED', query.reason as string)
+    return [204]
+  },
 } satisfies Record<string, HubHandler>
