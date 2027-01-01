@@ -129,8 +129,21 @@ describe('맞지 않는 승인은 저절로 고치지 않고 적어 둔다', () 
     for (const result of ['CARD_READ', 'DECLINED', 'NO_RESULT', 'NOT_FOUND', 'TIMEOUT', 'APPROVED']) {
       expect(await report(k, a, { ...approval(a), result, terminalId: 't99' }), result).toMatchObject({ status: 'AWAITING_CARD', terminalId: a.terminalId })
     }
-    expect((await conflicts()).filter(c => c.attempt_id === a.attemptId)).toMatchObject([{ kind: 'AMOUNT_MISMATCH', terminal_id: 't99', status: 'OPEN' }])
+    expect((await conflicts()).filter(c => c.attempt_id === a.attemptId)).toMatchObject([{ kind: 'TERMINAL_MISMATCH', terminal_id: 't99', status: 'OPEN' }])
     expect(await report(k, a, approval(a))).toMatchObject({ status: 'SUCCEEDED' })
+  })
+
+  it('까닭이 겹치면 거래번호 → 늦은 승인 → 단말기 → 금액 순서로 하나만 적는다', async () => {
+    const k = await kiosk(), one = await ordered(k), a = await pay(k, one.order), used = approval(a)
+    await report(k, a, used)
+    const two = await ordered(k), b = await pay(k, two.order), wrong = { amountWon: 400 }
+    const kinds = async () => (await conflicts()).filter(c => c.attempt_id === b.attemptId).map(c => c.kind)
+    await report(k, b, approval(b, wrong))
+    await report(k, b, approval(b, { ...wrong, terminalId: 't99' }))
+    expect(await report(k, b, approval(b, { ...wrong, terminalTxId: used.terminalTxId }))).toMatchObject({ status: 'AWAITING_CARD' })
+    await k.call('POST', `/v1/orders/${b.orderId}/payments/${b.attemptId}/cancel`, { reason: 'BACK' })
+    await report(k, b, approval(b, { ...wrong, terminalId: 't98' }))
+    expect(await kinds()).toEqual(['AMOUNT_MISMATCH', 'TERMINAL_MISMATCH', 'DUPLICATE_TX', 'LATE_APPROVAL'])
   })
 
   it('전체 카드번호는 받지 않고, 어디에도 남기지 않는다', async () => {
