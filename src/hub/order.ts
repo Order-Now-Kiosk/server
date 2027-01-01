@@ -176,5 +176,13 @@ export const orderHandlers = {
     return answer(x, o.order_id)
   },
 
+  recallOrder(x, { params, body }) {
+    const o = myOrder(x, params.orderId!), { expectedRevision } = body as { expectedRevision: number }
+    checkRevision(o, expectedRevision, o.status === 'READY')
+    const moved = moveOrderTo(x, o, 'staff.recall', 'READY', { recall_count: o.recall_count + 1 }), ticket = ticketOf(x, o.order_id)!
+    x.emit('order.recalled', o.order_id, moved.revision, ['staff', 'display'], { orderId: o.order_id, number: ticket.number, counter: ticket.counter, recallCount: moved.recall_count })
+    return answer(x, o.order_id)
+  },
+
 } satisfies Record<string, HubHandler>
 
