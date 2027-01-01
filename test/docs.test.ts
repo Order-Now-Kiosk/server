@@ -27,4 +27,9 @@ describe('API 문서', () => {
     const start = (await operations()).find(o => o.operationId === 'startSession')!
     expect(start.description).toContain('키오스크')
   })
+  it('운영에서는 없는 주소다', async () => {
+    expect((await get('/docs')).headers.get('content-type')).toContain('text/html')
+    env.DEMO = 'off'
+    for (const path of ['/docs', '/openapi.json', '/ordernow.json']) expect((await get(path)).status).toBe(404)
+  })
 })
