@@ -62,3 +62,17 @@ export function orderView(x: HubContext, orderId: string): Order {
   }
 }
 
+/* ── 알리기 ── */
+export const kioskOf = (o: OrderRow): Audience | null => (o.device_id ? `kiosk:${o.device_id}` : null)
+
+/** 직원 화면에 새 주문을 알린다. 직원 화면이 받았다고 답해야(acceptOrder) 번호가 나온다 */
+export function emitPaid(x: HubContext, o: OrderRow): void {
+  x.emit('order.paid', o.order_id, o.revision, ['staff'], {
+    orderId: o.order_id, deviceLabel: o.device_label, channel: o.channel, fulfillment: o.fulfillment, totalWon: o.total_won, paidAt: iso(o.paid_at),
+    lines: orderLines(x, o.order_id).map(l => ({
+      name: l.name, easyName: l.easy_name, quantity: l.quantity,
+      optionLabels: [...JSON.parse(l.option_labels) as string[], ...JSON.parse(l.ticket_notes) as string[]],
+    })),
+  })
+}
+
