@@ -37,5 +37,22 @@ describe('담기', () => {
     expect((await changeFails(k, 'CART_CHANGED', cart, { op: 'CLEAR' })).currentRevision).toBe(now.revision)
   })
 
+  it('수량, 선택, 일부만 바꾸기, 빼기, 먹고 가기', async () => {
+    const { k, cart } = await open()
+    let c = await change(k, cart, { op: 'ADD', lines: [{ ...AMERICANO, quantity: 2 }] })
+    const lineId = c.lines[0]!.lineId
+    c = await change(k, c, { op: 'SET_OPTIONS', lineId, options: HOT.options, applyQuantity: 1 })
+    expect(c.lines.map(l => [l.quantity, l.options.temp])).toEqual([[1, ['ice']], [1, ['hot']]])
+    c = await change(k, c, { op: 'SET_OPTIONS', lineId, options: HOT.options })
+    expect(c.lines).toMatchObject([{ quantity: 2, options: HOT.options }])
+    c = await change(k, c, { op: 'SET_QUANTITY', lineId: c.lines[0]!.lineId, quantity: 5 })
+    expect(c.totalWon).toBe(5 * 3500)
+    c = await change(k, c, { op: 'SET_FULFILLMENT', fulfillment: 'DINE_IN' })
+    expect(c.fulfillment).toBe('DINE_IN')
+    c = await change(k, c, { op: 'REMOVE', lineId: c.lines[0]!.lineId })
+    expect(c).toMatchObject({ lines: [], totalWon: 0 })
+    await changeFails(k, 'NOT_FOUND', c, { op: 'REMOVE', lineId })
+  })
+
 })
 
