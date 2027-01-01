@@ -26,3 +26,18 @@ function priced(x: HubContext, cart: CartData, selection: Selection, at: string)
   return fail(code, { errors: result.errors.filter(e => e.code === reason).map(e => ({ field: at ? `${at}.${e.field}` : e.field, code })) })
 }
 
+/** 지금 고쳐도 되는 장바구니 */
+export function editableCart(x: HubContext, cartId: string): CartData {
+  const cart = myCart(x, cartId)
+  if (cart.status !== 'OPEN' || sessionOf(x, cart.sessionId).status !== 'ACTIVE') fail('SESSION_EXPIRED')
+  touch(x, cart.sessionId)
+  return cart
+}
+
+export const cartHandlers = {
+  getCart(x, { params }) {
+    const cart = myCart(x, params.cartId!)
+    return cart.status === 'CLOSED' ? fail('SESSION_EXPIRED') : [200, cartView(x, cart)]
+  },
+
+} satisfies Record<string, HubHandler>
