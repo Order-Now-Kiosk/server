@@ -4,6 +4,7 @@
 
 지금은 **메인 흐름(메뉴 고르기 → 담기 → 결제 → 번호)** 에 필요한 API 33개가 됩니다. 남은 것은 [docs/BACKLOG.md](docs/BACKLOG.md)에 있습니다.
 화면을 만드는 사람은 [docs/FRONTEND.md](docs/FRONTEND.md)부터 보세요.
+서버를 고치는 사람은 [CONTRIBUTING.md](CONTRIBUTING.md)의 브랜치와 커밋 규칙을 따릅니다.
 
 ## 내 컴퓨터에서 켜기
 
