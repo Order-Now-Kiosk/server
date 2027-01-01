@@ -239,3 +239,7 @@ describe('브라우저에서 부르기', () => {
   })
 })
 
+it('맡은 API 이름은 모두 계약에 있다', () => {
+  const known = new Set(contract.operations.map(o => o.id))
+  expect(Object.keys(hubHandlers).filter(id => !known.has(id))).toEqual([])
+})
