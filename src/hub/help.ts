@@ -84,4 +84,9 @@ export const helpHandlers = {
     if (r.status === 'NEW') claimHelp(x, r, me)
     return answer(x, r.help_id)
   },
+  completeHelp(x, { params }) {
+    const r = myHelp(x, params.helpId!)
+    if (r.status !== 'DONE') finishHelp(x, r, 'staff.complete')
+    return answer(x, r.help_id)
+  },
 } satisfies Record<string, HubHandler>
