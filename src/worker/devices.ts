@@ -84,3 +84,10 @@ export const issueDeviceToken: WorkerHandler = async ({ env, params, body, now }
   return { status: 200, body: await signToken(env.TOKEN_SECRET, { kind: 'DEVICE', sub: deviceId, storeId: d.store_id, role: d.kind }, now) }
 }
 
+/* ── 직원 ── */
+export const listStaff: WorkerHandler = async ({ env, params }) => {
+  const { results } = await env.DB.prepare('SELECT staff_id AS staffId, display_name AS displayName, role FROM staff_members WHERE store_id = ? AND active = 1 ORDER BY staff_id')
+    .bind(params.storeId!).all<{ staffId: string; displayName: string; role: StaffRole }>()
+  return { status: 200, body: { staff: results } }
+}
+
