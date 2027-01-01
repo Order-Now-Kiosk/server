@@ -91,6 +91,20 @@ function approved(x: HubContext, o: OrderRow, a: AttemptRow, r: Report, ours: bo
   })
 }
 
+function reported(x: HubContext, o: OrderRow, a: AttemptRow, r: Report): void {
+  /* 시작할 때 정한 단말기의 결과만 이 시도의 것이다 */
+  const ours = a.terminal_id === null || a.terminal_id === r.terminalId
+  if (r.result === 'APPROVED') return approved(x, o, a, r, ours)
+  if (!isLive(a) || !ours || r.amountWon !== a.amount_won) return
+  if (r.result === 'TIMEOUT' && a.status === 'AWAITING_CARD') return cancelAttempt(x, o, a, 'no_card_60s')
+
+  const read = a.status === 'AWAITING_CARD' ? readCard(x, o, a) : a
+  if (a.terminal_id === null) x.sql.update('payment_attempts', { attempt_id: a.attempt_id }, { terminal_id: r.terminalId })
+  if (r.result === 'DECLINED') failAttempt(x, o, read, read.status === 'UNKNOWN' ? 'inquiry.not_found' : 'bridge.declined', r.declineCode ?? null)
+  else if (r.result === 'NOT_FOUND') failAttempt(x, o, read.status === 'PROCESSING' ? loseResult(x, o, read) : read, 'inquiry.not_found')
+  else if (r.result !== 'CARD_READ' && read.status === 'PROCESSING') loseResult(x, o, read)
+}
+
 const answer = (x: HubContext, a: AttemptRow, status = 200): [number, unknown] => [status, attemptView(x, findAttempt(x, a.attempt_id)!)]
 
 export const paymentHandlers = {
@@ -127,6 +141,14 @@ export const paymentHandlers = {
   },
 
   getPayment: (x, { params }) => answer(x, myAttempt(x, params)[1]),
+
+  reportPaymentResult(x, { params, body }) {
+    const [o, a] = myAttempt(x, params)
+    if (a.method !== 'TERMINAL_CARD') fail('ORDER_STATE')
+    touch(x, o.session_id)
+    reported(x, o, a, body as Report)
+    return answer(x, a)
+  },
 
   cancelPayment(x, { params, body }) {
     const [o, a] = myAttempt(x, params), { reason } = body as { reason: 'BACK' | 'CART_CHANGED' | 'TIMEOUT' | 'HOME' | 'HANDOFF_RELEASED' }
