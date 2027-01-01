@@ -32,3 +32,33 @@ export const paidAttempt = (x: HubContext, orderId: string) => x.sql.one<Attempt
 const orderLines = (x: HubContext, orderId: string) => x.sql.all<OrderLineRow>('SELECT * FROM order_lines WHERE order_id = ? ORDER BY line_no', orderId)
 export const ticketOf = (x: HubContext, orderId: string) => x.sql.one<{ number: number; counter: string | null }>('SELECT number, counter FROM tickets WHERE order_id = ?', orderId)
 
+/* ── 보일 모양 ── */
+/** 결과를 모르는 결제는 2·4·8·16·30초, 그 뒤 30초마다 키오스크가 단말기에 다시 묻는다 */
+export const RETRY_SECONDS = [2, 4, 8, 16, 30]
+function nextInquiryAt(x: HubContext, a: AttemptRow): string | null {
+  if (a.status !== 'UNKNOWN' || a.unknown_at === null) return null
+  const passed = (x.now - a.unknown_at) / SECOND
+  const next = RETRY_SECONDS.find(t => t > passed) ?? 30 * (Math.floor(passed / 30) + 1)
+  return iso(a.unknown_at + next * SECOND)
+}
+export const attemptView = (x: HubContext, a: AttemptRow): PaymentAttempt => ({
+  attemptId: a.attempt_id, orderId: a.order_id, method: a.method, status: a.status, amountWon: a.amount_won, terminalId: a.terminal_id,
+  approvalNo: a.approval_no, cardName: a.card_name, maskedPan: a.masked_pan, declineCode: a.decline_code,
+  createdAt: iso(a.created_at), finishedAt: iso(a.finished_at), nextInquiryAt: nextInquiryAt(x, a),
+})
+
+export function orderView(x: HubContext, orderId: string): Order {
+  const o = findOrder(x, orderId)!
+  const payment = paidAttempt(x, orderId) ?? x.sql.one<AttemptRow>('SELECT * FROM payment_attempts WHERE order_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1', orderId)
+  return {
+    orderId: o.order_id, storeId: x.store.storeId, storeLabel: x.storeLabel, channel: o.channel, fulfillment: o.fulfillment, status: o.status, revision: o.revision,
+    lines: orderLines(x, orderId).map(l => ({
+      lineNo: l.line_no, itemId: l.item_id, name: l.name, easyName: l.easy_name, options: JSON.parse(l.options) as Options,
+      optionLabels: JSON.parse(l.option_labels) as string[], easyOptionLabels: JSON.parse(l.easy_option_labels) as string[],
+      quantity: l.quantity, unitPriceWon: l.unit_price_won, lineAmountWon: l.line_amount_won,
+    })),
+    totalWon: o.total_won, payment: payment && attemptView(x, payment), refund: null, ticket: ticketOf(x, orderId), recallCount: o.recall_count,
+    deviceLabel: o.device_label, createdAt: iso(o.created_at), paidAt: iso(o.paid_at), acceptedAt: iso(o.accepted_at), readyAt: iso(o.ready_at),
+  }
+}
+
