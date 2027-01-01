@@ -1,0 +1,38 @@
+// 시간이 지나면 저절로 일어나는 일. 할 때를 저장된 시각에서 셈하므로, StoreHub 가 잠들었다 깨도 밀린 것을 차례로 한다
+import { DAY, HOUR, SECOND } from '../lib/time'
+import type { HubContext } from './context'
+import { OFFLINE_MS, setProblem, type DeviceStateRow } from './device'
+import { nudgeStaff } from './order'
+import { findOrder, type AttemptRow, type OrderRow } from './order-store'
+import { loseResult } from './payment'
+import { closeSession, SESSION_MS } from './session'
+import type { SessionRow } from './session-store'
+import type { Sql } from './sql'
+import { changeStock } from './stock'
+
+/** 카드를 읽고 결과를 기다리는 시간 */
+const RESULT_WAIT = 30 * SECOND
+
+export interface Job { at: number; run: (x: HubContext) => void }
+/** 이런 일 가운데 가장 먼저 할 것. 없으면 null */
+export type NextJob = (sql: Sql) => Job | null
+
+const KEEP_EVENTS = 3 * DAY, KEEP_RECEIPTS = DAY
+
+const jobs: NextJob[] = [
+  /* 30분 동안 안 쓴 세션을 닫는다 */
+  sql => {
+    const s = sql.one<SessionRow>("SELECT * FROM sessions WHERE status = 'ACTIVE' ORDER BY last_active_at LIMIT 1")
+    return s && { at: s.last_active_at + SESSION_MS, run: x => closeSession(x, s, 'EXPIRED', 'IDLE') }
+  },
+]
+
+/** 다음에 할 일. more 는 모의 직원처럼 더 넣는 일 */
+export function nextJob(sql: Sql, more: NextJob[]): Job | null {
+  let first: Job | null = null
+  for (const find of [...jobs, ...more]) {
+    const job = find(sql)
+    if (job && (!first || job.at < first.at)) first = job
+  }
+  return first
+}
