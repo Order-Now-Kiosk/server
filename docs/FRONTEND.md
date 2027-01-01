@@ -62,3 +62,14 @@
 
 직원 화면을 만들 때는 `.dev.vars`에서 `MOCK_STAFF=off`로 바꾸면 직접 눌러 볼 수 있습니다.
 
+## 되는 API (33개)
+
+- 기기·직원: registerDevice, issueDeviceToken, reportHealth, listStaff, unlockStaff
+- 메뉴: getCatalog, getLayout, getStock, setStock
+- 장바구니: startSession, endSession, getCart, changeCart
+- 주문·결제: createOrder, getOrder, getReceipt, cancelUnpaidOrder, startPayment, getPayment, reportPaymentResult, cancelPayment, confirmCash
+- 매장: listStoreOrders, acceptOrder, moveOrder, recallOrder, getBoard, openEvents
+- 도움: callStaff, listHelp, claimHelp, completeHelp, cancelHelp
+
+나머지 계약의 API는 `404 NOT_FOUND`이고 답에 `x-ordernow-note: not-implemented-yet` 머리글이 붙습니다.
+
