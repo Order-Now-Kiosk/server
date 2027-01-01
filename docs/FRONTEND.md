@@ -19,3 +19,23 @@
 
 직원 PIN은 모두 `000000`입니다. 체험용(`DEMO=on`)에서만 통합니다.
 
+## 부르는 순서
+
+실제로 도는 예제는 [`tools/try-order.mjs`](../tools/try-order.mjs)입니다.
+
+| 할 일 | API |
+|---|---|
+| 기기 등록 (처음 한 번) | `POST /v1/devices` |
+| 토큰 (15분마다) | `POST /v1/devices/{deviceId}/token` |
+| 상태 보고 (60초마다) | `POST /v1/devices/{deviceId}/heartbeat` |
+| 실시간 알림 | `GET /v1/stores/{storeId}/events` (WebSocket) |
+| 손님이 첫 화면을 누름 | `POST /v1/sessions` |
+| 메뉴판, 배치 | 세션 답의 `catalogUrl`, `layoutUrl` |
+| 담기, 고치기, 빼기, 되돌리기 | `POST /v1/carts/{cartId}/commands` |
+| 금액 확인 | `POST /v1/orders` |
+| 결제 시작 | `POST /v1/orders/{orderId}/payments` |
+| 단말기 결과 (`CARD_READ`, 그다음 `APPROVED` 등) | `POST …/payments/{attemptId}/result` |
+| 번호 | `order.accepted` 알림 |
+| 영수증 | `GET /v1/orders/{orderId}/receipt` |
+| 끝 | `DELETE /v1/sessions/{sessionId}?reason=DONE` |
+
