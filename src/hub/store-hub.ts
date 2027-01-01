@@ -53,6 +53,18 @@ export class StoreHub extends DurableObject<Env> {
     })
   }
 
+  /** 필요한 메뉴판이 메모리에 없으면 읽어 오고 처음부터 다시 한다. 바꾸던 것은 이미 없던 일이 됐다 */
+  private async withCatalogs<T>(work: () => T): Promise<T> {
+    for (;;) {
+      try {
+        return work()
+      } catch (e) {
+        if (!(e instanceof NeedCatalog)) throw e
+        await this.loadCatalog(e.version)
+      }
+    }
+  }
+
   /* ── 준비 ── */
   private createTables(): void {
     this.ctx.storage.transactionSync(() => {
@@ -88,6 +100,14 @@ export class StoreHub extends DurableObject<Env> {
     }
     this.config = { value, readAt: Date.now() }
     return value
+  }
+  private async loadCatalog(version: number): Promise<void> {
+    const storeId = this.meta('storeId')
+    const row = await this.env.DB.prepare('SELECT body FROM catalog_versions WHERE store_id = ? AND version = ?').bind(storeId, version).first<{ body: string }>()
+    if (!row) throw new Error(`없는 메뉴판입니다: ${storeId} ${version}`)
+    /* 오래된 판은 메모리에서 내린다. 필요하면 다시 읽는다 */
+    if (this.catalogs.size >= 4) this.catalogs.clear()
+    this.catalogs.set(version, JSON.parse(row.body) as Catalog)
   }
 }
 
