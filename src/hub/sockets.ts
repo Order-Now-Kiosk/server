@@ -41,3 +41,20 @@ export function welcome(x: HubContext, ws: WebSocket, device: DeviceActor, after
   ws.serializeAttachment(note)
 }
 
+/** 저장된 알림 가운데 아직 안 보낸 것을 보낸다 */
+export function broadcast(sql: Sql, sockets: WebSocket[]): void {
+  if (!sockets.length) return
+  const last = lastSeq(sql), behind = sockets.map(ws => ({ ws, note: noteOf(ws) })).filter(s => s.note.cursor < last)
+  if (!behind.length) return
+  const events = sql.all<EventRow>('SELECT * FROM events WHERE seq > ? ORDER BY seq', Math.min(...behind.map(s => s.note.cursor)))
+    .map(e => ({ seq: e.seq, audience: JSON.parse(e.audience) as string[], text: `{"seq":${e.seq},"type":${JSON.stringify(e.type)},"entityId":${JSON.stringify(e.entity_id)},"revision":${e.revision},"at":"${iso(e.at)}","data":${e.data}}` }))
+  for (const { ws, note } of behind) {
+    const mine = audienceOf(note)
+    try {
+      for (const e of events) if (e.seq > note.cursor && e.audience.some(a => mine.includes(a))) ws.send(e.text)
+      ws.serializeAttachment({ ...note, cursor: last })
+    } catch {
+      /* 막 끊긴 연결이다. 다시 붙으면 그 뒤부터 받는다 */
+    }
+  }
+}
