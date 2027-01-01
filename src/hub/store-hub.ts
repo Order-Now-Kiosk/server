@@ -145,6 +145,25 @@ export class StoreHub extends DurableObject<Env> {
     }
     this.afterChange()
   }
+  /** 저장한 뒤에 한다: 화면에 알리고, 끝난 연결을 닫고, 다음 알람을 맞춘다 */
+  private afterChange(): void {
+    const now = Date.now(), sockets = this.ctx.getWebSockets().filter(ws => ws.readyState === WebSocket.OPEN), due: number[] = []
+    broadcast(this.sql, sockets)
+    for (const ws of sockets) {
+      const { exp } = noteOf(ws)
+      if (exp <= now) ws.close(CLOSE_EXPIRED, 'UNAUTHENTICATED')
+      else due.push(exp)
+    }
+    const job = this.nextJob()
+    if (job) due.push(Math.max(job.at, this.jobsRestUntil))
+    if (!due.length) return
+    const next = Math.max(Math.min(...due), now)
+    if (this.alarmAt === null || next < this.alarmAt) {
+      this.alarmAt = next
+      void this.ctx.storage.setAlarm(next)
+    }
+  }
+
   /* ── 준비 ── */
   private createTables(): void {
     this.ctx.storage.transactionSync(() => {
