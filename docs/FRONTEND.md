@@ -39,3 +39,12 @@
 | 영수증 | `GET /v1/orders/{orderId}/receipt` |
 | 끝 | `DELETE /v1/sessions/{sessionId}?reason=DONE` |
 
+## 꼭 지킬 것
+
+- **`Idempotency-Key`**: 바꾸는 요청마다 새 값 하나. 답을 못 받아 다시 보낼 때는 **같은 값**. 그래야 두 번 결제되지 않습니다. 장바구니 명령은 `actionId`와 같은 값입니다.
+- **`X-Client`**: `kiosk/1.0.0`처럼 적습니다. 없으면 400입니다.
+- **`expectedRevision`**: 화면이 보고 있는 장바구니의 `revision`. 다르면 `CART_CHANGED`가 오고 아무것도 바뀌지 않습니다.
+- **결제 결과를 모를 때**(`UNKNOWN`): 새 결제를 만들지 말고 단말기에 다시 묻습니다. 단말기가 없는 거래라고 하면 `NOT_FOUND`를 올립니다.
+- 오류는 늘 `{code, message, requestId}`입니다. `message`는 손님에게 보여도 되는 문장입니다. 문제를 물을 때 `requestId`를 알려 주세요.
+- 기기의 시계가 1분 넘게 틀리면 토큰을 못 받습니다(`UNAUTHENTICATED`).
+
