@@ -65,6 +65,6 @@ gh pr create --base dev --web      # 5. 브라우저가 열리면 제목과 본�
 - 제목은 커밋과 같은 형식입니다. 예: `feat: 점주 로그인`
 - 본문은 저절로 나오는 양식을 채웁니다. 무엇을, 왜, 어떻게 확인했는지를 적습니다.
 - 받는 곳은 `dev`입니다. `main`으로 보내는 PR은 `dev` → `main` 하나뿐이고 제목은 `release: 날짜 또는 묶음 이름`입니다.
-- `npm run check`가 통과해야 합칩니다.
+- PR을 올리거나 고치면 GitHub가 `npm run check`를 저절로 돌립니다([테스트](.github/workflows/check.yml)). PR 아래에 초록 체크가 떠야 합칩니다.
 - **Create a merge commit**으로 합칩니다. 나눠 남긴 커밋이 그대로 남습니다. 합친 브랜치는 지웁니다.
 - 한 번 올린 `main`과 `dev`의 기록은 다시 쓰지 않습니다(강제 푸시 금지). 잘못 올렸으면 고치는 PR을 새로 만듭니다.
