@@ -57,3 +57,33 @@ export function saveCart(x: HubContext, c: CartData): void {
   }))
 }
 
+export const cartTotal = (c: CartData) => c.lines.reduce((sum, l) => sum + l.unitPriceWon * l.quantity, 0)
+export const itemCount = (lines: { quantity: number }[]) => lines.reduce((sum, l) => sum + l.quantity, 0)
+
+/** 화면과 주문서에 적을 이름 */
+export function labels(catalog: Catalog, itemId: string, options: Options) {
+  const item = catalog.items.find(i => i.itemId === itemId)!
+  const picked = item.groupIds.flatMap(id => catalog.groups.find(g => g.groupId === id)!.options.filter(o => options[id]?.includes(o.optionId)))
+  return {
+    name: item.name,
+    easyName: item.easyName,
+    optionLabels: picked.map(o => o.name),
+    easyOptionLabels: picked.map(o => o.summaryName || o.easyName),
+    ticketNotes: picked.flatMap(o => o.ticketNote || []),
+  }
+}
+
+export function cartView(x: HubContext, c: CartData): Cart {
+  const catalog = x.catalog(c.catalogVersion), stock = soldOutList(x.sql)
+  const lines = c.lines.map((l): CartLine => {
+    const { ticketNotes: _, ...names } = labels(catalog, l.itemId, l.options)
+    return {
+      lineId: l.lineId, itemId: l.itemId, ...names, options: l.options, quantity: l.quantity,
+      unitPriceWon: l.unitPriceWon, lineAmountWon: l.unitPriceWon * l.quantity, soldOut: soldOutPart(stock, l) !== null,
+    }
+  })
+  return {
+    cartId: c.cartId, storeId: x.store.storeId, revision: c.revision, fulfillment: c.fulfillment, lines,
+    itemCount: itemCount(c.lines), totalWon: cartTotal(c), lastChange: c.lastChange, lockedByHandoffId: null,
+  }
+}
