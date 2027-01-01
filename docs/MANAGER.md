@@ -71,6 +71,16 @@
 - `failedRefunds`에는 거절된 환불과 10분 넘게 결과가 없는 환불이 나옵니다.
 - 체험 서버는 모의 직원이 3분 뒤 음식을 건네 드린 것으로 해서 그 뒤에는 환불이 안 됩니다. 천천히 시험하려면 `.dev.vars`에서 `MOCK_STAFF=off`로 바꿉니다.
 
+## 주문 목록과 하루 정리
+
+- `GET /v1/stores/{storeId}/orders?status=ACTIVE|PICKED_UP|CANCELLED&businessDate=2027-01-01` (직원). 날짜를 안 적으면 `ACTIVE`는 모두, 나머지는 오늘 것만 줍니다.
+- `GET /v1/stores/{storeId}/reports/daily?businessDate=2027-01-01` (점장)
+  - `orders`는 돈을 받은 주문이고 나중에 취소한 것도 셉니다. 취소한 것은 `cancelled`에도 나옵니다.
+  - `cardWon`, `cashWon`은 그날 받은 돈 모두이고, `refundedWon`은 **그날 돌려준** 돈입니다. 어제 주문을 오늘 환불하면 오늘 것입니다.
+  - 주문과 맞지 않는 승인은 받은 돈에도 돌려준 돈에도 넣지 않습니다.
+  - `averageOrderSec`은 손님이 첫 화면을 누르고 번호를 받을 때까지입니다.
+- 날짜는 달력이 아니라 **영업일**입니다. 설정의 `businessDayStart`(체험 매장은 05:00)에 바뀌므로 새벽 2시 주문은 어제 것입니다.
+
 ## 매장 설정
 
 - 읽기(`GET …/settings`)는 점장, 고치기(`PUT …/settings`)는 점주가 합니다.

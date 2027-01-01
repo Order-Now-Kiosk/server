@@ -236,4 +236,9 @@ ALTER TABLE payment_conflicts ADD COLUMN action TEXT;
 ALTER TABLE payment_conflicts ADD COLUMN note TEXT;
 ALTER TABLE payment_conflicts ADD COLUMN resolved_by TEXT;
 ALTER TABLE payment_conflicts ADD COLUMN closed_at INTEGER;
+`, `
+-- 하루 정리. 지난 주문이 쌓여도 그날 것만 읽는다
+CREATE INDEX orders_by_day ON orders (business_date);
+CREATE INDEX refunds_by_finish ON refunds (finished_at);
+CREATE INDEX help_by_time ON help_requests (created_at);
 `]

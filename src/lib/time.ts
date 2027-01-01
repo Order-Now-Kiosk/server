@@ -24,6 +24,11 @@ export const dateOf = (day: number) => new Date(day * DAY).toISOString().slice(0
 
 /** 영업일. 새벽 5시에 바뀌므로 새벽 2시 주문은 어제 것이다 */
 export const businessDate = (ms: number, startsAt: string) => dateOf(dayOf(ms - minutesOf(startsAt) * MINUTE))
+/** '2027-01-01' 영업일이 시작하는 때와 끝나는 때 */
+export const businessDaySpan = (date: string, startsAt: string): [from: number, until: number] => {
+  const from = Date.parse(`${date}T00:00:00Z`) - KST + minutesOf(startsAt) * MINUTE
+  return [from, from + DAY]
+}
 /** 이 영업일이 끝나는 때 */
 export const businessDayEnd = (ms: number, startsAt: string) => {
   const shift = minutesOf(startsAt) * MINUTE
