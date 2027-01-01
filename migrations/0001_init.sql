@@ -51,3 +51,20 @@ CREATE TABLE device_codes (
   used_at     INTEGER
 );
 
+CREATE TABLE devices (
+  device_id     TEXT PRIMARY KEY,
+  store_id      TEXT NOT NULL REFERENCES stores (store_id),
+  kind          TEXT NOT NULL CHECK (kind IN ('KIOSK', 'STAFF_TABLET', 'DISPLAY')),
+  label         TEXT NOT NULL,
+  place         TEXT,
+  terminal_id   TEXT,
+  public_key    TEXT NOT NULL,              -- x.y (base64url). 개인키는 기기 밖으로 나오지 않는다
+  app_version   TEXT,
+  paused        INTEGER NOT NULL DEFAULT 0,
+  registered_at INTEGER NOT NULL,
+  register_key  TEXT NOT NULL UNIQUE,       -- 등록 요청의 Idempotency-Key
+  register_mark TEXT NOT NULL,              -- 그 요청의 내용 (같은 키로 다른 내용을 보냈는지 본다)
+  revoked_at    INTEGER
+);
+CREATE UNIQUE INDEX one_device_per_key ON devices (store_id, kind, public_key) WHERE revoked_at IS NULL;
+
