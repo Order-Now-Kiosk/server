@@ -138,6 +138,16 @@ CREATE TABLE payment_conflicts (
   received_at     INTEGER NOT NULL
 );
 
+-- 주문 번호. 101 부터 999 까지, 영업일마다 다시 101 부터
+CREATE TABLE ticket_counter (business_date TEXT PRIMARY KEY, last_number INTEGER NOT NULL);
+CREATE TABLE tickets (
+  order_id        TEXT PRIMARY KEY,
+  number          INTEGER NOT NULL CHECK (number BETWEEN 101 AND 999),
+  counter         TEXT,                      -- 받을 곳
+  open            INTEGER NOT NULL           -- 1 이면 아직 안 찾아갔다
+);
+CREATE UNIQUE INDEX one_open_ticket_per_number ON tickets (number) WHERE open = 1;
+
 CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
 
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
