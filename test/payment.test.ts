@@ -56,5 +56,12 @@ describe('같은 요청이 여러 번 온다', () => {
     expect(await k.call('POST', url, card, { key: 'payment-key-number-3' })).toMatchObject({ status: 'AWAITING_CARD' })
   })
 
+  it('하루가 지나면 기억을 지운다', async () => {
+    const k = await kiosk()
+    await start(k)
+    expect((await query<{ n: number }>('SELECT COUNT(*) AS n FROM command_receipts'))[0]!.n).toBeGreaterThan(0)
+    await pass(26 * 60 * MINUTE)
+    expect(await query('SELECT COUNT(*) AS n FROM command_receipts')).toEqual([{ n: 0 }])
+  })
 })
 
