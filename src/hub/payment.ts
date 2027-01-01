@@ -37,6 +37,16 @@ export function cancelAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: 
   const help = a.method === 'CASH' && openCashHelp(x, o.order_id)
   if (help) finishHelp(x, help, 'auto_resolved')
 }
+const readCard = (x: HubContext, o: OrderRow, a: AttemptRow) => move(x, o, a, 'bridge.card_read', 'PROCESSING', { read_at: x.now })
+/** 30초 동안 결과가 없다. 실패로 치지 않는다. 손님 카드에서 돈이 나갔을 수 있다 */
+export const loseResult = (x: HubContext, o: OrderRow, a: AttemptRow) => move(x, o, a, 'no_result', 'UNKNOWN', { unknown_at: x.now })
+
+function failAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: string, declineCode: string | null = null): void {
+  move(x, o, a, event, 'FAILED', { decline_code: declineCode, finished_at: x.now })
+  /* 결과를 기다리는 사이 손님이 떠났으면 주문도 닫는다 */
+  if (sessionOf(x, o.session_id).status !== 'ACTIVE') cancelUnpaidOrder(x, o, 'session.ended', 'LEFT')
+}
+
 const answer = (x: HubContext, a: AttemptRow, status = 200): [number, unknown] => [status, attemptView(x, findAttempt(x, a.attempt_id)!)]
 
 export const paymentHandlers = {
