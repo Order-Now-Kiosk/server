@@ -1,0 +1,31 @@
+// 누가 무엇을 할 수 있는지: 등록, 토큰, PIN, 지점과 기기 사이의 벽
+import { env } from 'cloudflare:workers'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Cart, Device, Order } from '../src/generated/schema'
+import { Caller, CODES, kiosk, ordered, P256, staff, start, tablet } from './lib/world'
+
+const MINUTE = 60_000
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
+afterEach(() => { vi.useRealTimers() })
+
+const newKey = async () => {
+  const pair = await crypto.subtle.generateKey(P256, true, ['sign', 'verify']) as CryptoKeyPair
+  const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', pair.publicKey) as JsonWebKey
+  return { kty, crv, x, y }
+}
+const code = (value: string, more: { expires?: number; label?: string } = {}) =>
+  env.DB.prepare("INSERT INTO device_codes (code, store_id, kind, label, place, terminal_id, reusable, expires_at) VALUES (?, 'coffee', 'KIOSK', ?, '입구 왼쪽', 't7', 0, ?)")
+    .bind(value, more.label ?? null, more.expires ?? Date.now() + 10 * MINUTE).run()
+
+describe('기기 등록', () => {
+  it('한 번 쓴 번호는 닫힌다. 열 대가 동시에 눌러도 한 대만 된다', async () => {
+    await code('55550001', { label: '3번 키오스크' })
+    const anyone = new Caller(null), keys = await Promise.all(Array.from({ length: 10 }, newKey))
+    const replies = await Promise.all(keys.map(publicKeyJwk => anyone.raw<Device>('POST', '/v1/devices', { code: '55550001', publicKeyJwk, appVersion: '1.0.0' })))
+    const made = replies.filter(r => r.status === 201)
+    expect(made).toHaveLength(1)
+    expect(made[0]!.body).toMatchObject({ label: '3번 키오스크', place: '입구 왼쪽', terminalId: 't7', storeId: 'coffee', kind: 'KIOSK' })
+  })
+
+})
+
