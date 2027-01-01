@@ -32,5 +32,10 @@ describe('담기', () => {
     expect(await k.call('GET', `/v1/carts/${cart.cartId}`)).toMatchObject({ revision: 1, lines: [] })
   })
 
+  it('손님이 본 것과 다르면 바꾸지 않고 지금 버전을 알려 준다', async () => {
+    const { k, cart } = await open(), now = await change(k, cart, { op: 'ADD', lines: [AMERICANO] })
+    expect((await changeFails(k, 'CART_CHANGED', cart, { op: 'CLEAR' })).currentRevision).toBe(now.revision)
+  })
+
 })
 
