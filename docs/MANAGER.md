@@ -1,12 +1,27 @@
 # 매장 관리 웹에서 쓰는 법
 
-점주와 점장이 컴퓨터로 여는 웹(`backend-manager`로 합칠 예정)이 쓰는 API입니다. 모양은 `contracts/openapi.yaml` 그대로입니다.
+점주와 점장이 쓰는 웹은 `manager/`에 있고, 같은 서버의 `/v1` API를 호출합니다.
+개발 서버에 [통합 배포](../README.md#함께-쓰는-개발-서버-올리기)한 뒤에는 [매장 관리](https://ordernow-server-dev.order-now-server.workers.dev/manager/)를 엽니다.
+
+## 통합 배포 전 확인
+
+저장소 루트에서 서버 의존성을 설치한 뒤 다음을 실행합니다.
+
+```bash
+pnpm --dir manager install --frozen-lockfile
+npm run check:manager
+npm run dev
+```
+
+`http://127.0.0.1:8787/manager/`에서 확인합니다. 웹을 고친 뒤에는 `npm run build:manager`로 다시 빌드합니다.
+Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로를 직접 열어도 같은 웹이 열립니다.
+아래처럼 웹을 따로 실행하면 수정한 내용이 바로 반영됩니다.
 
 ## 내 컴퓨터에서 붙이기
 
 1. 서버를 켭니다. ([README](../README.md)의 "내 컴퓨터에서 켜기") `http://127.0.0.1:8787`
-2. 매장 관리 웹 폴더에서 PowerShell로 `$env:MANAGER_API = 'http://127.0.0.1:8787'; pnpm dev`
-3. `http://127.0.0.1:5173`을 열고 아래 번호로 로그인합니다.
+2. `manager/` 폴더에서 PowerShell로 `$env:MANAGER_API = 'http://127.0.0.1:8787'; pnpm dev`
+3. `http://127.0.0.1:5173/manager/`을 열고 아래 번호로 로그인합니다.
 
 ## 체험 계정
 

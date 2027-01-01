@@ -3,4 +3,5 @@ node_modules/
 .env
 .wrangler/
 dist/
+/static/manager/
 *.log

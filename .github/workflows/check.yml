@@ -21,5 +21,11 @@ jobs:
       - run: npm ci
       - name: 계약, 타입, 테스트
         run: npm run check
+      - name: 매장 관리 웹 준비
+        run: |
+          npm install -g pnpm@11.18.0
+          pnpm --dir manager install --frozen-lockfile
+      - name: 매장 관리 계약, 테스트, 빌드와 Workers 경로
+        run: npm run check:manager
       - name: 계약에서 만든 파일을 함께 올렸는지
         run: git diff --exit-code --stat

@@ -19,7 +19,9 @@
     "check": "npm run contract && npm run typecheck && npm test",
     "db:migrate:dev": "wrangler d1 migrations apply ordernow-dev --remote --env dev",
     "db:seed:dev": "node tools/seed.mjs && wrangler d1 execute ordernow-dev --remote --env dev --file .wrangler/seed.sql",
-    "deploy:dev": "wrangler deploy --env dev"
+    "check:manager": "pnpm --dir manager run contract && pnpm --dir manager test && npm run build:manager && node tools/check-manager.mjs",
+    "build:manager": "pnpm --dir manager run build --outDir ../static/manager --emptyOutDir",
+    "deploy:dev": "npm run build:manager && wrangler deploy --env dev"
   },
   "dependencies": {
     "hono": "^5.0.7"

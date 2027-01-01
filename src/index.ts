@@ -91,6 +91,14 @@ app.get('/photos/:name', c => sendFile(c.env, c.req.param('name')))
 app.use(bodyLimit({ maxSize: 64 * 1024, onError: c => errorAnswer(c as Ctx, new ApiError('INVALID_REQUEST', { errors: [{ field: '', code: 'INVALID_REQUEST', message: '본문이 너무 커요' }] })) }))
 
 app.get('/', c => c.text(`Order Now 서버입니다.${isOn(c.env.DEMO) ? ' API 문서는 /docs 에 있습니다.' : ''}`))
+// 실제 파일은 Workers가 먼저 제공한다. 화면을 직접 열거나 새로고침하면 같은 앱을 띄운다.
+app.get('/manager', c => c.redirect('/manager/' + new URL(c.req.url).search, 308))
+app.get('/manager/*', c => {
+  const path = c.req.path.slice('/manager/'.length)
+  if (path.startsWith('assets/') || path === 'assets' || path.includes('.')) return c.notFound()
+  return c.env.ASSETS.fetch(new URL('/manager/index.html', c.req.url))
+})
+
 app.get('/ordernow.json', c => (isOn(c.env.DEMO) ? c.json(guide, 200, { 'cache-control': 'no-store' }) : errorAnswer(c, new ApiError('NOT_FOUND'))))
 
 /* API 문서 화면. 체험용 번호로 토큰을 받으므로 운영에서는 없는 주소다 */
