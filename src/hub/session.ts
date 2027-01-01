@@ -30,3 +30,21 @@ function sessionView(x: HubContext, s: SessionRow): Session {
   }
 }
 
+/** 손님이 떠났다. 카드를 읽기 전이면 결제를 거두고, 읽은 뒤면 결과가 나올 때까지 주문을 그대로 둔다 */
+export function closeSession(x: HubContext, s: SessionRow, status: 'ENDED' | 'EXPIRED', reason: string): void {
+  x.sql.update('sessions', { session_id: s.session_id }, { status, end_reason: reason, ended_at: x.now })
+
+  const order = openOrderOf(x, s.cart_id)
+  if (order) {
+    const attempt = liveAttempt(x, order.order_id)
+    if (attempt?.status === 'AWAITING_CARD' || attempt?.status === 'AWAITING_CASH') cancelAttempt(x, order, attempt, 'customer.back')
+    if (!liveAttempt(x, order.order_id)) cancelUnpaidOrder(x, order, 'session.ended', 'LEFT')
+  }
+  for (const help of x.sql.all<HelpRow>("SELECT * FROM help_requests WHERE session_id = ? AND status <> 'DONE'", s.session_id)) {
+    if (help.kind === 'CASH') finishHelp(x, help, 'auto_resolved')
+    else markCustomerLeft(x, help)
+  }
+  const cart = loadCart(x, s.cart_id)!
+  if (cart.status === 'OPEN' && !openOrderOf(x, cart.cartId)) saveCart(x, { ...cart, status: 'CLOSED', lines: [] })
+}
+
