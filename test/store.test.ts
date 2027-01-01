@@ -116,5 +116,13 @@ describe('실시간 알림', () => {
     expect((await lost.waitFor('snapshot')).data.snapshot.helpRequest).toMatchObject({ kind: 'HELP', status: 'NEW' })
   })
 
+  it('StoreHub 가 잠들었다 깨도 연결과 주문이 그대로다', async () => {
+    const k = await kiosk(), feed = await k.listen('coffee'), { order } = await ordered(k)
+    await feed.waitFor('snapshot')
+    await evictDurableObject(hub())
+    await k.call('POST', `/v1/orders/${order.orderId}/payments`, { method: 'TERMINAL_CARD', expectedAmountWon: order.totalWon })
+    await feed.waitFor('payment.changed', e => e.data.orderId === order.orderId)
+  })
+
 })
 
