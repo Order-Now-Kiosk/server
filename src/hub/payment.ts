@@ -1,5 +1,5 @@
 // 결제 시도. 한 주문에 살아 있거나 성공한 시도는 하나뿐이다
-import type { PaymentStatus } from '../generated/schema'
+import type { PaymentConflict, PaymentStatus } from '../generated/schema'
 import { fail, invalid } from '../lib/errors'
 import { SECOND } from '../lib/time'
 import { accepting } from './accepting'
@@ -76,7 +76,12 @@ function approved(x: HubContext, o: OrderRow, a: AttemptRow, r: Report, ours: bo
     card_name: r.cardName ?? null, masked_pan: r.maskedPan ?? null,
   }
   const usedElsewhere = txId !== null && x.sql.one('SELECT 1 FROM payment_attempts WHERE terminal_id = ? AND terminal_tx_id = ? AND attempt_id <> ?', r.terminalId, txId, a.attempt_id)
-  const conflict = usedElsewhere ? 'DUPLICATE_TX' : !isLive(a) ? 'LATE_APPROVAL' : !ours || r.amountWon !== a.amount_won ? 'AMOUNT_MISMATCH' : null
+  /* 까닭이 여럿이면 위의 것 하나만 적는다 */
+  const conflict: PaymentConflict['kind'] | null = usedElsewhere ? 'DUPLICATE_TX'
+    : !isLive(a) ? 'LATE_APPROVAL'
+    : !ours ? 'TERMINAL_MISMATCH'
+    : r.amountWon !== a.amount_won ? 'AMOUNT_MISMATCH'
+    : null
   if (!conflict) {
     /* 카드를 읽었다는 알림이 빠지고 승인이 먼저 올 수 있다 */
     const read = a.status === 'AWAITING_CARD' ? readCard(x, o, a) : a
