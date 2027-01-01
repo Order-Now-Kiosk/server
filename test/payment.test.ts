@@ -1,0 +1,36 @@
+// 여러 번 눌러도, 결과를 몰라도, 늦게 와도 돈과 주문이 어긋나지 않는지
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Order, PaymentAttempt } from '../src/generated/schema'
+import { newId } from '../src/lib/ids'
+import { AMERICANO, approval, callStaff, change, changeFails, command, hub, kiosk, orderBody, ordered, paid, pass, pay, query, report, start } from './lib/world'
+
+const SECOND = 1000, MINUTE = 60 * SECOND
+const ten = <T>(fn: () => Promise<T>) => Promise.all(Array.from({ length: 10 }, fn))
+const conflicts = () => query<{ kind: string; attempt_id: string; terminal_id: string; status: string }>('SELECT * FROM payment_conflicts ORDER BY received_at, rowid')
+const attemptsOf = (o: Order) => query<{ status: string }>(`SELECT status FROM payment_attempts WHERE order_id = '${o.orderId}'`)
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
+afterEach(() => { vi.useRealTimers() })
+
+describe('같은 요청이 여러 번 온다', () => {
+  it('같은 키로 열 번 보내면 결과는 하나다', async () => {
+    const k = await kiosk(), s = await start(k), add = command({ op: 'ADD', lines: [AMERICANO] }, 1)
+    const carts = await ten(() => k.call<any>('POST', `/v1/carts/${s.cartId}/commands`, add, { key: add.actionId }))
+    expect(new Set(carts.map(c => JSON.stringify(c))).size).toBe(1)
+    expect(carts[0].itemCount).toBe(1)
+
+    const orders = await ten(() => k.raw<Order>('POST', '/v1/orders', orderBody(s, carts[0]), { key: `order-${s.sessionId}` }))
+    expect(new Set(orders.map(o => o.body.orderId)).size).toBe(1)
+    expect(orders.every(o => o.status === 201)).toBe(true)
+    const order = orders[0]!.body, body = { method: 'TERMINAL_CARD', expectedAmountWon: order.totalWon }
+    const attempts = await ten(() => k.call<PaymentAttempt>('POST', `/v1/orders/${order.orderId}/payments`, body, { key: `pay-${order.orderId}` }))
+    expect(new Set(attempts.map(a => a.attemptId)).size).toBe(1)
+
+    const ok = approval(attempts[0]!)
+    await ten(() => report(k, attempts[0]!, ok))
+    expect(await query(`SELECT seq FROM events WHERE type = 'order.paid' AND entity_id = '${order.orderId}'`)).toHaveLength(1)
+    expect(await conflicts()).toEqual([])
+  })
+
+})
+
