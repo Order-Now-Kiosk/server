@@ -66,4 +66,6 @@ export const paymentHandlers = {
     return answer(x, a, 202)
   },
 
+  getPayment: (x, { params }) => answer(x, myAttempt(x, params)[1]),
+
 } satisfies Record<string, HubHandler>
