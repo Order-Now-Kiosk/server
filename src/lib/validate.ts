@@ -16,6 +16,9 @@ function patternOf(text: string): RegExp {
   return r
 }
 
+/** 2월 30일처럼 달력에 없는 날은 날짜가 아니다 */
+const isDate = (s: string) => /^\d{4}-\d\d-\d\d$/.test(s) && new Date(Date.parse(s) || 0).toISOString().startsWith(s)
+
 /** 틀린 곳을 모두 돌려준다. 빈 배열이면 맞다 */
 export function check(schema: JsonSchema, value: unknown, schemas: Schemas, at = ''): FieldError[] {
   const s = resolve(schema, schemas), kind = typeName(value), errors: FieldError[] = []
@@ -37,7 +40,7 @@ export function check(schema: JsonSchema, value: unknown, schemas: Schemas, at =
     if (s.maxLength !== undefined && length > s.maxLength) no(`${s.maxLength}자를 넘어요`)
     if (s.pattern && !patternOf(s.pattern).test(value)) no(`모양이 달라요 (${s.pattern})`)
     if (s.format === 'date-time' && !(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(value) && !Number.isNaN(Date.parse(value)))) no('UTC 시각이 아니에요')
-    if (s.format === 'date' && !/^\d{4}-\d\d-\d\d$/.test(value)) no('날짜가 아니에요')
+    if (s.format === 'date' && !isDate(value)) no('날짜가 아니에요')
   }
   if (typeof value === 'number') {
     if (s.minimum !== undefined && value < s.minimum) no(`${s.minimum} 보다 작아요`)
