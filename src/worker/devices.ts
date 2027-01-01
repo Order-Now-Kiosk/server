@@ -1,5 +1,6 @@
 // 기기 등록, 기기 토큰, 직원 PIN. 데이터베이스(D1)만 쓰고 StoreHub 는 부르지 않는다
-import { hashPin, sameText } from '../auth/pin'
+import { storeActor } from '../auth/actor'
+import { hashPin, sameText } from '../auth/hash'
 import { signToken, type DeviceKind } from '../auth/token'
 import { isOn } from '../env'
 import { fail, invalid } from '../lib/errors'
@@ -95,7 +96,7 @@ const PIN_TRIES = 5, PIN_LOCK = 10 * MINUTE
 
 /** PIN 으로 직원 화면을 연다. 5번 틀리면 10분 막는다 */
 export const unlockStaff: WorkerHandler = async ({ env, actor, body, now }) => {
-  const { staffId, pin } = body as { staffId: string; pin: string }, storeId = actor!.storeId
+  const { staffId, pin } = body as { staffId: string; pin: string }, tablet = storeActor(actor), { storeId } = tablet
   /* 맞는지 보기 전에 시도 횟수부터 올린다. 한꺼번에 여러 번 보내도 다섯 번을 넘길 수 없다 */
   const s = await env.DB.prepare(
     `UPDATE staff_members SET
@@ -110,6 +111,6 @@ export const unlockStaff: WorkerHandler = async ({ env, actor, body, now }) => {
   }
   if (!sameText(s.pin_hash, await hashPin(env.PIN_SECRET, staffId, pin))) fail('PIN_REJECTED', s.locked_until > now ? { retryAfterSec: PIN_LOCK / 1000 } : {})
   await env.DB.prepare('UPDATE staff_members SET pin_fails = 0, locked_until = 0 WHERE staff_id = ?').bind(staffId).run()
-  const tokens = await signToken(env.TOKEN_SECRET, { kind: 'STAFF', sub: staffId, storeId, role: s.role, deviceId: actor!.id }, now)
+  const tokens = await signToken(env.TOKEN_SECRET, { kind: 'STAFF', sub: staffId, storeId, role: s.role, deviceId: tablet.id }, now)
   return { status: 200, body: { tokens, displayName: s.display_name, role: s.role } }
 }

@@ -17,12 +17,15 @@ import type { Answer, WorkerHandler } from './worker/handler'
 import { issueDeviceToken, listStaff, registerDevice, unlockStaff } from './worker/devices'
 import { hubOf } from './worker/hub'
 import { readInput } from './worker/input'
+import { finishPhoneLogin, getMe, refreshTokens, startPhoneLogin } from './worker/login'
 import { getCatalog, getLayout } from './worker/menu'
 
 export { StoreHub } from './hub/store-hub'
 
 /** StoreHub 를 거치지 않는 API. 이름은 openapi.yaml 의 operationId */
-const workerHandlers: Record<string, WorkerHandler> = { registerDevice, issueDeviceToken, listStaff, unlockStaff, getCatalog, getLayout }
+const workerHandlers: Record<string, WorkerHandler> = {
+  startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, registerDevice, issueDeviceToken, listStaff, unlockStaff, getCatalog, getLayout,
+}
 
 type App = { Bindings: Env; Variables: { requestId: string; op?: string; code?: string } }
 type Ctx = Context<App>
@@ -51,7 +54,7 @@ app.get('/v1/stores/:storeId/events', async c => {
   const op = contract.operations.find(o => o.id === 'openEvents')!, storeId = c.req.param('storeId')
   c.set('op', op.id)
   const protocols = (c.req.header('sec-websocket-protocol') ?? '').split(',').map(p => p.trim())
-  const actor = await authorize(c.env, op, protocols.find(p => p.startsWith('bearer.'))?.slice(7), storeId, Date.now())
+  const actor = await authorize(c.env, op, protocols.find(p => p.startsWith('bearer.'))?.slice(7), { storeId }, Date.now())
   if (c.req.header('upgrade')?.toLowerCase() !== 'websocket' || !protocols.includes('ordernow.v1') || actor?.kind !== 'DEVICE') return fail('NOT_FOUND')
   const after = c.req.query('after')
   if (after !== undefined && !/^\d{1,15}$/.test(after)) invalid('after', '숫자여야 해요')
@@ -81,16 +84,17 @@ app.get('/openapi.json', c => (isOn(c.env.DEMO) ? c.json(apiDocs(ready), 200, { 
 async function answer(c: Ctx, op: Operation): Promise<Response> {
   const { env } = c, now = Date.now(), params = { ...c.req.param() } as Record<string, string>
   c.set('op', op.id)
-  const actor = await authorize(env, op, c.req.header('authorization')?.replace(/^Bearer /i, ''), params.storeId, now)
+  const actor = await authorize(env, op, c.req.header('authorization')?.replace(/^Bearer /i, ''), params, now)
   const { query, body, key, client } = await readInput(c, op, params)
 
   let result: Answer
   const handler = workerHandlers[op.id]
   if (handler) {
-    result = await handler({ env, actor, params, query, body, key, now })
+    result = await handler({ env, actor, params, query, body, key, ip: c.req.header('cf-connecting-ip') ?? '', now })
   } else {
+    const storeId = params.storeId ?? (actor!.kind === 'MEMBER' ? fail('NOT_FOUND') : actor!.storeId)
     const idempotency = key === null ? null : { key, mark: await sha256(stableJson([params, query, body])) }
-    const reply = await hubOf(env, actor!.storeId).run({ storeId: actor!.storeId, op: op.id, actor: actor!, client, params, query, body, idempotency })
+    const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: actor!, client, params, query, body, idempotency })
     if ('error' in reply) return fail(reply.error, reply.extra)
     result = reply
   }

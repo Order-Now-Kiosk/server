@@ -3,6 +3,8 @@
 
 export const DEMO_CODES = { coffee: '11111111', burger: '22222222', korean: '33333333' }
 export const DEMO_PIN = '000000'
+/** 매장 관리에 로그인하는 전화번호. 세 지점에서 모두 같은 사람이다. 문자 번호는 늘 123456 (src/providers/sms.ts) */
+export const DEMO_PHONES = { OWNER: '01000000000', MANAGER: '01000000001', STAFF: '01000000002' }
 
 /* 밤에 시험해도 막히지 않게 늘 열어 둔다. 여는 시각과 닫는 시각이 같으면 하루 내내다 */
 const ALWAYS_OPEN = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(day => [day, [['00:00', '00:00']]]))
@@ -26,11 +28,11 @@ const STAFF = [
 ]
 const STORE_MARK = { coffee: 'C', burger: 'B', korean: 'K' }
 
-/** PIN 은 그대로 적지 않는다. 비밀 값과 섞어 되돌릴 수 없게 바꾼 것만 적는다 (src/auth/pin.ts 와 같은 계산) */
-async function hashPin(secret, staffId, pin) {
+/** PIN 과 전화번호는 그대로 적지 않는다. 비밀 값과 섞어 되돌릴 수 없게 바꾼 것만 적는다 (src/auth/hash.ts 와 같은 계산) */
+async function keyedHash(secret, text) {
   const utf8 = new TextEncoder()
   const key = await crypto.subtle.importKey('raw', utf8.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const mark = new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(`${staffId}:${pin}`)))
+  const mark = new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(text)))
   return [...mark].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
@@ -59,8 +61,8 @@ export async function demoSeed(seeds, pinSecret, now) {
     for (const [tail, name, role] of STAFF) {
       const staffId = `stf_${tail.slice(0, 20)}${STORE_MARK[storeId]}${tail.slice(21)}`
       out.push({
-        sql: 'INSERT INTO staff_members (staff_id, store_id, display_name, role, pin_hash, active, pin_fails, locked_until) VALUES (?, ?, ?, ?, ?, 1, 0, 0) ON CONFLICT (staff_id) DO UPDATE SET pin_hash = excluded.pin_hash, pin_fails = 0, locked_until = 0',
-        values: [staffId, storeId, name, role, await hashPin(pinSecret, staffId, DEMO_PIN)],
+        sql: 'INSERT INTO staff_members (staff_id, store_id, display_name, role, pin_hash, phone_hash, active, pin_fails, locked_until) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0) ON CONFLICT (staff_id) DO UPDATE SET pin_hash = excluded.pin_hash, phone_hash = excluded.phone_hash, pin_fails = 0, locked_until = 0',
+        values: [staffId, storeId, name, role, await keyedHash(pinSecret, `${staffId}:${DEMO_PIN}`), await keyedHash(pinSecret, `phone:${DEMO_PHONES[role]}`)],
       })
     }
   }
