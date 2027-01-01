@@ -89,6 +89,19 @@ export function nudgeStaff(x: HubContext, o: OrderRow): void {
   if (x.now - o.paid_at! >= 30 * SECOND) x.emit('order.acceptance_delayed', o.order_id, o.revision, ['staff'], { orderId: o.order_id, paidAt: iso(o.paid_at), attempts: nudges })
 }
 
+/* ── 번호판 ── */
+const LATE = 10 * MINUTE
+export function board(x: HubContext): Board {
+  const rows = x.sql.all<{ number: number; counter: string | null; status: string; ready_at: number }>(
+    "SELECT t.number, t.counter, o.status, o.ready_at FROM tickets t JOIN orders o USING (order_id) WHERE o.status IN ('ACCEPTED', 'READY') ORDER BY COALESCE(o.ready_at, o.accepted_at), t.number",
+  )
+  const ready = rows.filter(r => r.status === 'READY'), isLate = (r: { ready_at: number }) => x.now - r.ready_at >= LATE
+  return {
+    preparing: rows.filter(r => r.status === 'ACCEPTED').map(r => r.number),
+    ready: ready.filter(r => !isLate(r)).map(r => ({ number: r.number, counter: r.counter, readyAt: iso(r.ready_at) })),
+    waiting: ready.filter(isLate).map(r => r.number),
+  }
+}
 
 const answer = (x: HubContext, orderId: string, status = 200): [number, Order] => [status, orderView(x, orderId)]
 /** 직원 화면이 보고 있는 주문이 지금 것과 같은지. 다르면 다시 읽게 한다 */
@@ -196,5 +209,6 @@ export const orderHandlers = {
     return answer(x, o.order_id)
   },
 
+  getBoard: x => [200, board(x)],
 } satisfies Record<string, HubHandler>
 
