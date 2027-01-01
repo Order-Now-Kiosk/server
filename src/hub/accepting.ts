@@ -3,6 +3,7 @@
 import type { Accepting } from '../generated/schema'
 import { dateOf, dayOf, dayStart, DAY, iso, MINUTE, minutesOf } from '../lib/time'
 import type { HubContext, StoreSettings } from './context'
+import type { Sql } from './sql'
 
 const WEEK = ['thu', 'fri', 'sat', 'sun', 'mon', 'tue', 'wed'] // 1970-01-01 이 목요일이다
 const LOOK_AHEAD_DAYS = 366
@@ -25,15 +26,44 @@ function nextOpen(s: StoreSettings, now: number): number | null {
   return null
 }
 
-/** device 를 주면 그 키오스크가 받는지까지 본다 */
-export function accepting(x: HubContext, device?: { paused: boolean }): Accepting {
-  const s = x.store.settings, today = dayOf(x.now)
+function decide(s: StoreSettings, device: { paused: boolean } | undefined, now: number): Accepting {
+  const today = dayOf(now)
   const no = (reason: NonNullable<Accepting['reason']>, at: number | null = null): Accepting => ({ open: false, reason, nextOpenAt: iso(at) })
   if (s.paused) return no('STORE_PAUSED')
-  if (isClosedDate(s, today)) return no('CLOSED_DATE', nextOpen(s, x.now))
+  if (isClosedDate(s, today)) return no('CLOSED_DATE', nextOpen(s, now))
   /* 어제 연 가게가 새벽까지 열려 있을 수 있다 */
-  const isOpen = [...shifts(s, today - 1), ...shifts(s, today)].some(([from, to]) => from <= x.now && x.now < to)
-  if (!isOpen) return no('OUT_OF_HOURS', nextOpen(s, x.now))
+  const isOpen = [...shifts(s, today - 1), ...shifts(s, today)].some(([from, to]) => from <= now && now < to)
+  if (!isOpen) return no('OUT_OF_HOURS', nextOpen(s, now))
   if (device?.paused) return no('DEVICE_PAUSED')
   return { open: true, reason: null, nextOpenAt: null }
+}
+/** device 를 주면 그 키오스크가 받는지까지 본다 */
+export const accepting = (x: HubContext, device?: { paused: boolean }): Accepting => decide(x.store.settings, device, x.now)
+
+/* ── 바뀌면 알리기 ── */
+/** 가만히 두어도 답이 바뀌는 다음 때. 여는 때, 닫는 때, 쉬는 날의 자정을 살펴본다. 없으면 null */
+function nextChange(s: StoreSettings, now: number): number | null {
+  const value = (at: number) => JSON.stringify(decide(s, undefined, at)), current = value(now), today = dayOf(now)
+  const times = [nextOpen(s, now) ?? 0]
+  for (let day = today - 1; day <= today + 7; day++) times.push(...shifts(s, day).flat())
+  for (const date of s.closedDates) {
+    const day = dayOf(Date.parse(date))
+    times.push(dayStart(day), dayStart(day + 1))
+  }
+  return times.filter(at => at > now).sort((a, b) => a - b).find(at => value(at) !== current) ?? null
+}
+/** 다음에 알릴 때를 적어 둔다. jobs.ts 가 그때 tellAccepting 을 부른다 */
+export const planAccepting = (sql: Sql, s: StoreSettings, now: number) => sql.setMeta('acceptingAt', String(nextChange(s, now) ?? ''))
+
+/** 매장이나 기기가 바뀌었거나, 여는 때나 닫는 때가 됐다. 전에 알려 준 것과 답이 달라진 기기에만 제 답을 보낸다 */
+export function tellAccepting(x: HubContext): void {
+  const devices = x.store.devices.filter(d => d.kind !== 'DISPLAY')
+  x.sql.run('DELETE FROM accepting_told WHERE device_id NOT IN (SELECT value FROM json_each(?))', JSON.stringify(devices.map(d => d.deviceId)))
+  for (const d of devices) {
+    const now = accepting(x, d), value = JSON.stringify(now)
+    if (x.sql.one('SELECT 1 FROM accepting_told WHERE device_id = ? AND value = ?', d.deviceId, value)) continue
+    x.sql.run('INSERT INTO accepting_told (device_id, value) VALUES (?1, ?2) ON CONFLICT (device_id) DO UPDATE SET value = ?2', d.deviceId, value)
+    x.emit('accepting.changed', d.deviceId, null, [d.kind === 'KIOSK' ? `kiosk:${d.deviceId}` : `staff:${d.deviceId}`], now)
+  }
+  planAccepting(x.sql, x.store.settings, x.now)
 }

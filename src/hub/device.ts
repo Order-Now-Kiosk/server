@@ -6,7 +6,7 @@ import type { HubContext, HubHandler } from './context'
 import { checkVersion, MIN_APP_VERSION } from './version'
 
 export type Problem = 'NONE' | 'OFFLINE' | 'TERMINAL' | 'PRINTER' | 'PAPER_OUT' | 'PAPER_LOW' | 'NFC' | 'QR'
-export interface DeviceStateRow { device_id: string; label: string; problem: Problem; revision: number; last_seen_at: number }
+export interface DeviceStateRow { device_id: string; label: string; app_version: string; problem: Problem; revision: number; last_seen_at: number }
 /** 3번 빠지면 꺼진 것으로 본다 */
 export const OFFLINE_MS = 3 * MINUTE
 
@@ -35,8 +35,10 @@ export const deviceHandlers = {
       device.id, device.label, h.appVersion, JSON.stringify({ terminal: h.terminal, printer: h.printer, nfc: h.nfc, qr: h.qr }), x.now,
     )
     setProblem(x, x.sql.one<DeviceStateRow>('SELECT * FROM device_state WHERE device_id = ?', device.id)!, problemOf(h))
+    const now = accepting(x, device)
+    x.sql.run('INSERT INTO accepting_told (device_id, value) VALUES (?, ?) ON CONFLICT (device_id) DO NOTHING', device.id, JSON.stringify(now))
     return [200, {
-      serverTime: iso(x.now), capabilities: x.capabilities, accepting: accepting(x, device), baseLevel: x.store.settings.baseLevel,
+      serverTime: iso(x.now), capabilities: x.capabilities, accepting: now, baseLevel: x.store.settings.baseLevel,
       catalogVersion: x.store.catalogVersion, layoutVersion: x.store.layoutVersion, minAppVersion: MIN_APP_VERSION, updateWindow: '23:00-05:00',
       voice: { stt: 'DEVICE', nlu: 'CLOUD', modelVersion: null, modelUrl: null, modelSha256: null },
     }]

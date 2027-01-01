@@ -4,19 +4,21 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { authorize } from './auth/actor'
+import { keyedHash } from './auth/hash'
 import { isOn, type Env } from './env'
 import { hubHandlers } from './hub/handlers'
 import { SOCKET_HEADER, type SocketRequest } from './hub/store-hub'
 import { contract, type Operation } from './lib/contract'
 import { ApiError, errorBody, fail, httpStatus, invalid } from './lib/errors'
-import { newId, sha256, stableJson } from './lib/ids'
+import { newId, stableJson } from './lib/ids'
 import { apiDocs } from './worker/docs'
 import docsPage from './worker/docs.html'
 import { guide } from './worker/guide'
 import type { Answer, WorkerHandler } from './worker/handler'
-import { issueDeviceToken, listStaff, registerDevice, unlockStaff } from './worker/devices'
+import { commandDevice, createDeviceCode, issueDeviceToken, listDevices, listStaff, registerDevice, revokeDevice, unlockStaff, updateDevice } from './worker/devices'
 import { hubOf } from './worker/hub'
 import { readInput } from './worker/input'
+import { once } from './worker/once'
 import { finishPhoneLogin, getMe, refreshTokens, startPhoneLogin } from './worker/login'
 import { getCatalog, getLayout } from './worker/menu'
 
@@ -24,7 +26,9 @@ export { StoreHub } from './hub/store-hub'
 
 /** StoreHub 를 거치지 않는 API. 이름은 openapi.yaml 의 operationId */
 const workerHandlers: Record<string, WorkerHandler> = {
-  startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, registerDevice, issueDeviceToken, listStaff, unlockStaff, getCatalog, getLayout,
+  startPhoneLogin, finishPhoneLogin, refreshTokens, getMe,
+  registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff,
+  getCatalog, getLayout,
 }
 
 type App = { Bindings: Env; Variables: { requestId: string; op?: string; code?: string } }
@@ -89,11 +93,15 @@ async function answer(c: Ctx, op: Operation): Promise<Response> {
 
   let result: Answer
   const handler = workerHandlers[op.id]
+  /* PIN 처럼 몇 자리 안 되는 것도 들어 있으므로 비밀 값과 섞어 줄인다 */
+  const mark = key === null ? '' : await keyedHash(env.PIN_SECRET, stableJson([params, query, body]))
   if (handler) {
-    result = await handler({ env, actor, params, query, body, key, ip: c.req.header('cf-connecting-ip') ?? '', now })
+    const work = () => handler({ env, actor, params, query, body, key, ip: c.req.header('cf-connecting-ip') ?? '', now })
+    /* 토큰 없이 부르는 것(로그인, 기기 등록)은 두 번 오는 것을 스스로 가린다 */
+    result = key === null || !actor ? await work() : await once(env, { actorId: actor.id, op: op.id, key, mark }, now, work)
   } else {
     const storeId = params.storeId ?? (actor!.kind === 'MEMBER' ? fail('NOT_FOUND') : actor!.storeId)
-    const idempotency = key === null ? null : { key, mark: await sha256(stableJson([params, query, body])) }
+    const idempotency = key === null ? null : { key, mark }
     const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: actor!, client, params, query, body, idempotency })
     if ('error' in reply) return fail(reply.error, reply.extra)
     result = reply

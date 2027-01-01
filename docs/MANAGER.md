@@ -35,3 +35,20 @@
 - `refreshToken`은 한 번 쓰면 새것으로 바뀝니다. 답을 못 받았으면 60초 안에 같은 것으로 한 번 더 보낼 수 있습니다. 그 밖에 이미 쓴 것을 또 보내면 그 로그인이 모두 끊깁니다.
 - 30일 동안 안 쓰면 다시 로그인합니다.
 - 역할은 지점마다 봅니다. 직원을 내보내거나 역할을 바꾸면 토큰이 남아 있어도 바로 바뀝니다. 역할이 모자라거나 남의 지점이면 `FORBIDDEN`, 남의 지점 것의 번호를 부르면 `NOT_FOUND`입니다.
+
+## 기기
+
+| 할 일 | API | 누가 |
+|---|---|---|
+| 등록 번호 만들기 (8자리, 10분, 한 번) | `POST /v1/stores/{storeId}/device-codes` | 점주 |
+| 목록과 상태 | `GET /v1/stores/{storeId}/devices` | 점장 |
+| 멈추기, 다시 받기 (`paused`) | `PATCH /v1/devices/{deviceId}` | 점장 |
+| 이름, 자리, 단말기 번호 | `PATCH /v1/devices/{deviceId}` | 점주 |
+| 끊기 | `DELETE /v1/devices/{deviceId}` | 점주 |
+| 번호표 다시 뽑기(`REPRINT`), 다시 켜기(`RESTART`) | `POST /v1/devices/{deviceId}/commands` | 직원 |
+
+- **등록 번호 창을 닫았다 다시 열 때**: 같은 내용(`kind`, `label`, `place`, `terminalId`)으로 다시 부르면 아직 안 쓴 그 번호와 남은 시간을 그대로 줍니다. 새 API는 없습니다. 내용을 고쳐 부르면 새 번호를 주고 앞 번호는 닫습니다.
+- **연결과 고장 구분**: `problem`이 `OFFLINE`이면 3분 넘게 연락이 없는 것(전원이나 인터넷)이고, `lastSeenAt`이 마지막으로 연락한 때입니다. `TERMINAL`, `PRINTER`, `PAPER_OUT`, `PAPER_LOW`, `NFC`, `QR`은 연결은 됐는데 그 부품에 문제가 있는 것입니다.
+- **마지막 키오스크를 멈출 때의 경고**: 목록에서 `kind`가 `KIOSK`이고 `paused`가 `false`이며 `problem`이 `OFFLINE`이 아닌 것이 그 한 대뿐인지 보면 됩니다.
+- 멈춰도 주문하던 손님은 끝까지 하고, 다음 손님부터 받지 않습니다.
+- 시킨 일은 기기가 끊겨 있으면 2분 동안 들고 있다가 버립니다. `202`는 "보냈다"이지 "했다"가 아닙니다.

@@ -1,33 +1,72 @@
 // 기기 등록, 기기 토큰, 직원 PIN. 데이터베이스(D1)만 쓰고 StoreHub 는 부르지 않는다
 import { storeActor } from '../auth/actor'
-import { hashPin, sameText } from '../auth/hash'
+import { hashPin, keyedHash, sameText } from '../auth/hash'
 import { signToken, type DeviceKind } from '../auth/token'
-import { isOn } from '../env'
+import { isOn, type Env } from '../env'
+import { OFFLINE_MS, type DeviceStateRow } from '../hub/device'
 import { fail, invalid } from '../lib/errors'
 import { bytes, fromBase64Url, newId, sha256, stableJson } from '../lib/ids'
 import { iso, MINUTE } from '../lib/time'
 import type { Device, StaffRole } from '../generated/schema'
 import type { WorkerHandler } from './handler'
+import { hubOf, tellHub } from './hub'
+import { countOrFail, uncount } from './limit'
 
 interface DeviceRow {
   device_id: string; store_id: string; kind: DeviceKind; label: string; place: string | null; terminal_id: string | null
   app_version: string | null; paused: number; registered_at: number; register_mark: string; public_key: string
 }
-const deviceView = (d: DeviceRow): Device => ({
-  deviceId: d.device_id, storeId: d.store_id, kind: d.kind, label: d.label, place: d.place, terminalId: d.terminal_id,
-  appVersion: d.app_version, lastSeenAt: iso(d.registered_at), problem: 'NONE', paused: !!d.paused,
-})
+/** state 는 기기가 StoreHub 에 마지막으로 알려 온 상태. 아직 없으면 등록한 때를 본다 */
+function deviceView(d: DeviceRow, state: DeviceStateRow | undefined, now: number): Device {
+  const quiet = now - d.registered_at >= OFFLINE_MS
+  return {
+    deviceId: d.device_id, storeId: d.store_id, kind: d.kind, label: d.label, place: d.place, terminalId: d.terminal_id,
+    appVersion: state?.app_version ?? d.app_version, lastSeenAt: iso(state?.last_seen_at ?? d.registered_at), problem: state?.problem ?? (quiet ? 'OFFLINE' : 'NONE'), paused: !!d.paused,
+  }
+}
+
+/* ── 등록 ── */
+const CODE_MS = 10 * MINUTE
+
+/** 기기를 등록할 번호를 만든다. 창을 닫았다 다시 열어 같은 내용으로 부르면 아직 안 쓴 그 번호를 다시 준다 */
+export const createDeviceCode: WorkerHandler = async ({ env, actor, body, now }) => {
+  const { storeId } = storeActor(actor), b = body as { kind: DeviceKind; label: string; place?: string; terminalId?: string }
+  const label = b.label.trim() || invalid('label', '이름을 적어 주세요'), place = b.place?.trim() || null, terminalId = b.terminalId?.trim() || null
+  await checkLabel(env, storeId, label)
+
+  const open = 'store_id = ? AND label = ? AND reusable = 0 AND used_at IS NULL'
+  const old = await env.DB.prepare(`SELECT code, kind, place, terminal_id, expires_at FROM device_codes WHERE ${open} AND expires_at > ?`).bind(storeId, label, now)
+    .first<{ code: string; kind: DeviceKind; place: string | null; terminal_id: string | null; expires_at: number }>()
+  if (old && old.kind === b.kind && old.place === place && old.terminal_id === terminalId) return { status: 201, body: { code: old.code, expiresAt: iso(old.expires_at) } }
+
+  const expiresAt = now + CODE_MS
+  for (;;) {
+    const code = [...crypto.getRandomValues(new Uint32Array(8))].map(n => n % 10).join('')
+    const [, , made] = await env.DB.batch([
+      env.DB.prepare('DELETE FROM device_codes WHERE reusable = 0 AND expires_at <= ?').bind(now),
+      /* 내용을 고쳐 다시 만들었다. 같은 이름의 앞 번호는 닫는다 */
+      env.DB.prepare(`DELETE FROM device_codes WHERE ${open}`).bind(storeId, label),
+      env.DB.prepare('INSERT INTO device_codes (code, store_id, kind, label, place, terminal_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+        .bind(code, storeId, b.kind, label, place, terminalId, expiresAt),
+    ])
+    if (made!.meta.changes) return { status: 201, body: { code, expiresAt: iso(expiresAt) } }
+  }
+}
 
 const P256 = { name: 'ECDSA', namedCurve: 'P-256' }
 const importPublicKey = (x: string, y: string) => crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x, y }, P256, false, ['verify'])
 
 /** 등록 번호로 기기를 등록한다. 기기는 공개키만 보내고 개인키는 기기 밖으로 나오지 않는다 */
-export const registerDevice: WorkerHandler = async ({ env, body, key, now }) => {
+export const registerDevice: WorkerHandler = async ({ env, body, key, ip, now }) => {
   const { code, publicKeyJwk: jwk, appVersion } = body as { code: string; publicKeyJwk: { kty?: unknown; crv?: unknown; x?: unknown; y?: unknown }; appVersion: string }
   const { kty, crv, x, y } = jwk
   if (kty !== 'EC' || crv !== 'P-256' || typeof x !== 'string' || typeof y !== 'string') invalid('publicKeyJwk', 'P-256 공개키가 아니에요')
   await importPublicKey(x, y).catch(() => invalid('publicKeyJwk', 'P-256 공개키가 아니에요'))
   const publicKey = `${x}.${y}`, mark = await sha256(stableJson(body)), demo = isOn(env.DEMO) ? 1 : 0
+
+  /* 여덟 자리를 마구 눌러 맞히지 못하게 한다. 한 곳에서 10분에 스무 번까지 틀릴 수 있다 */
+  const tries = `register:${await keyedHash(env.PIN_SECRET, `ip:${ip}`)}`
+  await countOrFail(env, tries, 20, 10 * MINUTE, now)
 
   /* 등록 번호를 확인하고, 기기를 적고, 번호를 닫는 일을 한 묶음으로 한다. 두 대가 같은 번호를 동시에 눌러도 한 대만 된다.
      답을 못 받아 같은 요청을 다시 보낸 기기는 이미 적혀 있으므로 INSERT 가 아무것도 하지 않는다 */
@@ -50,15 +89,18 @@ export const registerDevice: WorkerHandler = async ({ env, body, key, now }) => 
   ])
   const sameKey = await env.DB.prepare('SELECT * FROM devices WHERE register_key = ?').bind(key).first<DeviceRow>()
   if (sameKey) {
+    await uncount(env, tries)
     if (sameKey.register_mark !== mark) fail('KEY_REUSED')
-    return { status: 201, body: deviceView(sameKey) }
+    return { status: 201, body: deviceView(sameKey, undefined, now) }
   }
   /* 체험용 번호로 이미 등록한 기기가 새 키로 다시 등록했다. 있던 기기를 준다 */
   const known = await env.DB.prepare(
     `SELECT d.* FROM devices d JOIN device_codes c ON c.code = ?1 AND c.store_id = d.store_id AND c.kind = d.kind
      WHERE d.public_key = ?4 AND d.revoked_at IS NULL AND c.${usable}`,
   ).bind(code, now, demo, publicKey).first<DeviceRow>()
-  return known ? { status: 201, body: deviceView(known) } : fail('CODE_REJECTED')
+  if (!known) return fail('CODE_REJECTED')
+  await uncount(env, tries)
+  return { status: 201, body: deviceView(known, undefined, now) }
 }
 
 /** 기기가 개인키로 서명한 글을 보고 15분짜리 토큰을 준다 */
@@ -83,6 +125,63 @@ export const issueDeviceToken: WorkerHandler = async ({ env, params, body, now }
   ])
   if (!used!.meta.changes) fail('UNAUTHENTICATED')
   return { status: 200, body: await signToken(env.TOKEN_SECRET, { kind: 'DEVICE', sub: deviceId, storeId: d.store_id, role: d.kind }, now) }
+}
+
+/* ── 매장 관리에서 보고 고치기 ── */
+async function checkLabel(env: Env, storeId: string, label: string, except = ''): Promise<void> {
+  const taken = await env.DB.prepare('SELECT 1 FROM devices WHERE store_id = ? AND label = ? AND revoked_at IS NULL AND device_id <> ?').bind(storeId, label, except).first()
+  if (taken) invalid('label', '같은 이름의 기기가 있어요')
+}
+/** 우리 지점에서 지금 쓰는 기기. 아니면 NOT_FOUND */
+const myDevice = async (env: Env, storeId: string, deviceId: string) =>
+  await env.DB.prepare('SELECT * FROM devices WHERE device_id = ? AND store_id = ? AND revoked_at IS NULL').bind(deviceId, storeId).first<DeviceRow>() ?? fail('NOT_FOUND')
+
+export const listDevices: WorkerHandler = async ({ env, actor, now }) => {
+  const { storeId } = storeActor(actor), states = await hubOf(env, storeId).deviceStates(storeId)
+  const { results } = await env.DB.prepare('SELECT * FROM devices WHERE store_id = ? AND revoked_at IS NULL ORDER BY registered_at, device_id').bind(storeId).all<DeviceRow>()
+  return { status: 200, body: { devices: results.map(d => deviceView(d, states.find(s => s.device_id === d.device_id), now)) } }
+}
+
+/** 보낸 칸만 바꾼다. 점장은 키오스크를 멈추고 켜기만 한다 */
+export const updateDevice: WorkerHandler = async ({ env, actor, params, body, now }) => {
+  const me = storeActor(actor), { storeId } = me, d = await myDevice(env, storeId, params.deviceId!)
+  const { paused, ...names } = body as { label?: string; place?: string | null; terminalId?: string | null; paused?: boolean }
+  if (Object.keys(names).length && !(me.kind === 'STAFF' && me.role === 'OWNER')) fail('FORBIDDEN')
+  if (paused !== undefined && d.kind !== 'KIOSK') invalid('paused', '키오스크만 멈출 수 있어요')
+
+  const change: Record<string, string | number | null> = {}
+  if (names.label !== undefined) {
+    change.label = names.label.trim() || invalid('label', '이름을 적어 주세요')
+    await checkLabel(env, storeId, change.label, d.device_id)
+  }
+  if (names.place !== undefined) change.place = names.place?.trim() || null
+  if (names.terminalId !== undefined) change.terminal_id = names.terminalId?.trim() || null
+  if (paused !== undefined) change.paused = Number(paused)
+  /* 보낸 칸만 적는다. 점주가 이름을 고치는 사이 점장이 멈춰도 서로 지우지 않는다 */
+  const columns = Object.keys(change)
+  if (columns.length) {
+    await env.DB.prepare(`UPDATE devices SET ${columns.map(c => `${c} = ?`).join(', ')} WHERE device_id = ?`).bind(...Object.values(change), d.device_id).run()
+    await tellHub(env, me, 'storeChanged')
+  }
+  const states = await hubOf(env, storeId).deviceStates(storeId)
+  return { status: 200, body: deviceView(await myDevice(env, storeId, d.device_id), states.find(s => s.device_id === d.device_id), now) }
+}
+
+/** 잃어버린 기기를 끊는다. 토큰은 데이터베이스에서 막히고, 열려 있던 연결은 StoreHub 가 닫는다 */
+export const revokeDevice: WorkerHandler = async ({ env, actor, params, now }) => {
+  const me = storeActor(actor), d = await myDevice(env, me.storeId, params.deviceId!)
+  await env.DB.prepare('UPDATE devices SET revoked_at = ? WHERE device_id = ?').bind(now, d.device_id).run()
+  await tellHub(env, me, 'storeChanged')
+  return { status: 204 }
+}
+
+/** 번호표를 다시 뽑거나 화면 프로그램을 다시 켠다 */
+export const commandDevice: WorkerHandler = async ({ env, actor, params, body }) => {
+  const me = storeActor(actor), d = await myDevice(env, me.storeId, params.deviceId!), { type, orderId } = body as { type: 'REPRINT' | 'RESTART'; orderId?: string }
+  if (d.kind !== 'KIOSK') invalid('type', '키오스크에만 시킬 수 있어요')
+  if (type === 'REPRINT' && !orderId) invalid('orderId', '다시 뽑을 주문을 적어 주세요')
+  await tellHub(env, me, 'sendCommand', { deviceId: d.device_id, type, orderId: orderId ?? null })
+  return { status: 202 }
 }
 
 /* ── 직원 ── */

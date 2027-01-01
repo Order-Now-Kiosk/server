@@ -2,15 +2,18 @@
 // 요청을 한 번에 하나씩 처리하므로 두 사람이 동시에 눌러도 순서가 생긴다
 import { DurableObject } from 'cloudflare:workers'
 import type { Actor, DeviceActor } from '../auth/actor'
-import { readToken } from '../auth/token'
+import { readToken, type DeviceKind } from '../auth/token'
 import { isOn, type Env } from '../env'
 import type { Catalog, Stock } from '../generated/schema'
 import { ApiError, httpStatus } from '../lib/errors'
 import { SECOND } from '../lib/time'
 import { mockStaffJobs } from '../providers/mock-staff'
-import { HubContext, NeedCatalog, type HubRequest, type StoreConfig, type StoreSettings } from './context'
+import { planAccepting } from './accepting'
+import { HubContext, NeedCatalog, type HubHandler, type HubRequest, type StoreConfig, type StoreSettings } from './context'
+import type { DeviceStateRow } from './device'
 import { hubHandlers } from './handlers'
 import { nextJob } from './jobs'
+import { noticeHandlers } from './notice'
 import { recall, remember, type HubReply, type RequestKey } from './receipts'
 import { broadcast, noteOf, welcome } from './sockets'
 import { Sql } from './sql'
@@ -24,7 +27,12 @@ export interface HubCommand extends HubRequest {
   client: string
   /** 상태를 바꾸는 요청이면 있다 */
   idempotency: Omit<RequestKey, 'op'> | null
+  /** D1 을 막 바꿨다. 기억해 둔 매장 정보를 버리고 새로 읽는다 */
+  fresh?: boolean
 }
+
+interface StoreRow { store_id: string; name: string; branch: string; business_no: string; settings: string; catalog_version: number; layout_version: number }
+interface DeviceRow { device_id: string; kind: DeviceKind; label: string; paused: number }
 
 /** 매장 설정을 D1 에서 다시 읽기까지 */
 const CONFIG_MS = 10 * SECOND
@@ -40,6 +48,9 @@ export class StoreHub extends DurableObject<Env> {
   private readonly sql: Sql
   private readonly catalogs = new Map<number, Catalog>()
   private config: { value: StoreConfig; readAt: number } | null = null
+  /** 매장 정보를 읽기 시작한 차례와, 지금 기억하는 것의 차례 */
+  private reads = 0
+  private kept = 0
   /** 맞춰 둔 알람. 없으면 null */
   private alarmAt: number | null = null
   /** 밀린 일에서 오류가 났다. 이때까지 쉰다 */
@@ -58,7 +69,8 @@ export class StoreHub extends DurableObject<Env> {
   /* ── 밖에서 부르는 것 ── */
   /** API 하나를 한다 */
   async run(c: HubCommand): Promise<HubReply> {
-    const store = await this.open(c.storeId)
+    const store = await this.open(c.storeId, c.fresh)
+    if (c.fresh) this.closeRevoked(store)
     return this.withCatalogs(() => {
       this.doOverdueJobs(store)
       try {
@@ -71,6 +83,12 @@ export class StoreHub extends DurableObject<Env> {
   /** 이 지점의 것인지. 주소에 지점이 없는 요청이 어느 지점 것인지 찾을 때 쓴다 */
   owns(params: Record<string, string>): boolean {
     return OWNED.some(([name, table, column]) => params[name] !== undefined && this.sql.one(`SELECT 1 FROM ${table} WHERE ${column} = ?`, params[name]) !== null)
+  }
+  /** 기기들이 마지막으로 알려 온 상태 */
+  async deviceStates(storeId: string): Promise<DeviceStateRow[]> {
+    this.doOverdueJobs(await this.open(storeId))
+    this.afterChange()
+    return this.sql.all<DeviceStateRow>('SELECT * FROM device_state')
   }
   /** 지금 품절인 것 */
   async soldOut(storeId: string): Promise<Stock[]> {
@@ -101,7 +119,7 @@ export class StoreHub extends DurableObject<Env> {
   }
   private handle(x: HubContext, c: HubCommand): HubReply {
     try {
-      const [status, body] = hubHandlers[c.op]!(x, c)
+      const handler = hubHandlers[c.op] ?? (noticeHandlers as Record<string, HubHandler>)[c.op]!, [status, body] = handler(x, c)
       return { status, body }
     } catch (e) {
       /* 오류로 답하지만 바꾼 것은 남긴다. 예: 값이 올라서 장바구니를 새 값으로 다시 매겼다 */
@@ -141,7 +159,7 @@ export class StoreHub extends DurableObject<Env> {
   }
   override async alarm(): Promise<void> {
     this.alarmAt = null
-    const storeId = this.meta('storeId')
+    const storeId = this.sql.meta('storeId')
     if (!storeId) return
     try {
       this.doOverdueJobs(await this.open(storeId))
@@ -171,6 +189,12 @@ export class StoreHub extends DurableObject<Env> {
   }
 
   /* ── 실시간 연결 ── */
+  /** 끊은 기기의 연결을 닫는다 */
+  private closeRevoked(store: StoreConfig): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState === WebSocket.OPEN && !store.devices.some(d => d.deviceId === noteOf(ws).deviceId)) ws.close(CLOSE_EXPIRED, 'DEVICE_REVOKED')
+    }
+  }
   /** 우리 Worker 가 토큰을 확인하고 넘긴 WebSocket 연결만 온다 */
   override async fetch(request: Request): Promise<Response> {
     const { actor, storeId, after } = JSON.parse(decodeURIComponent(request.headers.get(SOCKET_HEADER)!)) as SocketRequest
@@ -211,40 +235,41 @@ export class StoreHub extends DurableObject<Env> {
   private createTables(): void {
     this.ctx.storage.transactionSync(() => {
       this.sql.run('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
-      const done = Number(this.meta('tables') ?? 0)
+      const done = Number(this.sql.meta('tables') ?? 0)
       for (const tables of MIGRATIONS.slice(done)) this.sql.run(tables)
-      if (done < MIGRATIONS.length) this.setMeta('tables', String(MIGRATIONS.length))
+      if (done < MIGRATIONS.length) this.sql.setMeta('tables', String(MIGRATIONS.length))
     })
   }
-  private meta(key: string): string | null {
-    return this.sql.one<{ value: string }>('SELECT value FROM meta WHERE key = ?', key)?.value ?? null
-  }
-  private setMeta(key: string, value: string): void {
-    this.sql.run('INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2', key, value)
-  }
   /** 매장 설정을 읽는다 */
-  private async open(storeId: string): Promise<StoreConfig> {
-    if (this.config && Date.now() - this.config.readAt < CONFIG_MS) return this.config.value
-    const old = this.config?.value
-    const s = await this.env.DB.prepare('SELECT * FROM stores WHERE store_id = ?').bind(storeId)
-      .first<{ store_id: string; name: string; branch: string; business_no: string; settings: string; catalog_version: number; layout_version: number }>()
-      .catch((e: unknown) => {
-        /* 진행 중인 주문은 D1 이 잠깐 안 돼도 이어 간다 */
-        if (old) return null
-        throw e
-      })
+  private async open(storeId: string, fresh = false): Promise<StoreConfig> {
+    if (!fresh && this.config && Date.now() - this.config.readAt < CONFIG_MS) return this.config.value
+    const old = this.config?.value, turn = ++this.reads
+    const [s, devices] = await this.env.DB.batch<unknown>([
+      this.env.DB.prepare('SELECT * FROM stores WHERE store_id = ?').bind(storeId),
+      this.env.DB.prepare('SELECT device_id, kind, label, paused FROM devices WHERE store_id = ? AND revoked_at IS NULL ORDER BY registered_at, device_id').bind(storeId),
+    ]).then(([a, b]) => [a!.results[0] as StoreRow | undefined, b!.results as DeviceRow[]] as const, (e: unknown) => {
+      /* 진행 중인 주문은 D1 이 잠깐 안 돼도 이어 간다 */
+      if (old) return [undefined, []] as const
+      throw e
+    })
     if (!s && old) return old
     if (!s) throw new Error(`없는 매장입니다: ${storeId}`)
-    if (this.meta('storeId') !== storeId) this.setMeta('storeId', storeId)
+    if (this.sql.meta('storeId') !== storeId) this.sql.setMeta('storeId', storeId)
     const value: StoreConfig = {
       storeId, name: s.name, branch: s.branch, businessNo: s.business_no, settings: JSON.parse(s.settings) as StoreSettings,
       catalogVersion: s.catalog_version, layoutVersion: s.layout_version,
+      devices: devices.map(d => ({ deviceId: d.device_id, kind: d.kind, label: d.label, paused: !!d.paused })),
     }
-    this.config = { value, readAt: Date.now() }
+    /* 나중에 읽기 시작한 쪽이 새것이다. 늦게 끝난 옛것으로 덮어쓰지 않는다 */
+    if (turn > this.kept) {
+      this.kept = turn
+      this.config = { value, readAt: Date.now() }
+    }
+    if (this.sql.meta('acceptingAt') === null) planAccepting(this.sql, value.settings, Date.now())
     return value
   }
   private async loadCatalog(version: number): Promise<void> {
-    const storeId = this.meta('storeId')
+    const storeId = this.sql.meta('storeId')
     const row = await this.env.DB.prepare('SELECT body FROM catalog_versions WHERE store_id = ? AND version = ?').bind(storeId, version).first<{ body: string }>()
     if (!row) throw new Error(`없는 메뉴판입니다: ${storeId} ${version}`)
     /* 오래된 판은 메모리에서 내린다. 필요하면 다시 읽는다 */

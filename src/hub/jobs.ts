@@ -1,5 +1,6 @@
 // 시간이 지나면 저절로 일어나는 일. 할 때를 저장된 시각에서 셈하므로, StoreHub 가 잠들었다 깨도 밀린 것을 차례로 한다
 import { DAY, HOUR, SECOND } from '../lib/time'
+import { tellAccepting } from './accepting'
 import type { HubContext } from './context'
 import { OFFLINE_MS, setProblem, type DeviceStateRow } from './device'
 import { nudgeStaff } from './order'
@@ -44,6 +45,11 @@ const jobs: NextJob[] = [
   sql => {
     const d = sql.one<DeviceStateRow>("SELECT * FROM device_state WHERE problem <> 'OFFLINE' ORDER BY last_seen_at LIMIT 1")
     return d && { at: d.last_seen_at + OFFLINE_MS, run: x => setProblem(x, d, 'OFFLINE') }
+  },
+  /* 여는 때나 닫는 때가 됐다 */
+  sql => {
+    const at = sql.meta('acceptingAt')
+    return at ? { at: Number(at), run: tellAccepting } : null
   },
   /* 오래된 기록을 지운다: 알림 3일, 같은 요청 기억 24시간. 한 시간에 한 번만 몰아서 한다 */
   sql => {
