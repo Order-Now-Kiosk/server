@@ -125,3 +125,16 @@ describe('남의 것은 보이지 않는다', () => {
   })
 })
 
+describe('요청의 모양', () => {
+  it('어느 칸이 틀렸는지 알려 준다', async () => {
+    const k = await kiosk(), fields = async (...a: Parameters<Caller['raw']>) => (await k.fails('INVALID_REQUEST', ...a)).errors!.map(e => e.field)
+    expect(await fields('POST', '/v1/sessions', { storeId: 'coffee', channel: 'TV', more: 1 })).toEqual(['channel', 'more'])
+    expect(await fields('POST', '/v1/sessions', { storeId: 'coffee', channel: 'KIOSK' }, { key: 'short' })).toEqual(['Idempotency-Key'])
+    expect(await fields('POST', '/v1/sessions', { storeId: 'coffee', channel: 'KIOSK' }, { headers: { 'x-client': 'me' } })).toEqual(['X-Client'])
+    expect(await fields('GET', '/v1/stores/coffee/catalog?version=new')).toEqual(['version'])
+    await k.fails('NOT_FOUND', 'GET', '/v1/stores/coffee/catalog?version=99999')
+    await k.fails('UPGRADE_REQUIRED', 'POST', '/v1/sessions', { storeId: 'coffee', channel: 'KIOSK' }, { headers: { 'x-client': 'kiosk/0.9.0' } })
+    const s = await start(k), cart = await k.call<Cart>('GET', `/v1/carts/${s.cartId}`)
+    expect(cart.lines).toEqual([])
+  })
+})
