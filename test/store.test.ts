@@ -210,3 +210,16 @@ it('문을 닫으면 새 손님을 받지 않고 다음에 여는 때를 알려 
   expect(await beat()).toEqual({ open: false, reason: 'STORE_PAUSED', nextOpenAt: null })
 })
 
+describe('브라우저에서 부르기', () => {
+  const call = (path: string, init?: RequestInit) => exports.default.fetch(`https://api.test${path}`, init)
+  it('다른 주소의 화면이 부를 수 있다', async () => {
+    const r = await call('/v1/sessions', { method: 'OPTIONS', headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,idempotency-key,x-client,content-type' } })
+    expect(r.status).toBe(204)
+    expect(r.headers.get('access-control-allow-origin')).toBe('*')
+    expect(r.headers.get('access-control-allow-headers')!.toLowerCase()).toContain('idempotency-key')
+    const error = await call('/v1/stores/coffee/stock', { headers: { origin: 'http://localhost:5173', 'x-client': 'kiosk/1.0.0' } })
+    expect(error.status).toBe(401)
+    expect(error.headers.get('access-control-allow-origin')).toBe('*')
+  })
+})
+
