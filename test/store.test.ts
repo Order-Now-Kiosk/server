@@ -190,3 +190,23 @@ describe('도움 요청', () => {
   })
 })
 
+it('문을 닫으면 새 손님을 받지 않고 다음에 여는 때를 알려 준다', async () => {
+  const k = await kiosk('burger'), set = async (change: object) => {
+    await env.DB.prepare("UPDATE stores SET settings = json_patch(settings, ?) WHERE store_id = 'burger'").bind(JSON.stringify(change)).run()
+    vi.setSystemTime(Date.now() + 11 * SECOND)
+  }
+  const beat = async () => (await k.call<any>('POST', `/v1/devices/${k.id}/heartbeat`, { appVersion: '1.0.0' })).accepting
+  vi.setSystemTime(Date.parse('2027-03-01T14:30:00Z')) // 월요일 밤 11시 반
+  await k.login()
+  const week = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(d => [d, [['09:00', '22:00']]]))
+  await set({ hours: week })
+  expect(await beat()).toEqual({ open: false, reason: 'OUT_OF_HOURS', nextOpenAt: '2027-03-02T00:00:00.000Z' })
+  await k.fails('STORE_CLOSED', 'POST', '/v1/sessions', { storeId: 'burger', channel: 'KIOSK' })
+  await set({ hours: { ...week, mon: [['18:00', '02:00']] } })
+  expect(await beat()).toMatchObject({ open: true })
+  await set({ closedDates: ['2027-03-01'] })
+  expect(await beat()).toEqual({ open: false, reason: 'CLOSED_DATE', nextOpenAt: '2027-03-02T00:00:00.000Z' })
+  await set({ paused: true })
+  expect(await beat()).toEqual({ open: false, reason: 'STORE_PAUSED', nextOpenAt: null })
+})
+
