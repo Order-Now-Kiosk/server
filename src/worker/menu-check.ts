@@ -58,7 +58,7 @@ function choiceProblems(at: string, item: Item, groups: Map<string, OptionGroup>
   })
 }
 
-export function menuProblems(m: Menu, photos: ReadonlySet<string>): FieldError[] {
+export function menuProblems(m: Menu, photos: { has(photoId: string): boolean }): FieldError[] {
   const items = byId(m.items, i => i.itemId), groups = byId(m.groups, g => g.groupId), out: FieldError[] = []
   const photo = (field: string, id: string | null | undefined) => { if (id != null && !photos.has(id)) out.push(problem(field, 'NOT_FOUND', '아직 쓸 수 없는 사진이에요')) }
   const when = (at: string, conditions: VisibleWhen | undefined) => conditions?.forEach((w, n) => {

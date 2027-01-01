@@ -68,6 +68,7 @@ async function storeOf(env: Env, params: Record<string, string>, mine: string[])
   const ask = (table: string, column: string, id: string) => env.DB.prepare(`SELECT store_id FROM ${table} WHERE ${column} = ?`).bind(id).first<string>('store_id')
   if (params.deviceId) return ask('devices', 'device_id', params.deviceId)
   if (params.staffId) return ask('staff_members', 'staff_id', params.staffId)
+  if (params.photoId) return ask('photos', 'photo_id', params.photoId)
   /* 주문처럼 StoreHub 에만 있는 것. 일하는 지점이 여럿이면 지점마다 물어본다 */
   if (mine.length <= 1) return mine[0] ?? null
   const found = await Promise.all(mine.map(storeId => hubOf(env, storeId).owns(params)))

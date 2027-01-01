@@ -23,6 +23,7 @@ import { getLayoutDraft, listLayouts, publishLayout, restoreLayout, saveLayoutDr
 import { getCatalog, getLayout } from './worker/menu'
 import { getCatalogDraft, publishCatalog, saveAlternatives, saveCategories, saveItem, saveOptionGroup } from './worker/menu-draft'
 import { once } from './worker/once'
+import { finishPhotoUpload, getPhoto, receiveFile, sendFile, startPhotoUpload } from './worker/photos'
 import { getSettings, saveSettings } from './worker/settings'
 
 export { StoreHub } from './hub/store-hub'
@@ -34,6 +35,7 @@ const workerHandlers: Record<string, WorkerHandler> = {
   getSettings, saveSettings, getCatalog, getLayout,
   getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, publishCatalog,
   getLayoutDraft, saveLayoutDraft, publishLayout, listLayouts, restoreLayout,
+  startPhotoUpload, finishPhotoUpload, getPhoto,
 }
 
 type App = { Bindings: Env; Variables: { requestId: string; op?: string; code?: string } }
@@ -79,6 +81,13 @@ app.use(cors({
   exposeHeaders: ['etag', 'x-ordernow-note'],
   maxAge: 86400,
 }))
+/* ── 사진 파일. 본문이 5MB 까지라 아래의 64KB 제한보다 먼저 둔다 ── */
+app.put('/uploads/:photoId', c => {
+  c.set('op', 'uploadPhoto')
+  return receiveFile(c.env, c.req)
+})
+app.get('/photos/:name', c => sendFile(c.env, c.req.param('name')))
+
 app.use(bodyLimit({ maxSize: 64 * 1024, onError: c => errorAnswer(c as Ctx, new ApiError('INVALID_REQUEST', { errors: [{ field: '', code: 'INVALID_REQUEST', message: '본문이 너무 커요' }] })) }))
 
 app.get('/', c => c.text(`Order Now 서버입니다.${isOn(c.env.DEMO) ? ' API 문서는 /docs 에 있습니다.' : ''}`))
@@ -101,7 +110,7 @@ async function answer(c: Ctx, op: Operation): Promise<Response> {
   /* PIN 처럼 몇 자리 안 되는 것도 들어 있으므로 비밀 값과 섞어 줄인다 */
   const mark = key === null ? '' : await keyedHash(env.PIN_SECRET, stableJson([params, query, body, revision]))
   if (handler) {
-    const work = () => handler({ env, actor, params, query, body, key, revision, ip: c.req.header('cf-connecting-ip') ?? '', now })
+    const work = () => handler({ env, actor, params, query, body, key, revision, ip: c.req.header('cf-connecting-ip') ?? '', origin: new URL(c.req.url).origin, later: w => c.executionCtx.waitUntil(w), now })
     /* 토큰 없이 부르는 것(로그인, 기기 등록)은 두 번 오는 것을 스스로 가린다 */
     result = key === null || !actor ? await work() : await once(env, { actorId: actor.id, op: op.id, key, mark }, now, work)
   } else {
