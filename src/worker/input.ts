@@ -4,7 +4,7 @@ import { contract, type Operation } from '../lib/contract'
 import { fail } from '../lib/errors'
 import { check, coerce, type FieldError } from '../lib/validate'
 
-/** 가린 카드번호. 앞 여섯 자리와 뒤 네 자리까지만 보이고 그 사이는 가렸다 */
+/** 가린 카드번호. 앞 여섯 자리와 뒤 네 자리까지만 보이고 그 사이는 가렸다. 모르면 null 이고 빈 글자는 안 된다 */
 const MASKED_CARD = /^\d{0,6}[*xX●•]{4,}[\d*xX●•]{0,4}$/
 
 export interface Input { query: Record<string, unknown>; body: unknown; key: string | null; client: string }
@@ -42,7 +42,7 @@ export async function readInput(c: Context, op: Operation, params: Record<string
     if (op.id === 'changeCart' && (body as { actionId: string }).actionId !== key) no('Idempotency-Key', 'actionId 와 같은 값이어야 해요')
     /* 전체 카드번호는 저장하기 전에, 요청을 기억하기도 전에 거절한다 */
     const pan = op.id === 'reportPaymentResult' ? (body as { maskedPan?: string | null }).maskedPan : null
-    if (pan && !MASKED_CARD.test(pan.replace(/[- ]/g, ''))) no('maskedPan', '가린 카드번호만 받아요')
+    if (pan != null && !MASKED_CARD.test(pan.replace(/[- ]/g, ''))) no('maskedPan', '가린 카드번호만 받아요')
   }
   if (errors.length) fail('INVALID_REQUEST', { errors: errors.slice(0, 20) })
   return { query, body, key, client: c.req.header('x-client') ?? '' }
