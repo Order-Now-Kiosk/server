@@ -45,6 +45,20 @@ const jobs: NextJob[] = [
     const d = sql.one<DeviceStateRow>("SELECT * FROM device_state WHERE problem <> 'OFFLINE' ORDER BY last_seen_at LIMIT 1")
     return d && { at: d.last_seen_at + OFFLINE_MS, run: x => setProblem(x, d, 'OFFLINE') }
   },
+  /* 오래된 기록을 지운다: 알림 3일, 같은 요청 기억 24시간. 한 시간에 한 번만 몰아서 한다 */
+  sql => {
+    const event = sql.one<{ at: number }>('SELECT at FROM events WHERE seq < (SELECT MAX(seq) FROM events) ORDER BY seq LIMIT 1')
+    const receipt = sql.one<{ created_at: number }>('SELECT created_at FROM command_receipts ORDER BY created_at LIMIT 1')
+    if (!event && !receipt) return null
+    return {
+      at: Math.min(event ? event.at + KEEP_EVENTS : Infinity, receipt ? receipt.created_at + KEEP_RECEIPTS : Infinity) + HOUR,
+      run: x => {
+        /* 마지막 알림은 남긴다. 다음 번호(seq)와 이어지는지 볼 때 쓴다 */
+        x.sql.run('DELETE FROM events WHERE at <= ? AND seq < (SELECT MAX(seq) FROM events)', x.now - KEEP_EVENTS)
+        x.sql.run('DELETE FROM command_receipts WHERE created_at <= ?', x.now - KEEP_RECEIPTS)
+      },
+    }
+  },
 ]
 
 /** 다음에 할 일. more 는 모의 직원처럼 더 넣는 일 */
