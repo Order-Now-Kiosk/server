@@ -77,3 +77,15 @@ describe('담기', () => {
   })
 })
 
+describe('주문 만들기', () => {
+  it('같은 장바구니로 다시 누르면 같은 주문을 준다', async () => {
+    const k = await kiosk(), { session, cart, order } = await ordered(k)
+    const again = await k.raw<Order>('POST', '/v1/orders', orderBody(session, cart))
+    expect(again.status).toBe(200)
+    expect(again.body.orderId).toBe(order.orderId)
+    const dineIn = await k.raw<Order>('POST', '/v1/orders', { ...orderBody(session, cart), fulfillment: 'DINE_IN' })
+    expect(dineIn.status).toBe(201)
+    expect(await k.call('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ status: 'CANCELLED' })
+  })
+
+})
