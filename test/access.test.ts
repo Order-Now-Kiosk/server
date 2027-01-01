@@ -55,5 +55,18 @@ describe('기기 토큰', () => {
     await k.fails('DEVICE_REVOKED', 'POST', '/v1/devices/dev_00000000000000000000000000/token', good)
   })
 
+  it('15분이 지나면 끝나고, 고친 토큰은 통하지 않는다', async () => {
+    const k = await kiosk(), token = k.token!, [head, body, mark] = token.split('.') as [string, string, string]
+    const claims = JSON.parse(atob(body.replaceAll('-', '+').replaceAll('_', '/')))
+    const forged = btoa(JSON.stringify({ ...claims, storeId: 'burger' })).replace(/=+$/, '')
+    for (const bad of ['', 'abc', `${head}.${forged}.${mark}`, `${head}.${body}.`, `${btoa('{"alg":"none"}')}.${body}.`]) {
+      await new Caller(bad).fails('UNAUTHENTICATED', 'GET', '/v1/stores/coffee/stock')
+    }
+    vi.setSystemTime(Date.now() + 15 * MINUTE + 1000)
+    await k.fails('UNAUTHENTICATED', 'GET', '/v1/stores/coffee/stock')
+    await k.login()
+    await k.call('GET', '/v1/stores/coffee/stock')
+  })
+
 })
 
