@@ -125,7 +125,7 @@ CREATE TABLE payment_conflicts (
   conflict_id     TEXT PRIMARY KEY,
   order_id        TEXT NOT NULL,
   attempt_id      TEXT NOT NULL,
-  kind            TEXT NOT NULL,             -- DUPLICATE_TX, LATE_APPROVAL, AMOUNT_MISMATCH
+  kind            TEXT NOT NULL,             -- DUPLICATE_TX, LATE_APPROVAL, TERMINAL_MISMATCH, AMOUNT_MISMATCH
   amount_won      INTEGER NOT NULL,
   terminal_id     TEXT NOT NULL,
   terminal_tx_id  TEXT,
