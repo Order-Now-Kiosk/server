@@ -21,5 +21,16 @@ describe('담기', () => {
     expect(one).toMatchObject({ totalWon: 8000, itemCount: 2, revision: 2, lastChange: { addedQuantity: 2 } })
   })
 
+  it('고를 수 없는 것은 까닭을 알려 주고 아무것도 바꾸지 않는다', async () => {
+    const { k, cart } = await open()
+    const add = (line: object) => ({ op: 'ADD' as const, lines: [AMERICANO, { ...AMERICANO, ...line }] })
+    expect((await changeFails(k, 'OPTION_REQUIRED', cart, add({ options: { size: ['m'] } }))).errors).toMatchObject([{ field: 'lines[1].options.temp' }])
+    await changeFails(k, 'OPTION_UNAVAILABLE', cart, add({ options: { temp: ['lava'], size: ['m'] } }))
+    await changeFails(k, 'NOT_FOUND', cart, add({ itemId: 'nothing' }))
+    await changeFails(k, 'INVALID_REQUEST', cart, add({ quantity: 21 }))
+    await changeFails(k, 'QUANTITY_LIMIT', cart, { op: 'ADD', lines: [{ ...AMERICANO, quantity: 15 }, { ...AMERICANO, quantity: 15 }] })
+    expect(await k.call('GET', `/v1/carts/${cart.cartId}`)).toMatchObject({ revision: 1, lines: [] })
+  })
+
 })
 
