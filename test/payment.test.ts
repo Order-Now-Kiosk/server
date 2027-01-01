@@ -177,3 +177,10 @@ describe('카드를 대기 전', () => {
   })
 })
 
+it('자리로 가져다 달라고 하면 나왔을 때도 받을 곳이 그 자리다', async () => {
+  const k = await kiosk(), { order } = await paid(k)
+  expect((await callStaff(k, { kind: 'BRING', step: 'DONE', orderId: order.orderId, itemCount: 1 })).status).toBe(201)
+  await hub().run({ storeId: 'coffee', op: 'acceptOrder', actor: { kind: 'DEVICE', id: newId('dev', 0), storeId: 'coffee', deviceKind: 'STAFF_TABLET', label: '', terminalId: null, paused: false, exp: 0 },
+    client: 'manager/1.0.0', params: { orderId: order.orderId }, query: {}, body: {}, idempotency: null })
+  expect((await k.call<Order>('GET', `/v1/orders/${order.orderId}`)).ticket!.counter).toBe(`${k.label} 옆`)
+})
