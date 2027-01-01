@@ -115,6 +115,36 @@ export class StoreHub extends DurableObject<Env> {
     }
   }
 
+  /* ── 시간이 지나면 하는 일 ── */
+  private nextJob() {
+    return nextJob(this.sql, isOn(this.env.MOCK_STAFF) ? mockStaffJobs : [])
+  }
+  private doOverdueJobs(store: StoreConfig): void {
+    if (Date.now() < this.jobsRestUntil) return
+    try {
+      for (let i = 0; i < MAX_JOBS; i++) {
+        const job = this.nextJob()
+        if (!job || job.at > Date.now()) return
+        this.ctx.storage.transactionSync(() => job.run(new HubContext(this.sql, store, this.catalogs, job.at, null, '')))
+      }
+    } catch (e) {
+      /* 밀린 일 하나가 잘못됐다고 매장 전체가 주문을 못 받으면 안 된다. 적어 두고 조금 뒤에 다시 한다 */
+      console.error(JSON.stringify({ storeId: store.storeId, error: 'job failed', detail: e instanceof Error ? e.stack : String(e) }))
+      this.jobsRestUntil = Date.now() + RETRY_MS
+    }
+  }
+  override async alarm(): Promise<void> {
+    this.alarmAt = null
+    const storeId = this.meta('storeId')
+    if (!storeId) return
+    try {
+      this.doOverdueJobs(await this.open(storeId))
+    } catch (e) {
+      console.error(JSON.stringify({ storeId, error: 'alarm failed', detail: String(e) }))
+      this.jobsRestUntil = Date.now() + RETRY_MS
+    }
+    this.afterChange()
+  }
   /* ── 준비 ── */
   private createTables(): void {
     this.ctx.storage.transactionSync(() => {
