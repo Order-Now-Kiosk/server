@@ -32,5 +32,13 @@ describe('같은 요청이 여러 번 온다', () => {
     expect(await conflicts()).toEqual([])
   })
 
+  it('키가 다른 결제 요청 열 개가 동시에 와도 하나만 시작된다', async () => {
+    const k = await kiosk(), { order } = await ordered(k)
+    const replies = await ten(() => k.raw('POST', `/v1/orders/${order.orderId}/payments`, { method: 'TERMINAL_CARD', expectedAmountWon: order.totalWon }))
+    expect(replies.filter(r => r.status === 202)).toHaveLength(1)
+    expect(replies.filter(r => r.status === 409)).toHaveLength(9)
+    expect(await attemptsOf(order)).toHaveLength(1)
+  })
+
 })
 
