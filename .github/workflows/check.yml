@@ -1,0 +1,25 @@
+name: 테스트
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  # 같은 PR 에 새로 올리면 앞의 것은 멈춘다. main 과 dev 는 끝까지 돌린다
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: 계약, 타입, 테스트
+        run: npm run check
+      - name: 계약에서 만든 파일을 함께 올렸는지
+        run: git diff --exit-code --stat
