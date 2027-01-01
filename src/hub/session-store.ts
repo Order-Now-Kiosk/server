@@ -1,0 +1,16 @@
+import type { HubContext } from './context'
+
+export interface SessionRow {
+  session_id: string; cart_id: string; channel: 'KIOSK' | 'APP'; device_id: string | null; catalog_version: number; layout_version: number
+  status: 'ACTIVE' | 'ENDED' | 'EXPIRED'; created_at: number; last_active_at: number
+}
+
+export const findSession = (x: HubContext, sessionId: string) => x.sql.one<SessionRow>('SELECT * FROM sessions WHERE session_id = ?', sessionId)
+export function sessionOf(x: HubContext, sessionId: string): SessionRow {
+  const s = findSession(x, sessionId)
+  if (!s) throw new Error(`세션이 없습니다: ${sessionId}`)
+  return s
+}
+/** 손님이 쓰고 있다. 30분을 다시 센다 */
+export const touch = (x: HubContext, sessionId: string) =>
+  x.sql.run("UPDATE sessions SET last_active_at = ? WHERE session_id = ? AND status = 'ACTIVE'", x.now, sessionId)
