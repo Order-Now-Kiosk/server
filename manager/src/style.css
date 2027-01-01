@@ -352,41 +352,21 @@ section.row {
   top: 20px;
 }
 .screen {
+  position: relative;
+  width: min(100%, 38dvh, 400px);
   margin: auto;
-  width: min(100%, 360px);
-  border: 7px solid #1f252c;
-  border-radius: 14px;
+  aspect-ratio: 9/16;
+  border-radius: 10px;
   overflow: hidden;
-  text-align: center;
-  font-size: 0.85rem;
+  box-shadow: 0 0 0 5px #1f252c;
 }
-.screen > div {
-  padding: 14px;
-}
-.screen .menu {
+.preview-fields {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px 8px;
-  font-size: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
-.screen .menu div {
-  display: grid;
-  justify-items: center;
-}
-.screen .banner b {
-  font-size: 1.1rem;
-}
-.screen.list .menu {
-  grid-template-columns: 1fr;
-}
-.screen.list .menu div {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.screen.side .menu {
-  border-left: 44px solid #edf1f6;
-  grid-template-columns: repeat(2, 1fr);
+.preview-fields label {
+  min-width: 0;
 }
 .grip {
   touch-action: none;
@@ -502,9 +482,7 @@ section.row {
   .search select {
     max-width: 8rem;
   }
-  .screen .menu {
-    gap: 9px 4px;
-  }
+
   .item .open {
     display: grid;
     grid-template-columns: 40px 1fr;

@@ -156,6 +156,49 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await go("화면 꾸미기");
   await p.locator(".screen").waitFor();
   await shot("editor");
+  const screen = p.locator(".screen");
+  const tpl = p.getByRole("combobox", { name: "메뉴 배치", exact: true });
+  const initial = await tpl.inputValue();
+  const mode = p.getByRole("combobox", { name: "글자 크기", exact: true });
+  await tpl.selectOption("top");
+  await expect(screen.locator(".tabs button").first()).toBeVisible();
+  await screen.locator(".tabs button").nth(1).click();
+  await expect(screen.locator(".tabs button").nth(1)).toHaveClass("on");
+  for (const [name, cols] of [
+    ["top", 4],
+    ["side", 3],
+    ["list", 1],
+  ] as const) {
+    await tpl.selectOption(name);
+    await expect(screen.locator("#grid")).toHaveCSS(
+      "grid-template-columns",
+      new RegExp("^([^ ]+ ){" + (cols - 1) + "}[^ ]+$"),
+    );
+    await screen.screenshot({ path: ".local/menu-" + name + ".png" });
+  }
+  await tpl.selectOption(initial);
+  for (const level of ["2", "3", "4", "1"]) {
+    await mode.selectOption(level);
+    await expect(screen.locator(".l" + level)).toHaveCount(1);
+    await expect(screen.locator("#grid button").first()).toBeVisible();
+    if (level === "4") {
+      await screen.locator("#pager button").last().click();
+      await expect(screen.locator("#pager button").first()).toBeEnabled();
+    }
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+  await screen
+    .locator(".util [type=button]")
+    .filter({ hasText: "화면 낮추기" })
+    .click();
+  await expect(screen.locator(".k.low")).toHaveCount(1);
+  await expect(screen.locator(".banner")).toHaveCount(0);
+  await screen.getByRole("button", { name: "원래대로" }).click();
+  await screen.getByRole("button", { name: "검은 바탕" }).click();
+  await expect(screen.locator(".k.hc")).toHaveCount(1);
+  await screen.getByRole("button", { name: "검은 바탕" }).click();
+  await shot("mobile-preview");
+  await p.setViewportSize({ width: 1440, height: 930 });
   await click("안내 문구 추가");
   await p.getByLabel("문구", { exact: true }).last().fill("테스트 안내");
   await click("초안 저장");

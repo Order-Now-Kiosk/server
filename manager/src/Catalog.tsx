@@ -1,3 +1,4 @@
+import { Preview } from "./kiosk/Preview";
 import { Thumb, PhotoEditor } from "./PhotoEditor";
 import { Options } from "./Options";
 import { useState } from "react";
@@ -567,6 +568,8 @@ function SortRow({
 export function Editor() {
   const draft = useData("layout", (a) => a.layout()),
     catalog = useData("catalog", (a) => a.catalog()),
+    stock = useData("stock", (a) => a.stock()),
+    settings = useData("settings", (a) => a.settings()),
     save = useSave();
   const [editing, set] = useState<Model["LayoutDraft"]>();
   if (!draft.data || !catalog.data) return <Wait list={[draft, catalog]} />;
@@ -629,41 +632,18 @@ export function Editor() {
         </p>
       ))}
       <div className="grid2">
-        <section className="preview">
-          <h2>메뉴 화면 미리보기</h2>
-          <div className={"screen " + l.tpl}>
-            <div style={{ background: l.color, color: "white" }}>
-              {catalog.data.name} · {catalog.data.branch}
-            </div>
-            {l.blocks.map((b) => (
-              <div
-                key={b.id}
-                className={b.type}
-                style={
-                  b.type === "banner"
-                    ? { background: b.bg, color: "white" }
-                    : {}
-                }
-              >
-                {b.type === "menu" ? (
-                  items.slice(0, 9).map((i) => (
-                    <div key={i.itemId}>
-                      <Thumb id={i.photoId} />
-                      <b>{i.name}</b>
-                      {won(i.priceWon)}
-                    </div>
-                  ))
-                ) : (
-                  <>
-                    <b>{b.title}</b>
-                    {b.type === "banner" && <p>{b.desc}</p>}
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-          <small>블록과 색상을 확인하는 축소 예시예요.</small>
-        </section>
+        <Preview
+          catalog={catalog.data}
+          layout={l}
+          sold={
+            new Set(
+              (stock.data?.stock ?? catalog.data.stock ?? [])
+                .filter((x) => x.soldOut)
+                .map((x) => x.targetKey),
+            )
+          }
+          voice={settings.data?.flags.voice ?? false}
+        />
         <section>
           <h2>화면 배치</h2>
           <label>
