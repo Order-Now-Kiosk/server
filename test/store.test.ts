@@ -234,5 +234,8 @@ describe('브라우저에서 부르기', () => {
     expect(refund.headers.get('x-ordernow-note')).toBe('not-implemented-yet; refundOrder')
     expect((await call('/nowhere')).status).toBe(404)
   })
+  it('안내 파일로 키오스크가 스스로 등록할 번호를 준다', async () => {
+    expect(await (await call('/ordernow.json')).json()).toMatchObject({ api: 'ordernow', transport: 'http', demo: { registrationCodes: { coffee: '11111111' } } })
+  })
 })
 
