@@ -25,3 +25,12 @@ it('접수, 나왔어요, 가져가기를 차례로 한다', async () => {
   expect(await now()).toMatchObject({ status: 'PICKED_UP' })
 })
 
+it('현금을 받고, 부르면 온다', async () => {
+  const k = await kiosk(), { order } = await ordered(k), attempt = await pay(k, order, 'CASH'), help = await callStaff(k), feed = await k.listen('coffee')
+  await pass(4 * SECOND)
+  await feed.waitFor('help.changed', e => e.data.kind === 'HELP' && (e.data as HelpRequest).assigneeName === '김직원')
+  await pass(4 * SECOND)
+  expect(await k.call('GET', `/v1/orders/${order.orderId}/payments/${attempt.attemptId}`)).toMatchObject({ status: 'SUCCEEDED' })
+  await pass(4 * SECOND)
+  await feed.waitFor('help.changed', e => e.entityId === help.body.helpId && e.data.status === 'DONE')
+})
