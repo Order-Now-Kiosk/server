@@ -66,6 +66,13 @@ export class StoreHub extends DurableObject<Env> {
       }
     })
   }
+  /** 지금 품절인 것 */
+  async soldOut(storeId: string): Promise<Stock[]> {
+    this.doOverdueJobs(await this.open(storeId))
+    this.afterChange()
+    return soldOutList(this.sql)
+  }
+
   /* ── 요청 하나 ── */
   private execute(store: StoreConfig, c: HubCommand): HubReply {
     const x = new HubContext(this.sql, store, this.catalogs, Date.now(), c.actor, c.client)
