@@ -89,5 +89,11 @@ describe('직원 PIN', () => {
     await t.call(...unlock('000000'))
   })
 
+  it('한꺼번에 스무 번 보내도 다섯 번까지만 맞혀 볼 수 있다', async () => {
+    const t = await tablet('burger'), { staff: people } = await t.call<{ staff: { staffId: string }[] }>('GET', '/v1/stores/burger/staff'), { staffId } = people[0]!
+    await Promise.all(Array.from({ length: 20 }, (_, i) => t.raw('POST', '/v1/staff/unlock', { staffId, pin: String(100000 + i) })))
+    expect((await t.fails('PIN_REJECTED', 'POST', '/v1/staff/unlock', { staffId, pin: '000000' })).retryAfterSec).toBeGreaterThan(0)
+  })
+
 })
 
