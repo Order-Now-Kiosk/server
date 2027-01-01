@@ -39,3 +39,21 @@ export function myCart(x: HubContext, cartId: string): CartData {
   return c!
 }
 
+/** 새 장바구니. 비어 있다 */
+export function newCart(x: HubContext, sessionId: string, fulfillment: Fulfillment | null): string {
+  const cartId = x.id('crt')
+  x.sql.insert('carts', { cart_id: cartId, session_id: sessionId, catalog_version: x.store.catalogVersion, fulfillment, revision: 1, status: 'OPEN', last_change: null })
+  return cartId
+}
+export function saveCart(x: HubContext, c: CartData): void {
+  x.sql.update('carts', { cart_id: c.cartId }, {
+    catalog_version: c.catalogVersion, fulfillment: c.fulfillment, revision: c.revision, status: c.status,
+    last_change: c.lastChange && JSON.stringify(c.lastChange),
+  })
+  x.sql.run('DELETE FROM cart_lines WHERE cart_id = ?', c.cartId)
+  c.lines.forEach((l, position) => x.sql.insert('cart_lines', {
+    line_id: l.lineId, cart_id: c.cartId, position, item_id: l.itemId, options: JSON.stringify(l.options),
+    options_key: optionsKey(l.options), quantity: l.quantity, unit_price_won: l.unitPriceWon,
+  }))
+}
+
