@@ -23,7 +23,7 @@ function priced(x: HubContext, cart: CartData, selection: Selection, at: string)
     : priceSelection(catalog, selection, soldOutList(x.sql))
   if (result.ok) return result
   const [reason, code] = PRICE_ERRORS.find(([r]) => result.errors.some(e => e.code === r))!
-  return fail(code, { errors: result.errors.filter(e => e.code === reason).map(e => ({ field: at ? `${at}.${e.field}` : e.field, code })) })
+  return fail(code, { errors: result.errors.filter(e => e.code === reason).map(e => ({ field: at ? `${at}.${e.field}` : e.field, code })), maxQuantity: item?.maxQuantity })
 }
 
 /* ── 명령 하나 ── */
@@ -39,8 +39,8 @@ function put(x: HubContext, cart: CartData, line: Omit<Line, 'lineId'>): Line {
     cart.lines.push(added)
     return added
   }
-  const max = x.catalog(cart.catalogVersion).items.find(i => i.itemId === line.itemId)!.maxQuantity
-  if (old.quantity + line.quantity > max) fail('QUANTITY_LIMIT')
+  const { maxQuantity } = x.catalog(cart.catalogVersion).items.find(i => i.itemId === line.itemId)!
+  if (old.quantity + line.quantity > maxQuantity) fail('QUANTITY_LIMIT', { maxQuantity })
   old.quantity += line.quantity
   return old
 }

@@ -1,8 +1,7 @@
 // 장바구니와 주문 만들기: 값, 품절, 되돌리기, 메뉴판이 바뀐 경우
-import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Catalog, Order, Stock } from '../src/generated/schema'
-import { AMERICANO, change, changeFails, kiosk, orderBody, ordered, pass, start, staff, tablet } from './lib/world'
+import { AMERICANO, change, changeFails, command, kiosk, orderBody, ordered, pass, publish, start, staff, tablet } from './lib/world'
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
 afterEach(() => { vi.useRealTimers() })
@@ -30,6 +29,22 @@ describe('담기', () => {
     await changeFails(k, 'INVALID_REQUEST', cart, add({ quantity: 21 }))
     await changeFails(k, 'QUANTITY_LIMIT', cart, { op: 'ADD', lines: [{ ...AMERICANO, quantity: 15 }, { ...AMERICANO, quantity: 15 }] })
     expect(await k.call('GET', `/v1/carts/${cart.cartId}`)).toMatchObject({ revision: 1, lines: [] })
+  })
+
+  it('메뉴마다 정한 개수까지만 담고, 안내에도 그 개수를 쓴다', async () => {
+    await publish('burger', 'cola', { maxQuantity: 3 })
+    const { k, cart } = await open('burger'), add = (quantity: number) => ({ op: 'ADD' as const, lines: [{ itemId: 'cola', options: {}, quantity }] })
+    const message = '한 번에 3개까지 담을 수 있어요.'
+    const first = await changeFails(k, 'QUANTITY_LIMIT', cart, add(4))
+    expect(first).toMatchObject({ message, errors: [{ field: 'lines[0].quantity' }] })
+    expect(first).not.toHaveProperty('maxQuantity')
+
+    /* 이미 담은 줄에 더할 때와 수량을 바로 고칠 때도 같다 */
+    const full = await change(k, cart, add(3)), body = command(add(1), full.revision)
+    const more = () => k.fails('QUANTITY_LIMIT', 'POST', `/v1/carts/${cart.cartId}/commands`, body, { key: body.actionId })
+    expect(await more()).toMatchObject({ message })
+    expect(await more(), '같은 요청을 다시 보내도 같은 안내').toMatchObject({ message })
+    expect(await changeFails(k, 'QUANTITY_LIMIT', full, { op: 'SET_QUANTITY', lineId: full.lines[0]!.lineId, quantity: 4 })).toMatchObject({ message })
   })
 
   it('손님이 본 것과 다르면 바꾸지 않고 지금 버전을 알려 준다', async () => {
@@ -127,25 +142,14 @@ describe('주문 만들기', () => {
     const k = await kiosk('korean'), session = await start(k, 'korean'), catalog = await k.call<Catalog>('GET', session.catalogUrl)
     const item = catalog.items.find(i => i.active && !i.groupIds.length)!
     const cart = await change(k, { cartId: session.cartId, revision: 1 }, { op: 'ADD', lines: [{ itemId: item.itemId, options: {}, quantity: 2 }] })
-    const publish = async (version: number, edit: (c: any) => void) => {
-      const next = structuredClone(catalog) as any
-      delete next.stock
-      next.catalogVersion = version
-      edit(next.items.find((i: any) => i.itemId === item.itemId))
-      await env.DB.batch([
-        env.DB.prepare('INSERT INTO catalog_versions VALUES (?, ?, ?, 0)').bind('korean', version, JSON.stringify(next)),
-        env.DB.prepare('UPDATE stores SET catalog_version = ? WHERE store_id = ?').bind(version, 'korean'),
-      ])
-      vi.setSystemTime(Date.now() + 11_000)
-    }
-    await publish(900, i => { i.priceWon += 500 })
+    await publish('korean', item.itemId, { priceWon: item.priceWon + 500 })
     const e = await k.fails('QUOTE_CHANGED', 'POST', '/v1/orders', orderBody(session, cart))
     expect(e.diffs).toMatchObject([{ reason: 'PRICE_CHANGED', beforeWon: cart.totalWon, afterWon: cart.totalWon + 1000 }])
     const fresh = await k.call<any>('GET', `/v1/carts/${cart.cartId}`)
     expect(fresh).toMatchObject({ revision: e.currentRevision, totalWon: cart.totalWon + 1000 })
     expect(await k.call('POST', '/v1/orders', orderBody(session, fresh))).toMatchObject({ totalWon: fresh.totalWon })
 
-    await publish(901, i => { i.active = false })
+    await publish('korean', item.itemId, { active: false })
     const again = await change(k, fresh, { op: 'SET_FULFILLMENT', fulfillment: 'DINE_IN' })
     expect((await k.fails('MENU_CHANGED', 'POST', '/v1/orders', orderBody(session, again))).diffs).toMatchObject([{ reason: 'ITEM_REMOVED' }])
   })
