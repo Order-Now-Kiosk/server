@@ -31,3 +31,7 @@ export function changeStock(x: HubContext, targetKey: string, soldOut: boolean, 
   return s
 }
 
+export const stockHandlers = {
+  getStock: x => [200, { stock: soldOutList(x.sql) }],
+
+} satisfies Record<string, HubHandler>
