@@ -2,6 +2,12 @@
 
 메뉴 고르기 → 담기 → 결제 → 번호까지 됩니다. 요청과 답의 모양은 더미 서버와 같은 계약(`contracts/openapi.yaml`)을 따르므로, **주소만 바꾸면** 됩니다.
 
+## API 눌러 보기 (Swagger)
+
+<https://ordernow-server-dev.order-now-server.workers.dev/docs>
+
+위의 **체험 토큰 받기**를 누른 다음 API 를 펼쳐 Execute 를 누르면 진짜 답이 옵니다. 아직 안 만든 것에는 "준비 중"이라고 적혀 있습니다. 내 컴퓨터에서 켰으면 `http://127.0.0.1:8787/docs`입니다.
+
 ## 키오스크 화면으로 시험하기
 
 **함께 쓰는 개발 서버**가 늘 켜져 있습니다. 서버 주소는 `https://ordernow-server-dev.order-now-server.workers.dev`입니다.
