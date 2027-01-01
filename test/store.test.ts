@@ -163,3 +163,25 @@ describe('실시간 알림', () => {
   })
 })
 
+describe('도움 요청', () => {
+  it('손님이 한 말은 직원에게만 보이고, 끝나면 모든 곳에서 지운다', async () => {
+    const k = await kiosk(), t = await tablet(), s = await staff(t), feed = await k.listen('coffee'), staffFeed = await t.listen('coffee'), session = await start(k)
+    const words = '이거 어떻게 해요', made = await callStaff(k, { sessionId: session.sessionId, askedText: words })
+    expect(made.status).toBe(201)
+    expect(made.body.askedText).toBeNull()
+    expect((await callStaff(k)).status).toBe(200)
+    expect((await staffFeed.waitFor('help.changed')).data.askedText).toBe(words)
+    expect((await feed.waitFor('help.changed')).data.askedText).toBeNull()
+
+    const url = `/v1/help-requests/${made.body.helpId}`, claimed = await s.call<HelpRequest>('POST', `${url}/claim`, undefined, { key: 'claim-key-00000001' })
+    expect(claimed).toMatchObject({ status: 'COMING', assigneeName: '김직원', askedText: words })
+    expect(await s.call('POST', `${url}/claim`, undefined, { key: 'claim-key-00000001' })).toEqual(claimed)
+    await (await staff(t, 'MANAGER')).fails('ALREADY_CLAIMED', 'POST', `${url}/claim`)
+    await k.call('DELETE', `/v1/sessions/${session.sessionId}?reason=HOME`)
+    await feed.waitFor('help.changed', e => e.data.customerLeft)
+    await s.call('POST', `${url}/complete`)
+    for (const table of ['events', 'help_requests', 'command_receipts']) expect(JSON.stringify(await query(`SELECT * FROM ${table}`)), table).not.toContain(words)
+  })
+
+})
+
