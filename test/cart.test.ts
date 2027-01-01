@@ -1,7 +1,7 @@
 // 장바구니와 주문 만들기: 값, 품절, 되돌리기, 메뉴판이 바뀐 경우
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Catalog, Order, Stock } from '../src/generated/schema'
-import { AMERICANO, change, changeFails, kiosk, orderBody, ordered, pass, publish, start, staff, tablet } from './lib/world'
+import { AMERICANO, change, changeFails, command, kiosk, orderBody, ordered, pass, publish, start, staff, tablet } from './lib/world'
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
 afterEach(() => { vi.useRealTimers() })
@@ -29,6 +29,22 @@ describe('담기', () => {
     await changeFails(k, 'INVALID_REQUEST', cart, add({ quantity: 21 }))
     await changeFails(k, 'QUANTITY_LIMIT', cart, { op: 'ADD', lines: [{ ...AMERICANO, quantity: 15 }, { ...AMERICANO, quantity: 15 }] })
     expect(await k.call('GET', `/v1/carts/${cart.cartId}`)).toMatchObject({ revision: 1, lines: [] })
+  })
+
+  it('메뉴마다 정한 개수까지만 담고, 안내에도 그 개수를 쓴다', async () => {
+    await publish('burger', 'cola', { maxQuantity: 3 })
+    const { k, cart } = await open('burger'), add = (quantity: number) => ({ op: 'ADD' as const, lines: [{ itemId: 'cola', options: {}, quantity }] })
+    const message = '한 번에 3개까지 담을 수 있어요.'
+    const first = await changeFails(k, 'QUANTITY_LIMIT', cart, add(4))
+    expect(first).toMatchObject({ message, errors: [{ field: 'lines[0].quantity' }] })
+    expect(first).not.toHaveProperty('maxQuantity')
+
+    /* 이미 담은 줄에 더할 때와 수량을 바로 고칠 때도 같다 */
+    const full = await change(k, cart, add(3)), body = command(add(1), full.revision)
+    const more = () => k.fails('QUANTITY_LIMIT', 'POST', `/v1/carts/${cart.cartId}/commands`, body, { key: body.actionId })
+    expect(await more()).toMatchObject({ message })
+    expect(await more(), '같은 요청을 다시 보내도 같은 안내').toMatchObject({ message })
+    expect(await changeFails(k, 'QUANTITY_LIMIT', full, { op: 'SET_QUANTITY', lineId: full.lines[0]!.lineId, quantity: 4 })).toMatchObject({ message })
   })
 
   it('손님이 본 것과 다르면 바꾸지 않고 지금 버전을 알려 준다', async () => {
