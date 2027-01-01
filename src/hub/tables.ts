@@ -77,6 +77,23 @@ CREATE TABLE orders (
 -- 장바구니 하나에 아직 안 낸 주문은 하나뿐
 CREATE UNIQUE INDEX one_open_order_per_cart ON orders (cart_id) WHERE status = 'PAYMENT_PENDING';
 CREATE INDEX orders_by_status ON orders (status);
+-- 주문한 때의 이름과 값을 그대로 베껴 둔다. 나중에 메뉴판이 바뀌어도 주문은 안 바뀐다
+CREATE TABLE order_lines (
+  order_id           TEXT NOT NULL,
+  line_no            INTEGER NOT NULL,
+  item_id            TEXT NOT NULL,
+  name               TEXT NOT NULL,
+  easy_name          TEXT NOT NULL,
+  options            TEXT NOT NULL,
+  option_labels      TEXT NOT NULL,
+  easy_option_labels TEXT NOT NULL,
+  ticket_notes       TEXT NOT NULL,          -- 주문서에만 더 찍는 말
+  quantity           INTEGER NOT NULL,
+  unit_price_won     INTEGER NOT NULL,
+  line_amount_won    INTEGER NOT NULL,
+  PRIMARY KEY (order_id, line_no)
+);
+
 CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
 
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
