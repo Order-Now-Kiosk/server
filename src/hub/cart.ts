@@ -95,6 +95,43 @@ function apply(x: HubContext, cart: CartData, c: CartStep, at: string): Line | n
   return put(x, cart, next)
 }
 
+/* ── 되돌리기 ── */
+type Snapshot = Pick<CartData, 'lines' | 'fulfillment'>
+const snapshot = (c: CartData): Snapshot => structuredClone({ lines: c.lines, fulfillment: c.fulfillment })
+const contentOf = (l: Line | undefined) => l && JSON.stringify([l.itemId, optionsKey(l.options), l.quantity])
+
+/** ADD 는 그때 늘린 수량만 빼고, 나머지는 바꾸기 전으로 돌린다. 그 사이 같은 줄이 바뀌었으면 하지 않는다 */
+function undo(x: HubContext, cart: CartData, actionId: string): void {
+  const action = x.sql.one<{ op: string; before: string; after: string; undone: number }>('SELECT * FROM cart_actions WHERE cart_id = ? AND action_id = ?', cart.cartId, actionId)
+  if (!action || action.undone) return fail('UNDO_CONFLICT')
+  const before = JSON.parse(action.before) as Snapshot, after = JSON.parse(action.after) as Snapshot
+  const changedIds = [...new Set([...before.lines, ...after.lines].map(l => l.lineId))]
+    .filter(id => contentOf(byId(before.lines, id)) !== contentOf(byId(after.lines, id)))
+
+  if (action.op === 'ADD') {
+    for (const id of changedIds) {
+      const line = byId(cart.lines, id), then = byId(after.lines, id)!, added = then.quantity - (byId(before.lines, id)?.quantity ?? 0)
+      if (!line || !isSame(line, then) || line.quantity < added) return fail('UNDO_CONFLICT')
+      line.quantity -= added
+      if (!line.quantity) cart.lines = cart.lines.filter(l => l !== line)
+    }
+  } else {
+    if (changedIds.some(id => contentOf(byId(cart.lines, id)) !== contentOf(byId(after.lines, id)))) fail('UNDO_CONFLICT')
+    for (const id of changedIds) {
+      const was = byId(before.lines, id), now = byId(cart.lines, id)
+      if (!was) cart.lines = cart.lines.filter(l => l !== now)
+      else if (now) Object.assign(now, was)
+      else if (cart.lines.some(l => isSame(l, was))) fail('UNDO_CONFLICT')
+      else cart.lines.splice(before.lines.indexOf(was), 0, was)
+    }
+    if (before.fulfillment !== after.fulfillment) {
+      if (cart.fulfillment !== after.fulfillment) fail('UNDO_CONFLICT')
+      cart.fulfillment = before.fulfillment
+    }
+  }
+  x.sql.run('UPDATE cart_actions SET undone = 1 WHERE cart_id = ? AND action_id = ?', cart.cartId, actionId)
+}
+
 /** 지금 고쳐도 되는 장바구니 */
 export function editableCart(x: HubContext, cartId: string): CartData {
   const cart = myCart(x, cartId)
