@@ -1,0 +1,2216 @@
+{
+ "schemaVersion": 1,
+ "storeId": "coffee",
+ "name": "모은커피",
+ "branch": "시청점",
+ "catalogVersion": 1,
+ "categories": [
+  {
+   "categoryId": "best",
+   "name": "추천",
+   "easyName": "많이 드시는 메뉴",
+   "itemIds": [
+    "ame",
+    "latte",
+    "berry",
+    "lemon",
+    "crois",
+    "cakeb",
+    "van",
+    "choco",
+    "cold",
+    "citron",
+    "waf",
+    "cookie"
+   ]
+  },
+  {
+   "categoryId": "coffee",
+   "name": "커피",
+   "easyName": "커피",
+   "itemIds": [
+    "ame",
+    "cold",
+    "decaf",
+    "esp",
+    "hazel",
+    "caf"
+   ]
+  },
+  {
+   "categoryId": "latte",
+   "name": "라떼",
+   "easyName": "우유 넣은 음료",
+   "itemIds": [
+    "latte",
+    "van",
+    "caramel",
+    "cap",
+    "choco",
+    "green",
+    "berry"
+   ]
+  },
+  {
+   "categoryId": "ade",
+   "name": "에이드 · 주스",
+   "easyName": "시원한 과일 음료",
+   "itemIds": [
+    "lemon",
+    "grape",
+    "lime",
+    "orange",
+    "yog"
+   ]
+  },
+  {
+   "categoryId": "tea",
+   "name": "차",
+   "easyName": "차",
+   "itemIds": [
+    "citron",
+    "gt",
+    "black",
+    "peach"
+   ]
+  },
+  {
+   "categoryId": "bread",
+   "name": "빵 · 디저트",
+   "easyName": "빵과 케이크",
+   "itemIds": [
+    "crois",
+    "cakeb",
+    "cakec",
+    "waf",
+    "cookie"
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "groupId": "temp",
+   "name": "온도",
+   "easyName": "온도",
+   "question": "차갑게 드릴까요, 따뜻하게 드릴까요?",
+   "min": 1,
+   "max": 1,
+   "defaultOptionId": "ice",
+   "options": [
+    {
+     "optionId": "ice",
+     "name": "아이스",
+     "easyName": "차갑게",
+     "aliases": [
+      "차가",
+      "차갑",
+      "시원",
+      "찬",
+      "아아",
+      "냉"
+     ],
+     "priceDeltaWon": 0,
+     "note": "얼음이 들어가요",
+     "photoId": null
+    },
+    {
+     "optionId": "hot",
+     "name": "핫",
+     "easyName": "따뜻하게",
+     "aliases": [
+      "따뜻",
+      "따듯",
+      "뜨거",
+      "뜨뜻",
+      "뜨끈",
+      "뜨아",
+      "핫"
+     ],
+     "priceDeltaWon": 0,
+     "note": "머그잔 또는 종이컵",
+     "photoId": null
+    }
+   ]
+  },
+  {
+   "groupId": "size",
+   "name": "크기",
+   "easyName": "크기",
+   "question": "어떤 컵으로 드릴까요?",
+   "min": 1,
+   "max": 1,
+   "defaultOptionId": "m",
+   "options": [
+    {
+     "optionId": "m",
+     "name": "톨 (Tall)",
+     "easyName": "중간 컵",
+     "aliases": [
+      "톨",
+      "중간",
+      "작은",
+      "보통 컵",
+      "보통 사이즈"
+     ],
+     "priceDeltaWon": 0,
+     "note": "350 mL",
+     "photoId": null
+    },
+    {
+     "optionId": "l",
+     "name": "그란데 (Grande)",
+     "easyName": "큰 컵",
+     "aliases": [
+      "그란데",
+      "큰",
+      "크게",
+      "라지"
+     ],
+     "priceDeltaWon": 500,
+     "note": "470 mL",
+     "photoId": null
+    }
+   ]
+  },
+  {
+   "groupId": "ice",
+   "name": "얼음",
+   "easyName": "얼음",
+   "question": null,
+   "min": 0,
+   "max": 1,
+   "defaultOptionId": "n",
+   "visibleWhen": [
+    {
+     "groupId": "temp",
+     "optionIds": [
+      "ice"
+     ]
+    }
+   ],
+   "options": [
+    {
+     "optionId": "n",
+     "name": "보통",
+     "easyName": "얼음 보통",
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "s",
+     "name": "적게",
+     "easyName": "얼음 조금",
+     "aliases": [
+      "얼음 적",
+      "얼음 조금",
+      "얼음 덜"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "x",
+     "name": "없이",
+     "easyName": "얼음 없이",
+     "aliases": [
+      "얼음 빼",
+      "얼음 없",
+      "얼음 말",
+      "얼음 안"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    }
+   ]
+  },
+  {
+   "groupId": "extra",
+   "name": "추가",
+   "easyName": "추가",
+   "question": null,
+   "min": 0,
+   "max": 3,
+   "defaultOptionId": null,
+   "options": [
+    {
+     "optionId": "shot",
+     "name": "샷 추가",
+     "easyName": "더 진하게",
+     "aliases": [
+      "샷",
+      "진하",
+      "찐하"
+     ],
+     "priceDeltaWon": 500,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "van",
+     "name": "바닐라 시럽",
+     "easyName": "바닐라 시럽",
+     "aliases": [
+      "시럽 넣",
+      "시럽 추가",
+      "바닐라 넣",
+      "바닐라 추가",
+      "시럽 한"
+     ],
+     "priceDeltaWon": 500,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "less",
+     "name": "덜 달게",
+     "easyName": "덜 달게",
+     "aliases": [
+      "덜 달",
+      "안 달",
+      "달지 않",
+      "시럽 빼",
+      "시럽 적"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    }
+   ]
+  },
+  {
+   "groupId": "milk",
+   "name": "우유",
+   "easyName": "우유",
+   "question": null,
+   "min": 0,
+   "max": 1,
+   "defaultOptionId": "n",
+   "options": [
+    {
+     "optionId": "n",
+     "name": "일반 우유",
+     "easyName": "우유",
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "soy",
+     "name": "두유",
+     "easyName": "두유",
+     "aliases": [
+      "두유"
+     ],
+     "priceDeltaWon": 500,
+     "note": "대두",
+     "photoId": null
+    }
+   ]
+  }
+ ],
+ "items": [
+  {
+   "itemId": "ame",
+   "name": "아메리카노",
+   "easyName": "아메리카노",
+   "priceWon": 3500,
+   "unit": "잔",
+   "serving": null,
+   "note": "쓴 커피",
+   "tag": null,
+   "aliases": [
+    "아메리카노",
+    "아아",
+    "뜨아"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "ame",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "ame-hot~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "ame-hot"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "ame~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size",
+    "ice",
+    "extra"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "cold",
+   "name": "콜드브루",
+   "easyName": "찬물로 우린 커피",
+   "priceWon": 4300,
+   "unit": "잔",
+   "serving": null,
+   "note": "차가운 것만 있어요",
+   "tag": null,
+   "aliases": [
+    "콜드브루"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cold",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "cold~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "size",
+    "ice"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "decaf",
+   "name": "디카페인 아메리카노",
+   "easyName": "카페인 뺀 커피",
+   "priceWon": 4000,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "ame",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "ame-hot~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "ame-hot"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "ame~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size",
+    "ice",
+    "extra"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "esp",
+   "name": "에스프레소",
+   "easyName": "작고 아주 진한 커피",
+   "priceWon": 3000,
+   "unit": "잔",
+   "serving": null,
+   "note": "소주잔만 한 양이에요",
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "esp",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "hazel",
+   "name": "헤이즐넛 아메리카노",
+   "easyName": "견과향 커피",
+   "priceWon": 4000,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "hazel",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "ame-hot~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "ame-hot"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "hazel~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size",
+    "ice",
+    "extra"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "caf",
+   "name": "아포가토",
+   "easyName": "커피 부은 아이스크림",
+   "priceWon": 4800,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "caf",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "latte",
+   "name": "카페라떼",
+   "easyName": "우유 커피",
+   "priceWon": 4500,
+   "unit": "잔",
+   "serving": null,
+   "note": "커피와 우유",
+   "tag": null,
+   "aliases": [
+    "라떼",
+    "라테",
+    "카페라떼",
+    "우유커피"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "latte",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "latte-hot~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "latte-hot"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "latte~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size",
+    "milk",
+    "ice",
+    "extra"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "van",
+   "name": "바닐라 라떼",
+   "easyName": "달콤한 우유 커피",
+   "priceWon": 5000,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "바닐라라떼"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "van",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "latte-hot~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "latte-hot"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "van~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size",
+    "milk",
+    "ice",
+    "extra"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "caramel",
+   "name": "카라멜 마키아토",
+   "easyName": "카라멜 우유 커피",
+   "priceWon": 5300,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "카라멜",
+    "마키아토"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "caramel",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "caramel-hot~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "caramel-hot"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "caramel~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size",
+    "milk",
+    "ice",
+    "extra"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "cap",
+   "name": "카푸치노",
+   "easyName": "거품 많은 우유 커피",
+   "priceWon": 4500,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cap",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "cap-hot~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "cap-hot"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "cap~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size",
+    "milk",
+    "ice",
+    "extra"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": true
+   },
+   "active": true
+  },
+  {
+   "itemId": "choco",
+   "name": "초코 라떼",
+   "easyName": "초코우유",
+   "priceWon": 4500,
+   "unit": "잔",
+   "serving": null,
+   "note": "커피가 안 들어가요",
+   "tag": null,
+   "aliases": [
+    "초코라떼",
+    "초코우유",
+    "핫초코"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "choco",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "choco-hot~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "choco-hot"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "choco~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size",
+    "milk"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "green",
+   "name": "녹차 라떼",
+   "easyName": "녹차 우유",
+   "priceWon": 4800,
+   "unit": "잔",
+   "serving": null,
+   "note": "커피가 안 들어가요",
+   "tag": null,
+   "aliases": [
+    "녹차라떼"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "green",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "green-hot~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "hot"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "green-hot"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "green~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size",
+    "milk"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "berry",
+   "name": "딸기 라떼",
+   "easyName": "딸기 우유",
+   "priceWon": 4800,
+   "unit": "잔",
+   "serving": null,
+   "note": "차가운 것만 있어요",
+   "tag": "겨울 한정",
+   "aliases": [
+    "딸기라떼"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "berry",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "berry~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "size"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "lemon",
+   "name": "레몬 에이드",
+   "easyName": "레몬 탄산음료",
+   "priceWon": 4500,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "lemon",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "lemon~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "size",
+    "ice"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "grape",
+   "name": "자몽 에이드",
+   "easyName": "자몽 탄산음료",
+   "priceWon": 4500,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "grape",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "grape~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "size",
+    "ice"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "lime",
+   "name": "청포도 에이드",
+   "easyName": "청포도 탄산음료",
+   "priceWon": 4500,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "lime",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "lime~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "size",
+    "ice"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "orange",
+   "name": "오렌지 주스",
+   "easyName": "오렌지 주스",
+   "priceWon": 4800,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "주스"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "orange",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "orange~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "size",
+    "ice"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "yog",
+   "name": "요거트 스무디",
+   "easyName": "갈아 만든 요구르트",
+   "priceWon": 5300,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "요거트",
+    "요구르트"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "yog",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "yog~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "size"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "citron",
+   "name": "유자차",
+   "easyName": "유자차",
+   "priceWon": 4300,
+   "unit": "잔",
+   "serving": null,
+   "note": "달콤해요",
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "citron-hot",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "ice"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "citron~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "ice"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "citron"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "citron-hot~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size"
+   ],
+   "defaultOptions": {
+    "temp": [
+     "hot"
+    ]
+   },
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "gt",
+   "name": "녹차",
+   "easyName": "녹차",
+   "priceWon": 3500,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "gt-hot",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "ice"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "gt~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "ice"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "gt"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "gt-hot~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size"
+   ],
+   "defaultOptions": {
+    "temp": [
+     "hot"
+    ]
+   },
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "black",
+   "name": "얼그레이",
+   "easyName": "홍차",
+   "priceWon": 3800,
+   "unit": "잔",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "black-hot",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "ice"
+       ]
+      },
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "black~l"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "temp",
+       "optionIds": [
+        "ice"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "black"
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "black-hot~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "temp",
+    "size"
+   ],
+   "defaultOptions": {
+    "temp": [
+     "hot"
+    ]
+   },
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "peach",
+   "name": "복숭아 아이스티",
+   "easyName": "복숭아 홍차",
+   "priceWon": 3800,
+   "unit": "잔",
+   "serving": null,
+   "note": "달콤해요",
+   "tag": null,
+   "aliases": [
+    "아이스티"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "peach",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "size",
+       "optionIds": [
+        "l"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "peach~l"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "size",
+    "ice"
+   ],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": false
+   },
+   "active": true
+  },
+  {
+   "itemId": "crois",
+   "name": "크루아상",
+   "easyName": "크루아상",
+   "priceWon": 3300,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "크로와상",
+    "크루와상"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "crois",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "cakeb",
+   "name": "생크림 케이크",
+   "easyName": "딸기 생크림 케이크",
+   "priceWon": 6000,
+   "unit": "조각",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "케이크",
+    "딸기케이크"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cakeb",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "cakec",
+   "name": "초코 케이크",
+   "easyName": "초코 케이크",
+   "priceWon": 6000,
+   "unit": "조각",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cakec",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "waf",
+   "name": "크림 와플",
+   "easyName": "크림 와플",
+   "priceWon": 4500,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "와플"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "waf",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "cookie",
+   "name": "초코칩 쿠키",
+   "easyName": "초코 쿠키",
+   "priceWon": 2500,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "쿠키"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cookie",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  }
+ ],
+ "photos": [
+  {
+   "photoId": "ame",
+   "url400": "assets/food/ame.webp",
+   "url1200": "assets/food/ame.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "ame-hot",
+   "url400": "assets/food/ame-hot.webp",
+   "url1200": "assets/food/ame-hot.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "ame-hot~l",
+   "url400": "assets/food/ame-hot~l.webp",
+   "url1200": "assets/food/ame-hot~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "ame~l",
+   "url400": "assets/food/ame~l.webp",
+   "url1200": "assets/food/ame~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "berry",
+   "url400": "assets/food/berry.webp",
+   "url1200": "assets/food/berry.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "berry~l",
+   "url400": "assets/food/berry~l.webp",
+   "url1200": "assets/food/berry~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "black",
+   "url400": "assets/food/black.webp",
+   "url1200": "assets/food/black.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "black-hot",
+   "url400": "assets/food/black-hot.webp",
+   "url1200": "assets/food/black-hot.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "black-hot~l",
+   "url400": "assets/food/black-hot~l.webp",
+   "url1200": "assets/food/black-hot~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "black~l",
+   "url400": "assets/food/black~l.webp",
+   "url1200": "assets/food/black~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "caf",
+   "url400": "assets/food/caf.webp",
+   "url1200": "assets/food/caf.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "cakeb",
+   "url400": "assets/food/cakeb.webp",
+   "url1200": "assets/food/cakeb.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "cakec",
+   "url400": "assets/food/cakec.webp",
+   "url1200": "assets/food/cakec.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "cap",
+   "url400": "assets/food/cap.webp",
+   "url1200": "assets/food/cap.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "cap-hot",
+   "url400": "assets/food/cap-hot.webp",
+   "url1200": "assets/food/cap-hot.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "cap-hot~l",
+   "url400": "assets/food/cap-hot~l.webp",
+   "url1200": "assets/food/cap-hot~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "cap~l",
+   "url400": "assets/food/cap~l.webp",
+   "url1200": "assets/food/cap~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "caramel",
+   "url400": "assets/food/caramel.webp",
+   "url1200": "assets/food/caramel.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "caramel-hot",
+   "url400": "assets/food/caramel-hot.webp",
+   "url1200": "assets/food/caramel-hot.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "caramel-hot~l",
+   "url400": "assets/food/caramel-hot~l.webp",
+   "url1200": "assets/food/caramel-hot~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "caramel~l",
+   "url400": "assets/food/caramel~l.webp",
+   "url1200": "assets/food/caramel~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "choco",
+   "url400": "assets/food/choco.webp",
+   "url1200": "assets/food/choco.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "choco-hot",
+   "url400": "assets/food/choco-hot.webp",
+   "url1200": "assets/food/choco-hot.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "choco-hot~l",
+   "url400": "assets/food/choco-hot~l.webp",
+   "url1200": "assets/food/choco-hot~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "choco~l",
+   "url400": "assets/food/choco~l.webp",
+   "url1200": "assets/food/choco~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "citron",
+   "url400": "assets/food/citron.webp",
+   "url1200": "assets/food/citron.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "citron-hot",
+   "url400": "assets/food/citron-hot.webp",
+   "url1200": "assets/food/citron-hot.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "citron-hot~l",
+   "url400": "assets/food/citron-hot~l.webp",
+   "url1200": "assets/food/citron-hot~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "citron~l",
+   "url400": "assets/food/citron~l.webp",
+   "url1200": "assets/food/citron~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "cold",
+   "url400": "assets/food/cold.webp",
+   "url1200": "assets/food/cold.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "cold~l",
+   "url400": "assets/food/cold~l.webp",
+   "url1200": "assets/food/cold~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "cookie",
+   "url400": "assets/food/cookie.webp",
+   "url1200": "assets/food/cookie.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "crois",
+   "url400": "assets/food/crois.webp",
+   "url1200": "assets/food/crois.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "esp",
+   "url400": "assets/food/esp.webp",
+   "url1200": "assets/food/esp.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "grape",
+   "url400": "assets/food/grape.webp",
+   "url1200": "assets/food/grape.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "grape~l",
+   "url400": "assets/food/grape~l.webp",
+   "url1200": "assets/food/grape~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "green",
+   "url400": "assets/food/green.webp",
+   "url1200": "assets/food/green.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "green-hot",
+   "url400": "assets/food/green-hot.webp",
+   "url1200": "assets/food/green-hot.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "green-hot~l",
+   "url400": "assets/food/green-hot~l.webp",
+   "url1200": "assets/food/green-hot~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "green~l",
+   "url400": "assets/food/green~l.webp",
+   "url1200": "assets/food/green~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "gt",
+   "url400": "assets/food/gt.webp",
+   "url1200": "assets/food/gt.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "gt-hot",
+   "url400": "assets/food/gt-hot.webp",
+   "url1200": "assets/food/gt-hot.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "gt-hot~l",
+   "url400": "assets/food/gt-hot~l.webp",
+   "url1200": "assets/food/gt-hot~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "gt~l",
+   "url400": "assets/food/gt~l.webp",
+   "url1200": "assets/food/gt~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "hazel",
+   "url400": "assets/food/hazel.webp",
+   "url1200": "assets/food/hazel.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "hazel~l",
+   "url400": "assets/food/hazel~l.webp",
+   "url1200": "assets/food/hazel~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "latte",
+   "url400": "assets/food/latte.webp",
+   "url1200": "assets/food/latte.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "latte-hot",
+   "url400": "assets/food/latte-hot.webp",
+   "url1200": "assets/food/latte-hot.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "latte-hot~l",
+   "url400": "assets/food/latte-hot~l.webp",
+   "url1200": "assets/food/latte-hot~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "latte~l",
+   "url400": "assets/food/latte~l.webp",
+   "url1200": "assets/food/latte~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "lemon",
+   "url400": "assets/food/lemon.webp",
+   "url1200": "assets/food/lemon.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "lemon~l",
+   "url400": "assets/food/lemon~l.webp",
+   "url1200": "assets/food/lemon~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "lime",
+   "url400": "assets/food/lime.webp",
+   "url1200": "assets/food/lime.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "lime~l",
+   "url400": "assets/food/lime~l.webp",
+   "url1200": "assets/food/lime~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "orange",
+   "url400": "assets/food/orange.webp",
+   "url1200": "assets/food/orange.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "orange~l",
+   "url400": "assets/food/orange~l.webp",
+   "url1200": "assets/food/orange~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "peach",
+   "url400": "assets/food/peach.webp",
+   "url1200": "assets/food/peach.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "peach~l",
+   "url400": "assets/food/peach~l.webp",
+   "url1200": "assets/food/peach~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "van",
+   "url400": "assets/food/van.webp",
+   "url1200": "assets/food/van.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "van~l",
+   "url400": "assets/food/van~l.webp",
+   "url1200": "assets/food/van~l.webp",
+   "cupHeightMm": 148
+  },
+  {
+   "photoId": "waf",
+   "url400": "assets/food/waf.webp",
+   "url1200": "assets/food/waf.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "yog",
+   "url400": "assets/food/yog.webp",
+   "url1200": "assets/food/yog.webp",
+   "cupHeightMm": 122
+  },
+  {
+   "photoId": "yog~l",
+   "url400": "assets/food/yog~l.webp",
+   "url1200": "assets/food/yog~l.webp",
+   "cupHeightMm": 148
+  }
+ ],
+ "stockLinks": [],
+ "alternatives": [
+  {
+   "names": [
+    "카페모카",
+    "모카"
+   ],
+   "itemId": "choco",
+   "title": "카페모카는 없어요. 초코 라떼는 어떠세요?",
+   "note": "커피가 안 들어간 초코우유예요"
+  }
+ ],
+ "layout": {
+  "schemaVersion": 1,
+  "layoutVersion": 1,
+  "tpl": "top",
+  "color": "#0f5a43",
+  "poster": {
+   "small": "겨울 한정",
+   "title": "딸기가 통째로\n올라간 라떼",
+   "desc": "제철 딸기를 매일 아침 매장에서 갈아요",
+   "itemId": "berry",
+   "bg": "#c93a4b"
+  },
+  "blocks": [
+   {
+    "id": "ad",
+    "type": "banner",
+    "size": "m",
+    "title": "딸기 라떼가 돌아왔어요",
+    "desc": "겨울 한정 4,800원부터",
+    "itemId": "berry",
+    "bg": "#c93a4b"
+   },
+   {
+    "id": "menu",
+    "type": "menu"
+   }
+  ]
+ }
+}
