@@ -440,9 +440,9 @@ paths:
       tags: ["인계"]
       operationId: claimHandoffCode
       summary: 키오스크가 읽은 QR코드로 받기
-      description: "기기 프로그램의 qr.scanned 를 받은 키오스크가 부른다. 부르기 전에 화면이 먼저 가린다. ‘ON1/지점/22자’가 아니거나 다른 지점이거나 담은 메뉴가 있으면 부르지 않고 까닭을 말한다. 성공하면 인계가 PENDING 없이 바로 CLAIMED 로 생기고 장바구니가 이 세션에 붙는다. 그 뒤는 claimHandoff 와 같다. 같은 키오스크가 같은 code 를 다시 보내면 시간이 지났어도 처음 결과를 준다. 코드를 만든 뒤 장바구니가 바뀌었으면 HANDOFF_EXPIRED 다."
+      description: "기기 프로그램의 qr.scanned 를 받은 키오스크가 부른다. 부르기 전에 화면이 먼저 가린다. ‘ON1/지점/22자’가 아니거나 다른 지점이거나 담은 메뉴가 있으면 부르지 않고 까닭을 말한다. 성공하면 인계가 PENDING 없이 바로 CLAIMED 로 생기고 장바구니가 이 세션에 붙는다. 그 뒤는 claimHandoff 와 같다. 같은 키오스크가 같은 code 를 다시 보내면 시간이 지났어도 처음 결과를 준다. 지금 화면의 주문을 받은 code 가 또 읽힌 것이면 부르지도 말하지도 않는다. 코드를 만든 뒤 장바구니가 바뀌었으면 HANDOFF_EXPIRED 다."
       x-roles: ["DEVICE_KIOSK"]
-      x-req: ["AC-08b", "AC-08g", "AC-08i"]
+      x-req: ["AC-08b", "AC-08g", "AC-08i", "AC-08k", "AC-08l"]
       x-errors: ["DEVICE_BUSY", "HANDOFF_EXPIRED", "KEY_REUSED", "UNAUTHENTICATED", "FORBIDDEN", "INVALID_REQUEST"]
       parameters: [{"$ref": "#/components/parameters/IdempotencyKey"}, {"$ref": "#/components/parameters/Client"}]
       requestBody:
@@ -1175,9 +1175,9 @@ paths:
       tags: ["결제"]
       operationId: reportPaymentResult
       summary: 단말기 결과 올리기
-      description: "CARD_READ 는 카드를 읽었을 때, 나머지는 terminal.finished 를 받았을 때 보낸다. 기기에 적어 둔 결과는 서버가 200 을 줄 때까지 다시 보낸다. 서버는 기기, 금액, 단말기 거래번호 중복을 확인한다. 단말기가 CANCELLED 로 답하면 이것 대신 cancelPayment 를 부른다. 서버가 바꾸는 상태는 CARD_READ → PROCESSING, APPROVED → SUCCEEDED, DECLINED → FAILED, NO_RESULT → UNKNOWN. TIMEOUT 은 카드를 읽기 전이면 CANCELLED, 읽은 뒤면 UNKNOWN. NOT_FOUND 는 terminal.last 가 confirmedNone:true 로 답했을 때만 보내고 UNKNOWN → FAILED. 이미 끝난 시도에 다른 결과가 오거나, 금액이 다르거나, 거래번호가 다른 주문에 있으면 시도는 그대로 두고 200 으로 받은 뒤 payment_conflicts 에 적는다. 매니저는 listUnresolved 의 conflicts 에서 본다."
+      description: "CARD_READ 는 카드를 읽었을 때, 나머지는 terminal.finished 를 받았을 때 보낸다. 기기에 적어 둔 결과는 서버가 200 을 줄 때까지 다시 보낸다. 서버는 기기, 금액, 단말기, 거래번호 중복을 확인한다. terminalId 는 이 시도를 만들 때 정한 단말기와 같아야 한다. 단말기가 CANCELLED 로 답하면 이것 대신 cancelPayment 를 부른다. 서버가 바꾸는 상태는 CARD_READ → PROCESSING, APPROVED → SUCCEEDED, DECLINED → FAILED, NO_RESULT → UNKNOWN. TIMEOUT 은 카드를 읽기 전이면 CANCELLED, 읽은 뒤면 UNKNOWN. NOT_FOUND 는 terminal.last 가 confirmedNone:true 로 답했을 때만 보내고 UNKNOWN → FAILED. 승인이 왔는데 거래번호가 다른 주문에 있거나, 이미 끝난 시도이거나, 단말기가 다르거나, 금액이 다르면 시도는 그대로 두고 200 으로 받은 뒤 payment_conflicts 에 적는다. 이 순서로 보고 먼저 맞는 것이 kind 다. 매니저는 listUnresolved 의 conflicts 에서 본다. 승인을 4xx 로 거절하면 안 된다. 그래도 거절됐으면 기기는 기록을 지우지 않고 따로 두었다가 다시 보낸다."
       x-roles: ["DEVICE_KIOSK"]
-      x-req: ["AC-09a", "AC-09b", "AC-11d", "PR-14", "AC-14b"]
+      x-req: ["AC-09a", "AC-09b", "AC-09m", "AC-11d", "PR-14", "AC-14b"]
       x-errors: ["ORDER_STATE", "NOT_FOUND", "KEY_REUSED", "UNAUTHENTICATED", "FORBIDDEN", "INVALID_REQUEST"]
       parameters:
         - name: orderId
@@ -1206,7 +1206,7 @@ paths:
                 approvalNo: {"type": ["string", "null"]}
                 approvedAt: {"type": ["string", "null"], "format": "date-time"}
                 cardName: {"type": ["string", "null"]}
-                maskedPan: {"type": ["string", "null"], "description": "가린 번호만. 전체 번호는 거절한다"}
+                maskedPan: {"type": ["string", "null"], "description": "가린 번호만. 숫자는 앞 6자리와 뒤 4자리까지, 그 사이는 * 네 개 이상. 붙임표는 있어도 없어도 된다. 모르면 null. 이 모양이 아니면 INVALID_REQUEST. 화면은 단말기에서 받자마자 이 모양으로 가린 다음 저장하고 보낸다"}
                 declineCode: {"type": ["string", "null"]}
             example: {"result": "APPROVED", "amountWon": 4000, "terminalId": "t3", "terminalTxId": "T3-000182", "approvalNo": "30012345", "approvedAt": "2026-12-31T03:00:12.000Z", "cardName": "체험카드", "maskedPan": "1234-56**-****-7890"}
       responses:
@@ -1222,9 +1222,9 @@ paths:
       tags: ["결제"]
       operationId: cancelPayment
       summary: 카드 읽기 전에 그만두기
-      description: "키오스크는 terminal.cancel 이 cancelled:true 로 답한 뒤에 부른다. AWAITING_CARD 와 AWAITING_CASH 에서만 된다."
+      description: "키오스크는 terminal.cancel 이 cancelled:true 로 답한 뒤에 부른다. 답을 못 들었으면 부르지 않고 다시 묻는다. AWAITING_CARD 와 AWAITING_CASH 에서만 된다."
       x-roles: ["DEVICE_KIOSK", "GUEST", "MEMBER"]
-      x-req: ["AC-09e", "AC-09f", "AC-09h"]
+      x-req: ["AC-09e", "AC-09f", "AC-09h", "AC-09l"]
       x-errors: ["CARD_ALREADY_READ", "ALREADY_PAID", "NOT_FOUND", "KEY_REUSED", "UNAUTHENTICATED", "FORBIDDEN", "INVALID_REQUEST"]
       parameters:
         - name: orderId
@@ -1582,7 +1582,7 @@ paths:
       tags: ["매장"]
       operationId: moveOrder
       summary: 나왔어요·건네 드렸어요
-      description: "READY: 음식 나왔어요. PICKED_UP: 건네 드렸어요. ACCEPTED: 잘못 눌러 되돌리기(READY 에서만). 이미 그 상태면 바꾸지 않고 지금 주문을 준다. 그 밖에 expectedRevision 이 지금과 다르면 할 수 있는 변화라도 ORDER_STATE 이고, 화면은 주문을 다시 읽어 지금 상태를 보인다."
+      description: "READY: 음식 나왔어요. PICKED_UP: 건네 드렸어요. 종이 번호표 손님이거나 손님이 앱에서 ‘수령했어요’(pickUpOrder)를 누르지 않았을 때 쓴다. ACCEPTED: 잘못 눌러 되돌리기(READY 에서만). 이미 그 상태면 바꾸지 않고 지금 주문을 준다. 그 밖에 expectedRevision 이 지금과 다르면 할 수 있는 변화라도 ORDER_STATE 이고, 화면은 주문을 다시 읽어 지금 상태를 보인다."
       x-roles: ["STAFF"]
       x-req: ["AC-10a", "AC-10b", "AC-10c", "AC-12c"]
       x-errors: ["ORDER_STATE", "NOT_FOUND", "KEY_REUSED", "UNAUTHENTICATED", "FORBIDDEN", "INVALID_REQUEST"]
@@ -1655,12 +1655,77 @@ paths:
                 acceptedAt: "2026-12-31T03:00:12.000Z"
                 readyAt: "2026-12-31T03:01:00.000Z"
         default: {"$ref": "#/components/responses/Error"}
+  "/v1/orders/{orderId}/pickup":
+    post:
+      tags: ["매장"]
+      operationId: pickUpOrder
+      summary: 수령했어요
+      description: "손님이 앱 번호표에서 음식을 받았다고 누른다. 자기 주문만 된다. 남의 주문이면 NOT_FOUND. READY 일 때 PICKED_UP 으로 바꾼다. 직원이 먼저 건넸다고 눌러 이미 PICKED_UP 이면 바꾸지 않고 지금 주문을 준다. 그 밖에는 ORDER_STATE. expectedRevision 은 받지 않는다. 직원이 다시 부르면 revision 이 올라가는데, 그것 때문에 손님의 수령이 막히면 안 된다."
+      x-roles: ["GUEST", "MEMBER"]
+      x-req: ["AC-10g"]
+      x-errors: ["ORDER_STATE", "NOT_FOUND", "KEY_REUSED", "UNAUTHENTICATED", "FORBIDDEN", "INVALID_REQUEST"]
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: {"type": "string", "pattern": "^ord_[0-9A-HJKMNP-TV-Z]{26}$"}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+        - {"$ref": "#/components/parameters/Client"}
+      responses:
+        "200":
+          description: 받아 간 주문
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/Order"}
+              example:
+                orderId: ord_01KDT4QZ8M0000000000000009
+                storeId: coffee
+                storeLabel: 모은커피 시청점
+                channel: APP
+                fulfillment: TAKEOUT
+                status: PICKED_UP
+                revision: 7
+                lines:
+                  - lineNo: 1
+                    itemId: ame
+                    name: 아메리카노
+                    easyName: 아메리카노
+                    options: {"temp": ["ice"], "size": ["l"]}
+                    optionLabels: ["아이스", "그란데 (Grande)"]
+                    easyOptionLabels: ["차갑게", "큰 컵"]
+                    quantity: 1
+                    unitPriceWon: 4000
+                    lineAmountWon: 4000
+                totalWon: 4000
+                payment:
+                  attemptId: att_01KDT4QZ8M0000000000000001
+                  orderId: ord_01KDT4QZ8M0000000000000009
+                  method: APP_CARD
+                  status: SUCCEEDED
+                  amountWon: 4000
+                  terminalId: null
+                  approvalNo: "30012345"
+                  cardName: 체험카드
+                  maskedPan: "****-****-****-8615"
+                  declineCode: null
+                  createdAt: "2026-12-31T03:00:00.000Z"
+                  finishedAt: "2026-12-31T03:00:12.000Z"
+                  nextInquiryAt: null
+                refund: null
+                ticket: {"number": 128, "counter": "2번 창구"}
+                recallCount: 1
+                deviceLabel: null
+                createdAt: "2026-12-31T03:00:00.000Z"
+                paidAt: "2026-12-31T03:00:12.000Z"
+                acceptedAt: "2026-12-31T03:00:12.000Z"
+                readyAt: "2026-12-31T03:01:00.000Z"
+        default: {"$ref": "#/components/responses/Error"}
   "/v1/orders/{orderId}/recalls":
     post:
       tags: ["매장"]
       operationId: recallOrder
       summary: 다시 부르기
-      description: 번호는 그대로다. 번호판을 다시 깜박이고 앱에 알림을 다시 보낸다. expectedRevision 이 다르면 ORDER_STATE.
+      description: 번호는 그대로다. 번호판을 다시 깜박이고 앱에 알림을 다시 보내 손님이 볼 때까지 울린다. expectedRevision 이 다르면 ORDER_STATE.
       x-roles: ["STAFF"]
       x-req: ["AC-10b", "AC-12c"]
       x-errors: ["ORDER_STATE", "NOT_FOUND", "KEY_REUSED", "UNAUTHENTICATED", "FORBIDDEN", "INVALID_REQUEST"]
@@ -1916,7 +1981,7 @@ paths:
           content:
             application/json:
               schema: {"$ref": "#/components/schemas/PaymentConflict"}
-              example: {"conflictId": "cfl_01KDT4QZ8M0000000000000001", "orderId": "ord_01KDT4QZ8M0000000000000010", "attemptId": "att_01KDT4QZ8M0000000000000002", "kind": "LATE_APPROVAL", "amountWon": 4500, "terminalTxId": "T3-000181", "approvalNo": "30012344", "deviceLabel": "3번 키오스크", "status": "CLOSED", "receivedAt": "2026-12-31T02:58:12.000Z"}
+              example: {"conflictId": "cfl_01KDT4QZ8M0000000000000001", "orderId": "ord_01KDT4QZ8M0000000000000010", "attemptId": "att_01KDT4QZ8M0000000000000002", "kind": "LATE_APPROVAL", "amountWon": 4500, "terminalId": "t3", "terminalTxId": "T3-000181", "approvalNo": "30012344", "deviceLabel": "3번 키오스크", "status": "CLOSED", "receivedAt": "2026-12-31T02:58:12.000Z"}
         default: {"$ref": "#/components/responses/Error"}
   "/v1/stores/{storeId}/payments/unresolved":
     get:
@@ -1943,7 +2008,7 @@ paths:
                   conflicts: {"type": "array", "description": "주문과 맞지 않는 승인. 손님 돈이 나갔을 수 있다", "items": {"$ref": "#/components/schemas/PaymentConflict"}}
                   unaccepted: {"type": "array", "items": {"$ref": "#/components/schemas/Order"}}
                   failedRefunds: {"type": "array", "items": {"$ref": "#/components/schemas/Refund"}}
-              example: {"attempts": [{"attemptId": "att_01KDT4QZ8M0000000000000001", "orderId": "ord_01KDT4QZ8M0000000000000009", "method": "TERMINAL_CARD", "status": "UNKNOWN", "amountWon": 4000, "terminalId": "t3", "approvalNo": null, "cardName": null, "maskedPan": null, "declineCode": null, "createdAt": "2026-12-31T03:00:00.000Z", "finishedAt": null, "nextInquiryAt": "2026-12-31T03:01:00.000Z"}], "conflicts": [{"conflictId": "cfl_01KDT4QZ8M0000000000000001", "orderId": "ord_01KDT4QZ8M0000000000000010", "attemptId": "att_01KDT4QZ8M0000000000000002", "kind": "LATE_APPROVAL", "amountWon": 4500, "terminalTxId": "T3-000181", "approvalNo": "30012344", "deviceLabel": "3번 키오스크", "status": "OPEN", "receivedAt": "2026-12-31T02:58:12.000Z"}], "unaccepted": [], "failedRefunds": []}
+              example: {"attempts": [{"attemptId": "att_01KDT4QZ8M0000000000000001", "orderId": "ord_01KDT4QZ8M0000000000000009", "method": "TERMINAL_CARD", "status": "UNKNOWN", "amountWon": 4000, "terminalId": "t3", "approvalNo": null, "cardName": null, "maskedPan": null, "declineCode": null, "createdAt": "2026-12-31T03:00:00.000Z", "finishedAt": null, "nextInquiryAt": "2026-12-31T03:01:00.000Z"}], "conflicts": [{"conflictId": "cfl_01KDT4QZ8M0000000000000001", "orderId": "ord_01KDT4QZ8M0000000000000010", "attemptId": "att_01KDT4QZ8M0000000000000002", "kind": "LATE_APPROVAL", "amountWon": 4500, "terminalId": "t3", "terminalTxId": "T3-000181", "approvalNo": "30012344", "deviceLabel": "3번 키오스크", "status": "OPEN", "receivedAt": "2026-12-31T02:58:12.000Z"}], "unaccepted": [], "failedRefunds": []}
         default: {"$ref": "#/components/responses/Error"}
   "/v1/stores/{storeId}/reports/daily":
     get:
@@ -2109,7 +2174,7 @@ paths:
       tags: ["앱"]
       operationId: refreshTokens
       summary: 토큰 새로 받기
-      description: 한 번 쓴 refreshToken 이 다시 오면 그 로그인을 모두 끊는다.
+      description: "새 토큰을 주고 앞의 refreshToken 은 쓴 것으로 적는다. 답이 오다가 끊길 수 있으므로, 쓴 지 60초 안에 같은 것이 다시 왔고 그때 준 새 refreshToken 을 아직 쓰지 않았으면 새 토큰을 한 번 더 준다. 먼저 준 것은 버린다. 그 밖에 이미 쓴 refreshToken 이 다시 오면 그 로그인을 모두 끊는다. 앱은 한 번에 하나만 부르고, 답을 못 받으면 같은 것으로 다시 보낸다. 끊기면 저절로 비회원으로 바꾸지 말고 휴대폰 번호를 다시 확인한다. 하던 주문은 그때까지 지우지 않는다."
       x-roles: ["PUBLIC"]
       x-req: []
       x-errors: ["UNAUTHENTICATED", "INVALID_REQUEST"]
@@ -2348,7 +2413,7 @@ paths:
       tags: ["앱"]
       operationId: findStores
       summary: 근처 매장·이름으로 찾기
-      description: 위치는 ‘주문하기’를 누른 뒤에만 묻고 저장하지 않는다. 정확도가 100m보다 나쁘거나 50m 안에 두 곳 이상이면 앱이 자동으로 고르지 않는다. 위치를 안 주면 q 나 최근 매장으로 찾는다.
+      description: 위치 권한은 앱을 처음 열었을 때 받고, 위치는 매장을 찾을 때만 쓰고 저장하지 않는다. 정확도가 100m보다 나쁘거나 50m 안에 두 곳 이상이면 앱이 자동으로 고르지 않는다. 위치를 안 주면 q 나 최근 매장으로 찾는다.
       x-roles: ["GUEST", "MEMBER"]
       x-req: ["AC-07a"]
       x-errors: ["UNAUTHENTICATED", "FORBIDDEN"]
@@ -2678,7 +2743,7 @@ paths:
       tags: ["기기와 직원"]
       operationId: reportHealth
       summary: 기기 상태 보고
-      description: "켜졌을 때 한 번, 그다음 60초마다. 부품 상태가 바뀌면 바로. 3번 빠지면 직원 화면에 알린다. 키오스크 첫 화면은 답으로 받은 baseLevel 로 연다. 손님이 주문하는 중에 값이 바뀌면 다음 손님부터 쓴다. accepting.open 이 false 면 첫 화면을 ‘지금은 여기서 주문할 수 없어요’로 바꾼다."
+      description: "켜졌을 때 한 번, 그다음 60초마다. 부품 상태가 바뀌거나 WebSocket 이 다시 이어지면 바로. 3번 빠지면 직원 화면에 알린다. 키오스크 첫 화면은 답으로 받은 baseLevel 로 연다. 손님이 주문하는 중에 값이 바뀌면 다음 손님부터 쓴다. accepting.open 이 false 면 첫 화면을 ‘지금은 여기서 주문할 수 없어요’로 바꾼다."
       x-roles: ["DEVICE_KIOSK", "DEVICE_STAFF", "DEVICE_DISPLAY"]
       x-req: ["PR-12", "PR-14", "AC-14d", "AC-14e"]
       x-errors: ["UPGRADE_REQUIRED", "DEVICE_REVOKED", "UNAUTHENTICATED", "FORBIDDEN", "INVALID_REQUEST"]
@@ -3826,7 +3891,7 @@ components:
         note: {"type": ["string", "null"], "description": "쓴 커피, 매워요"}
         tag: {"type": ["string", "null"], "description": "신메뉴, 겨울 한정"}
         hideQuantity: {"type": "boolean", "description": "true 면 수량 단추를 숨긴다. 전골처럼 인원으로 양을 고르는 상품"}
-        maxQuantity: {"type": "integer", "minimum": 1, "maximum": 20}
+        maxQuantity: {"type": "integer", "description": "한 줄에 담을 수 있는 개수. 넘으면 QUANTITY_LIMIT. 화면은 이 수에서 ＋를 끈다", "minimum": 1, "maximum": 20}
         photoId: {"type": ["string", "null"], "description": "기본 사진. Catalog.photos 의 번호. 없으면 사진 자리에 이름만 크게 쓴다"}
         photoWhen:
           type: array
@@ -3997,7 +4062,7 @@ components:
           description: 위에서 아래 순서. menu 는 꼭 하나
     Accepting:
       type: object
-      description: "이 기기에서 지금 새 주문을 받는지. 서버가 한 곳에서 정하고 StoreSummary.open, startSession, createOrder 도 같은 답을 쓴다. 위에서부터 먼저 맞는 것이 까닭이다. STORE_PAUSED 매장을 멈췄다(settings.paused), CLOSED_DATE 따로 정한 쉬는 날(closedDates), OUT_OF_HOURS 영업시간 밖(hours), DEVICE_PAUSED 이 키오스크만 멈췄다. 날짜와 시간은 지점 시각대로 본다. DEVICE_PAUSED 는 그 키오스크의 startSession 만 막는다"
+      description: "이 기기에서 지금 새 주문을 받는지. 서버가 한 곳에서 정하고 StoreSummary.open, startSession, createOrder 도 같은 답을 쓴다. 위에서부터 먼저 맞는 것이 까닭이다. STORE_PAUSED 매장을 멈췄다(settings.paused), CLOSED_DATE 따로 정한 쉬는 날(closedDates), OUT_OF_HOURS 영업시간 밖(hours), DEVICE_PAUSED 이 키오스크만 멈췄다. 날짜와 시간은 한국 시각(Asia/Seoul)으로 본다. DEVICE_PAUSED 는 그 키오스크의 startSession 만 막는다"
       additionalProperties: false
       required: ["open", "reason", "nextOpenAt"]
       properties:
@@ -4406,7 +4471,7 @@ components:
           additionalProperties: false
           required: ["next", "utteranceId", "heardText", "expectedRevision", "speak", "reason", "title", "text"]
           properties:
-            next: {"const": "RETRY"}
+            next: {"const": "RETRY", "description": "못 알아들었다. 화면에는 창도 안내 말도 내지 않고 떠 있던 것을 그대로 둔다. 소리로 주문하는 손님에게만 speak 를 읽는다. title 과 text 는 보이지 않는다"}
             utteranceId: {"type": "string", "pattern": "^utt_[0-9A-HJKMNP-TV-Z]{26}$"}
             heardText: {"type": "string", "description": "화면에 보여 줄, 들은 말"}
             expectedRevision: {"type": "integer"}
@@ -4505,13 +4570,14 @@ components:
       type: object
       description: 이미 끝난 시도나 다른 주문에 온 승인. 저절로 고치지 않고 매니저가 정한다
       additionalProperties: false
-      required: ["conflictId", "orderId", "attemptId", "kind", "amountWon", "terminalTxId", "approvalNo", "deviceLabel", "status", "receivedAt"]
+      required: ["conflictId", "orderId", "attemptId", "kind", "amountWon", "terminalId", "terminalTxId", "approvalNo", "deviceLabel", "status", "receivedAt"]
       properties:
         conflictId: {"type": "string", "pattern": "^cfl_[0-9A-HJKMNP-TV-Z]{26}$"}
         orderId: {"type": "string", "pattern": "^ord_[0-9A-HJKMNP-TV-Z]{26}$"}
         attemptId: {"type": "string", "pattern": "^att_[0-9A-HJKMNP-TV-Z]{26}$"}
-        kind: {"type": "string", "description": "LATE_APPROVAL 취소하거나 실패로 끝낸 뒤 온 승인, AMOUNT_MISMATCH 금액이 다름, DUPLICATE_TX 거래번호가 다른 주문에 있음", "enum": ["LATE_APPROVAL", "AMOUNT_MISMATCH", "DUPLICATE_TX"]}
+        kind: {"type": "string", "description": "DUPLICATE_TX 거래번호가 다른 주문에 있음, LATE_APPROVAL 취소하거나 실패로 끝낸 뒤 온 승인, TERMINAL_MISMATCH 다른 단말기에서 온 승인, AMOUNT_MISMATCH 금액이 다름", "enum": ["DUPLICATE_TX", "LATE_APPROVAL", "TERMINAL_MISMATCH", "AMOUNT_MISMATCH"]}
         amountWon: {"type": "integer", "description": "단말기가 승인한 금액", "minimum": 1}
+        terminalId: {"type": "string", "description": "승인한 단말기. 매니저가 이 단말기의 매출 내역을 본다"}
         terminalTxId: {"type": ["string", "null"]}
         approvalNo: {"type": ["string", "null"]}
         deviceLabel: {"type": "string"}
@@ -4716,6 +4782,12 @@ components:
         reviewStatus: {"type": "string", "enum": ["NEEDS_REVIEW", "APPROVED", "CONFLICT"]}
         conflictsWith: {"type": "array", "items": {"type": "string"}}
         revision: {"type": "integer"}
+    OpenHours:
+      type: array
+      description: "하루에 여는 시간들. 한 칸이 [여는 시각, 닫는 시각]이다. 닫는 시각이 여는 시각보다 이르거나 같으면 다음 날까지 연다. [\"18:00\", \"02:00\"]은 저녁 6시부터 다음 날 새벽 2시, [\"00:00\", \"00:00\"]은 하루 내내다. 쉬는 시간이 있으면 두 칸으로 적는다"
+      items: {"type": "array", "items": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}, "minItems": 2, "maxItems": 2}
+      minItems: 1
+      maxItems: 4
     StoreSettings:
       type: object
       additionalProperties: false
@@ -4724,11 +4796,17 @@ components:
         businessDayStart: {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"}
         hours:
           type: object
-          additionalProperties:
-            type: array
-            items: {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}
-          description: "요일(mon~sun)마다 여는 시간들. 없는 요일은 쉰다"
-        closedDates: {"type": "array", "items": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "uniqueItems": true, "maxItems": 60, "description": "따로 쉬는 날. 지점 시각대의 날짜. 지난 날짜는 저장할 때 지운다"}
+          additionalProperties: false
+          properties:
+            mon: {"$ref": "#/components/schemas/OpenHours"}
+            tue: {"$ref": "#/components/schemas/OpenHours"}
+            wed: {"$ref": "#/components/schemas/OpenHours"}
+            thu: {"$ref": "#/components/schemas/OpenHours"}
+            fri: {"$ref": "#/components/schemas/OpenHours"}
+            sat: {"$ref": "#/components/schemas/OpenHours"}
+            sun: {"$ref": "#/components/schemas/OpenHours"}
+          description: "요일마다 여는 시간들. 없는 요일은 쉰다. 한국 시각(Asia/Seoul)이고 시간대를 고르는 칸은 없다"
+        closedDates: {"type": "array", "items": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "uniqueItems": true, "maxItems": 60, "description": "따로 쉬는 날. 한국 날짜. 그날 0시부터 24시까지 쉬고, 그날 저녁에 열어 다음 날 새벽까지 하는 영업도 쉰다. 지난 날짜는 저장할 때 지운다"}
         pickupLabel: {"type": ["string", "null"], "description": "‘2번 창구’"}
         flags:
           type: object
