@@ -31,6 +31,12 @@ function move(x: HubContext, o: OrderRow, a: AttemptRow, event: string, to: Paym
   return changed
 }
 
+/** 카드를 읽기 전에 그만뒀다 */
+export function cancelAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: string): void {
+  move(x, o, a, event, 'CANCELLED', { finished_at: x.now })
+  const help = a.method === 'CASH' && openCashHelp(x, o.order_id)
+  if (help) finishHelp(x, help, 'auto_resolved')
+}
 const answer = (x: HubContext, a: AttemptRow, status = 200): [number, unknown] => [status, attemptView(x, findAttempt(x, a.attempt_id)!)]
 
 export const paymentHandlers = {
@@ -67,5 +73,16 @@ export const paymentHandlers = {
   },
 
   getPayment: (x, { params }) => answer(x, myAttempt(x, params)[1]),
+
+  cancelPayment(x, { params, body }) {
+    const [o, a] = myAttempt(x, params), { reason } = body as { reason: 'BACK' | 'CART_CHANGED' | 'TIMEOUT' | 'HOME' | 'HANDOFF_RELEASED' }
+    if (a.status === 'CANCELLED') return answer(x, a)
+    if (a.status === 'SUCCEEDED') fail('ALREADY_PAID')
+    if (a.status !== 'AWAITING_CARD' && a.status !== 'AWAITING_CASH') fail('CARD_ALREADY_READ')
+    const event = a.method === 'CASH' ? 'customer.back' : reason === 'CART_CHANGED' ? 'cart.changed' : reason === 'TIMEOUT' ? 'no_card_60s' : 'customer.back'
+    cancelAttempt(x, o, a, event)
+    if (reason === 'CART_CHANGED') cancelUnpaidOrder(x, findOrder(x, o.order_id)!, 'customer.changed', 'CART_CHANGED')
+    return answer(x, a)
+  },
 
 } satisfies Record<string, HubHandler>
