@@ -155,5 +155,16 @@ describe('카드를 대기 전', () => {
     await k.fails('ALREADY_PAID', 'POST', `/v1/orders/${order.orderId}/cancel`, { reason: 'LEFT' })
   })
 
+  it('메뉴를 바꾸러 가면 그 주문은 닫히고 새 금액으로 다시 만든다', async () => {
+    const k = await kiosk(), { order, cart, session } = await ordered(k), a = await pay(k, order)
+    await changeFails(k, 'PAYMENT_IN_PROGRESS', cart, { op: 'CLEAR' })
+    await k.call('POST', `/v1/orders/${a.orderId}/payments/${a.attemptId}/cancel`, { reason: 'CART_CHANGED' })
+    expect(await k.call('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ status: 'CANCELLED' })
+    const more = await change(k, cart, { op: 'ADD', lines: [AMERICANO] })
+    const again = await k.call<Order>('POST', '/v1/orders', orderBody(session, more))
+    expect(again.orderId).not.toBe(order.orderId)
+    expect(again.totalWon).toBe(order.totalWon * 2)
+  })
+
 })
 
