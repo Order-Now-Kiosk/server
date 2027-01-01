@@ -6,9 +6,9 @@ import { iso, koreanTime, MINUTE, SECOND } from '../lib/time'
 import { accepting } from './accepting'
 import { editableCart } from './cart'
 import { cartTotal, labels, myCart, saveCart, type CartData, type Fulfillment } from './cart-store'
-import type { Audience, HubContext, HubHandler } from './context'
+import type { HubContext, HubHandler } from './context'
 import {
-  cancelUnpaidOrder, emitPaid, kioskOf, liveAttempt, moveOrderTo, myOrder, openOrderOf, orderView, paidAttempt, RETRY_SECONDS, ticketOf, type OrderRow,
+  cancelUnpaidOrder, emitPaid, everyone, liveAttempt, moveOrderTo, myOrder, openOrderOf, orderView, paidAttempt, RETRY_SECONDS, ticketOf, type OrderRow,
 } from './order-store'
 import { findSession } from './session-store'
 import { soldOutList, soldOutPart } from './stock'
@@ -59,7 +59,6 @@ function nextNumber(x: HubContext): number {
   }
   throw new Error('쓸 수 있는 번호가 없습니다')
 }
-const everyone = (o: OrderRow): (Audience | null)[] => [kioskOf(o), 'staff', 'display']
 const emitAccepted = (x: HubContext, o: OrderRow, number: number) =>
   x.emit('order.accepted', o.order_id, o.revision, everyone(o), { orderId: o.order_id, number, fulfillment: o.fulfillment })
 

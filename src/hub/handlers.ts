@@ -4,10 +4,11 @@ import { deviceHandlers } from './device'
 import { helpHandlers } from './help'
 import { orderHandlers } from './order'
 import { paymentHandlers } from './payment'
+import { refundHandlers } from './refund'
 import { sessionHandlers } from './session'
 import { stockHandlers } from './stock'
 
 /** StoreHub 가 맡은 API. 이름은 openapi.yaml 의 operationId 와 같다 */
 export const hubHandlers: Record<string, HubHandler> = {
-  ...sessionHandlers, ...cartHandlers, ...orderHandlers, ...paymentHandlers, ...helpHandlers, ...stockHandlers, ...deviceHandlers,
+  ...sessionHandlers, ...cartHandlers, ...orderHandlers, ...paymentHandlers, ...refundHandlers, ...helpHandlers, ...stockHandlers, ...deviceHandlers,
 }

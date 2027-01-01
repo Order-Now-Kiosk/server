@@ -53,6 +53,24 @@
 - 멈춰도 주문하던 손님은 끝까지 하고, 다음 손님부터 받지 않습니다.
 - 시킨 일은 기기가 끊겨 있으면 2분 동안 들고 있다가 버립니다. `202`는 "보냈다"이지 "했다"가 아닙니다.
 
+## 환불과 확인이 필요한 결제
+
+| 할 일 | API |
+|---|---|
+| 환불 (점장, PIN) | `POST /v1/orders/{orderId}/refunds` |
+| 확인할 것 모두 보기 | `GET /v1/stores/{storeId}/payments/unresolved` |
+| 결과 모르는 결제 정하기 (점장, PIN) | `POST /v1/orders/{orderId}/payments/{attemptId}/resolve` |
+| 주문과 맞지 않는 승인 정하기 (점장, PIN) | `POST /v1/payment-conflicts/{conflictId}/resolve` |
+
+- `202`는 환불을 **시작했다**는 뜻입니다. 주문은 바로 `CANCELLED`가 되고, 결제한 키오스크가 단말기에 취소를 보내 결과를 올려야 `refund.status`가 `SUCCEEDED`가 됩니다. 현금은 직원이 돌려준 뒤 올립니다.
+- 전액만 됩니다. 금액이 다르면 `INVALID_REQUEST`, 하고 있거나 끝난 환불이 있으면 `REFUND_IN_PROGRESS`, 이미 건네 드린 주문(`PICKED_UP`)이면 `ORDER_STATE`입니다.
+- 단말기가 거절하면(`FAILED`) 같은 API로 다시 할 수 있습니다. PIN도 다시 받습니다.
+- 환불한 주문은 결제 완료로 돌아가지 않습니다. 승인이 늦게 또 오면 `conflicts`에 나옵니다.
+- 두 사람이 동시에 정하면 먼저 한 사람 것만 되고, 다른 사람은 `ORDER_STATE`를 받습니다.
+- **PIN이 틀리면 `401 PIN_REJECTED`** 입니다(계약 그대로). 로그인이 끊긴 것이 아니니 `code`를 보고 나눠 주세요. 5번 틀리면 잠깐 잠기고, 같은 오류에 `retryAfterSec`이 붙습니다.
+- `failedRefunds`에는 거절된 환불과 10분 넘게 결과가 없는 환불이 나옵니다.
+- 체험 서버는 모의 직원이 3분 뒤 음식을 건네 드린 것으로 해서 그 뒤에는 환불이 안 됩니다. 천천히 시험하려면 `.dev.vars`에서 `MOCK_STAFF=off`로 바꿉니다.
+
 ## 매장 설정
 
 - 읽기(`GET …/settings`)는 점장, 고치기(`PUT …/settings`)는 점주가 합니다.

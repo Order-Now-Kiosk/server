@@ -3,8 +3,9 @@
 import type { NextJob } from '../hub/jobs'
 import { claimHelp, finishHelp, type HelpRow } from '../hub/help'
 import { acceptOrder, orderPickedUp, orderReady } from '../hub/order'
-import { findOrder, type AttemptRow, type OrderRow } from '../hub/order-store'
+import { findOrder, type AttemptRow, type OrderRow, type RefundRow } from '../hub/order-store'
 import { succeed } from '../hub/payment'
+import { finishRefund } from '../hub/refund'
 import { SECOND } from '../lib/time'
 
 /** 사람이 하는 데 걸린다고 칠 시간 */
@@ -26,6 +27,10 @@ export const mockStaffJobs: NextJob[] = [
   sql => {
     const a = sql.one<AttemptRow>("SELECT * FROM payment_attempts WHERE status = 'AWAITING_CASH' ORDER BY created_at LIMIT 1")
     return a && { at: a.created_at + CASH, run: x => succeed(x, findOrder(x, a.order_id)!, a, 'staff.cash_received') }
+  },
+  sql => {
+    const r = sql.one<RefundRow>("SELECT r.* FROM refunds r JOIN payment_attempts a USING (attempt_id) WHERE r.status = 'PENDING' AND a.method = 'CASH' ORDER BY r.created_at LIMIT 1")
+    return r && { at: r.created_at + CASH, run: x => finishRefund(x, r, 'staff.cash_returned') }
   },
   sql => {
     const r = sql.one<HelpRow>("SELECT * FROM help_requests WHERE status = 'NEW' ORDER BY created_at LIMIT 1")

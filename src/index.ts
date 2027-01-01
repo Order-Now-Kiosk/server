@@ -15,7 +15,7 @@ import { apiDocs } from './worker/docs'
 import docsPage from './worker/docs.html'
 import { guide } from './worker/guide'
 import type { Answer, WorkerHandler } from './worker/handler'
-import { commandDevice, createDeviceCode, issueDeviceToken, listDevices, listStaff, registerDevice, revokeDevice, unlockStaff, updateDevice } from './worker/devices'
+import { checkPin, commandDevice, createDeviceCode, issueDeviceToken, listDevices, listStaff, registerDevice, revokeDevice, unlockStaff, updateDevice } from './worker/devices'
 import { hubOf } from './worker/hub'
 import { readInput } from './worker/input'
 import { finishPhoneLogin, getMe, refreshTokens, startPhoneLogin } from './worker/login'
@@ -102,8 +102,11 @@ async function answer(c: Ctx, op: Operation): Promise<Response> {
     result = key === null || !actor ? await work() : await once(env, { actorId: actor.id, op: op.id, key, mark }, now, work)
   } else {
     const storeId = params.storeId ?? (actor!.kind === 'MEMBER' ? fail('NOT_FOUND') : actor!.storeId)
+    /* 돈을 다루는 일은 PIN 을 다시 받는다. 여기서 확인하고 StoreHub 에는 넘기지 않는다 */
+    const { pin, ...rest } = (body ?? {}) as { pin?: string }
+    if (pin !== undefined) await checkPin(env, storeId, actor!.id, pin, now)
     const idempotency = key === null ? null : { key, mark }
-    const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: actor!, client, params, query, body, idempotency })
+    const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: actor!, client, params, query, body: pin === undefined ? body : rest, idempotency })
     if ('error' in reply) return fail(reply.error, reply.extra)
     result = reply
   }

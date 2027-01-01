@@ -208,4 +208,32 @@ CREATE INDEX events_by_entity ON events (entity_id);
 `, `
 -- 기기마다 마지막으로 알려 준 "지금 주문을 받는지". 이것과 달라졌을 때만 다시 알린다
 CREATE TABLE accepting_told (device_id TEXT PRIMARY KEY, value TEXT NOT NULL);
+`, `
+CREATE TABLE refunds (
+  refund_id       TEXT PRIMARY KEY,
+  order_id        TEXT NOT NULL,
+  attempt_id      TEXT NOT NULL,
+  conflict_id     TEXT,                      -- 맞지 않는 승인을 돌려주는 것이면 있다
+  amount_won      INTEGER NOT NULL CHECK (amount_won > 0),
+  status          TEXT NOT NULL,             -- PENDING, SUCCEEDED, FAILED
+  revision        INTEGER NOT NULL,
+  reason          TEXT NOT NULL,
+  note            TEXT,
+  requested_by    TEXT NOT NULL,             -- 환불한 사람 (staff_id)
+  terminal_tx_id  TEXT,                      -- 단말기의 취소 거래 번호
+  created_at      INTEGER NOT NULL,
+  finished_at     INTEGER
+);
+-- 한 결제를 두 번 돌려주지 않는다. 코드가 틀려도 데이터베이스가 막는다. 실패한 것만 다시 할 수 있다
+CREATE UNIQUE INDEX one_refund_per_attempt ON refunds (attempt_id) WHERE conflict_id IS NULL AND status <> 'FAILED';
+CREATE UNIQUE INDEX one_refund_per_conflict ON refunds (conflict_id) WHERE conflict_id IS NOT NULL AND status <> 'FAILED';
+CREATE INDEX refunds_by_order ON refunds (order_id);
+CREATE INDEX refunds_by_status ON refunds (status);
+-- 누가 왜 그렇게 정했는지
+ALTER TABLE payment_attempts ADD COLUMN resolved_by TEXT;
+ALTER TABLE payment_attempts ADD COLUMN resolved_note TEXT;
+ALTER TABLE payment_conflicts ADD COLUMN action TEXT;
+ALTER TABLE payment_conflicts ADD COLUMN note TEXT;
+ALTER TABLE payment_conflicts ADD COLUMN resolved_by TEXT;
+ALTER TABLE payment_conflicts ADD COLUMN closed_at INTEGER;
 `]
