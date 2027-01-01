@@ -148,6 +148,28 @@ CREATE TABLE tickets (
 );
 CREATE UNIQUE INDEX one_open_ticket_per_number ON tickets (number) WHERE open = 1;
 
+CREATE TABLE help_requests (
+  help_id         TEXT PRIMARY KEY,
+  kind            TEXT NOT NULL,             -- HELP, CASH, BRING, CARD_LEFT
+  device_id       TEXT NOT NULL,
+  device_label    TEXT NOT NULL,
+  session_id      TEXT,
+  order_id        TEXT,
+  status          TEXT NOT NULL,             -- NEW, COMING, DONE
+  revision        INTEGER NOT NULL,
+  step            TEXT,
+  asked_text      TEXT,                      -- 손님이 한 말. 끝나면 지운다
+  amount_won      INTEGER,
+  item_count      INTEGER NOT NULL DEFAULT 0,
+  assignee_name   TEXT,
+  customer_left   INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL,
+  claimed_at      INTEGER
+);
+CREATE UNIQUE INDEX one_help_per_kind ON help_requests (device_id, kind) WHERE status <> 'DONE';
+CREATE INDEX help_by_status ON help_requests (status);
+CREATE INDEX help_by_session ON help_requests (session_id);
+
 CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
 
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
