@@ -53,6 +53,49 @@ export class StoreHub extends DurableObject<Env> {
     })
   }
 
+  /* ── 밖에서 부르는 것 ── */
+  /** API 하나를 한다 */
+  async run(c: HubCommand): Promise<HubReply> {
+    const store = await this.open(c.storeId)
+    return this.withCatalogs(() => {
+      this.doOverdueJobs(store)
+      try {
+        return this.execute(store, c)
+      } finally {
+        this.afterChange()
+      }
+    })
+  }
+  /* ── 요청 하나 ── */
+  private execute(store: StoreConfig, c: HubCommand): HubReply {
+    const x = new HubContext(this.sql, store, this.catalogs, Date.now(), c.actor, c.client)
+    const request = c.idempotency && { op: c.op, ...c.idempotency }
+    try {
+      /* 여기 안에서 바꾼 것은 모두 저장되거나 모두 없던 일이 된다 */
+      return this.ctx.storage.transactionSync(() => {
+        const old = request && recall(x, request)
+        if (old) return old
+        const reply = this.handle(x, c)
+        if (request) remember(x, request, reply)
+        return reply
+      })
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e
+      const reply: HubReply = { error: e.code, extra: e.extra }
+      if (request && e.code !== 'KEY_REUSED' && httpStatus(e.code) < 500) remember(x, request, reply)
+      return reply
+    }
+  }
+  private handle(x: HubContext, c: HubCommand): HubReply {
+    try {
+      const [status, body] = hubHandlers[c.op]!(x, c)
+      return { status, body }
+    } catch (e) {
+      /* 오류로 답하지만 바꾼 것은 남긴다. 예: 값이 올라서 장바구니를 새 값으로 다시 매겼다 */
+      if (e instanceof ApiError && e.keep) return { error: e.code, extra: e.extra }
+      throw e
+    }
+  }
   /** 필요한 메뉴판이 메모리에 없으면 읽어 오고 처음부터 다시 한다. 바꾸던 것은 이미 없던 일이 됐다 */
   private async withCatalogs<T>(work: () => T): Promise<T> {
     for (;;) {
