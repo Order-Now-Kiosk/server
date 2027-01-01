@@ -26,3 +26,15 @@ CREATE TABLE layout_versions (
   PRIMARY KEY (store_id, version)
 );
 
+CREATE TABLE staff_members (
+  staff_id     TEXT PRIMARY KEY,
+  store_id     TEXT NOT NULL REFERENCES stores (store_id),
+  display_name TEXT NOT NULL,
+  role         TEXT NOT NULL CHECK (role IN ('STAFF', 'MANAGER', 'OWNER')),
+  pin_hash     TEXT NOT NULL,               -- PIN 그대로는 적지 않는다
+  active       INTEGER NOT NULL DEFAULT 1,
+  pin_fails    INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX staff_by_store ON staff_members (store_id);
+
