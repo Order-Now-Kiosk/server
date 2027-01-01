@@ -1,0 +1,1285 @@
+{
+ "schemaVersion": 1,
+ "storeId": "burger",
+ "name": "모은버거",
+ "branch": "강남역점",
+ "catalogVersion": 1,
+ "categories": [
+  {
+   "categoryId": "best",
+   "name": "추천 메뉴",
+   "easyName": "많이 드시는 메뉴",
+   "itemIds": [
+    "bul",
+    "dbul",
+    "shr",
+    "chk",
+    "fries",
+    "ball",
+    "cola",
+    "cone",
+    "cheese"
+   ]
+  },
+  {
+   "categoryId": "burger",
+   "name": "버거",
+   "easyName": "햄버거",
+   "itemIds": [
+    "bul",
+    "dbul",
+    "shr",
+    "chk",
+    "hot",
+    "cheese",
+    "dch",
+    "egg",
+    "tom"
+   ]
+  },
+  {
+   "categoryId": "chicken",
+   "name": "치킨",
+   "easyName": "닭튀김",
+   "itemIds": [
+    "tender",
+    "wing",
+    "nug"
+   ]
+  },
+  {
+   "categoryId": "side",
+   "name": "사이드",
+   "easyName": "감자튀김과 간식",
+   "itemIds": [
+    "fries",
+    "ball",
+    "stick",
+    "ckie"
+   ]
+  },
+  {
+   "categoryId": "drink",
+   "name": "음료",
+   "easyName": "음료",
+   "itemIds": [
+    "cola",
+    "zero",
+    "cider",
+    "bame"
+   ]
+  },
+  {
+   "categoryId": "ice",
+   "name": "디저트",
+   "easyName": "아이스크림",
+   "itemIds": [
+    "cone",
+    "ccone",
+    "scone"
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "groupId": "pack",
+   "name": "구성",
+   "easyName": "구성",
+   "question": "햄버거만 드릴까요, 세트로 드릴까요?",
+   "min": 1,
+   "max": 1,
+   "defaultOptionId": "one",
+   "options": [
+    {
+     "optionId": "one",
+     "name": "단품",
+     "easyName": "햄버거만",
+     "aliases": [
+      "단품",
+      "햄버거만",
+      "버거만"
+     ],
+     "priceDeltaWon": 0,
+     "note": "햄버거 1개",
+     "photoId": null
+    },
+    {
+     "optionId": "set",
+     "name": "세트",
+     "easyName": "세트",
+     "aliases": [
+      "세트"
+     ],
+     "priceDeltaWon": 2000,
+     "note": "햄버거 + 감자튀김 + 음료",
+     "ticketNote": "감자튀김",
+     "photoId": null
+    },
+    {
+     "optionId": "big",
+     "name": "라지 세트",
+     "easyName": "큰 세트",
+     "aliases": [
+      "큰 세트",
+      "라지 세트",
+      "세트 크게",
+      "세트 큰"
+     ],
+     "priceDeltaWon": 2800,
+     "note": "감자튀김과 음료만 커져요",
+     "ticketNote": "감자튀김 라지 · 음료 라지",
+     "photoId": null
+    }
+   ]
+  },
+  {
+   "groupId": "drink",
+   "name": "세트 음료",
+   "easyName": "세트 음료",
+   "question": "음료는 뭘로 드릴까요?",
+   "min": 1,
+   "max": 1,
+   "defaultOptionId": "cola",
+   "visibleWhen": [
+    {
+     "groupId": "pack",
+     "optionIds": [
+      "set",
+      "big"
+     ]
+    }
+   ],
+   "options": [
+    {
+     "optionId": "cola",
+     "name": "콜라",
+     "easyName": "콜라",
+     "aliases": [
+      "콜라"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": "cola"
+    },
+    {
+     "optionId": "zero",
+     "name": "제로 콜라",
+     "easyName": "설탕 없는 콜라",
+     "aliases": [
+      "제로"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": "zero"
+    },
+    {
+     "optionId": "cider",
+     "name": "사이다",
+     "easyName": "사이다",
+     "aliases": [
+      "사이다"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": "cider"
+    }
+   ]
+  },
+  {
+   "groupId": "minus",
+   "name": "빼기",
+   "easyName": "빼기",
+   "question": null,
+   "min": 0,
+   "max": 3,
+   "defaultOptionId": null,
+   "options": [
+    {
+     "optionId": "on",
+     "name": "양파 빼기",
+     "easyName": "양파 빼기",
+     "aliases": [
+      "양파 빼",
+      "양파 없",
+      "양파 말",
+      "양파 안"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "pi",
+     "name": "피클 빼기",
+     "easyName": "피클 빼기",
+     "aliases": [
+      "피클 빼",
+      "피클 없",
+      "피클 말",
+      "피클 안"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "sa",
+     "name": "소스 적게",
+     "easyName": "소스 조금만",
+     "aliases": [
+      "소스 적",
+      "소스 조금",
+      "소스 덜"
+     ],
+     "priceDeltaWon": 0,
+     "note": null,
+     "photoId": null
+    }
+   ]
+  },
+  {
+   "groupId": "plus",
+   "name": "추가",
+   "easyName": "추가",
+   "question": null,
+   "min": 0,
+   "max": 2,
+   "defaultOptionId": null,
+   "options": [
+    {
+     "optionId": "ch",
+     "name": "치즈 추가",
+     "easyName": "치즈 추가",
+     "aliases": [
+      "치즈 추가",
+      "치즈 넣",
+      "치즈 더",
+      "치즈 한"
+     ],
+     "priceDeltaWon": 700,
+     "note": null,
+     "photoId": null
+    },
+    {
+     "optionId": "pt",
+     "name": "패티 추가",
+     "easyName": "고기 추가",
+     "aliases": [
+      "고기 추가",
+      "패티 추가",
+      "고기 더",
+      "패티 더",
+      "고기 한"
+     ],
+     "priceDeltaWon": 2000,
+     "note": null,
+     "photoId": null
+    }
+   ]
+  }
+ ],
+ "items": [
+  {
+   "itemId": "bul",
+   "name": "불고기버거",
+   "easyName": "불고기버거",
+   "priceWon": 5500,
+   "unit": "개",
+   "serving": null,
+   "note": "달콤한 간장 맛",
+   "tag": null,
+   "aliases": [
+    "불고기버거",
+    "불고기"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "bul",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "pack",
+       "optionIds": [
+        "set",
+        "big"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "fries"
+      },
+      {
+       "groupId": "drink"
+      },
+      {
+       "photoId": "bul"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "pack",
+    "drink",
+    "minus",
+    "plus"
+   ],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "dbul",
+   "name": "더블 불고기버거",
+   "easyName": "고기 두 장 불고기버거",
+   "priceWon": 7500,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": "신메뉴",
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "dbul",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "pack",
+       "optionIds": [
+        "set",
+        "big"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "fries"
+      },
+      {
+       "groupId": "drink"
+      },
+      {
+       "photoId": "dbul"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "pack",
+    "drink",
+    "minus",
+    "plus"
+   ],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "shr",
+   "name": "새우버거",
+   "easyName": "새우버거",
+   "priceWon": 5800,
+   "unit": "개",
+   "serving": null,
+   "note": "새우 알레르기 주의",
+   "tag": null,
+   "aliases": [
+    "새우버거",
+    "새우"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "shr",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "pack",
+       "optionIds": [
+        "set",
+        "big"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "fries"
+      },
+      {
+       "groupId": "drink"
+      },
+      {
+       "photoId": "shr"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "pack",
+    "drink",
+    "minus",
+    "plus"
+   ],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "chk",
+   "name": "크리스피 치킨버거",
+   "easyName": "닭튀김 햄버거",
+   "priceWon": 6200,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "치킨버거"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "chk",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "pack",
+       "optionIds": [
+        "set",
+        "big"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "fries"
+      },
+      {
+       "groupId": "drink"
+      },
+      {
+       "photoId": "chk"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "pack",
+    "drink",
+    "minus",
+    "plus"
+   ],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "hot",
+   "name": "핫 치킨버거",
+   "easyName": "매운 닭튀김 햄버거",
+   "priceWon": 6400,
+   "unit": "개",
+   "serving": null,
+   "note": "매워요",
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "hot",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "pack",
+       "optionIds": [
+        "set",
+        "big"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "fries"
+      },
+      {
+       "groupId": "drink"
+      },
+      {
+       "photoId": "hot"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "pack",
+    "drink",
+    "minus",
+    "plus"
+   ],
+   "facts": {
+    "hot": 2,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "cheese",
+   "name": "치즈버거",
+   "easyName": "치즈버거",
+   "priceWon": 5200,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cheese",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "pack",
+       "optionIds": [
+        "set",
+        "big"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "fries"
+      },
+      {
+       "groupId": "drink"
+      },
+      {
+       "photoId": "cheese"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "pack",
+    "drink",
+    "minus",
+    "plus"
+   ],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "dch",
+   "name": "더블 치즈버거",
+   "easyName": "고기 두 장 치즈버거",
+   "priceWon": 7200,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "dch",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "pack",
+       "optionIds": [
+        "set",
+        "big"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "fries"
+      },
+      {
+       "groupId": "drink"
+      },
+      {
+       "photoId": "dch"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "pack",
+    "drink",
+    "minus",
+    "plus"
+   ],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "egg",
+   "name": "에그 베이컨버거",
+   "easyName": "달걀 햄버거",
+   "priceWon": 6500,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "egg",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "pack",
+       "optionIds": [
+        "set",
+        "big"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "fries"
+      },
+      {
+       "groupId": "drink"
+      },
+      {
+       "photoId": "egg"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "pack",
+    "drink",
+    "minus",
+    "plus"
+   ],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "tom",
+   "name": "토마토 비프버거",
+   "easyName": "토마토 햄버거",
+   "priceWon": 6800,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "tom",
+   "photoWhen": [
+    {
+     "when": [
+      {
+       "groupId": "pack",
+       "optionIds": [
+        "set",
+        "big"
+       ]
+      }
+     ],
+     "layers": [
+      {
+       "photoId": "fries"
+      },
+      {
+       "groupId": "drink"
+      },
+      {
+       "photoId": "tom"
+      }
+     ]
+    }
+   ],
+   "groupIds": [
+    "pack",
+    "drink",
+    "minus",
+    "plus"
+   ],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "tender",
+   "name": "치킨 텐더",
+   "easyName": "뼈 없는 닭튀김",
+   "priceWon": 4900,
+   "unit": "개",
+   "serving": "4조각",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "텐더"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "tender",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "wing",
+   "name": "핫윙",
+   "easyName": "매운 닭날개",
+   "priceWon": 5200,
+   "unit": "개",
+   "serving": "6조각",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "wing",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 2,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "nug",
+   "name": "치킨 너겟",
+   "easyName": "한입 닭튀김",
+   "priceWon": 3500,
+   "unit": "개",
+   "serving": "8조각",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "너겟"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "nug",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "fries",
+   "name": "감자튀김",
+   "easyName": "감자튀김",
+   "priceWon": 2500,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "감자튀김",
+    "감튀",
+    "감자"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "fries",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "ball",
+   "name": "치즈볼",
+   "easyName": "치즈볼",
+   "priceWon": 3000,
+   "unit": "개",
+   "serving": "5개",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "치즈볼"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "ball",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "stick",
+   "name": "치즈 스틱",
+   "easyName": "치즈 스틱",
+   "priceWon": 2800,
+   "unit": "개",
+   "serving": "4개",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "stick",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": 0,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "ckie",
+   "name": "초코 쿠키",
+   "easyName": "초코 쿠키",
+   "priceWon": 2000,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "쿠키"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cookie",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "cola",
+   "name": "콜라",
+   "easyName": "콜라",
+   "priceWon": 2000,
+   "unit": "잔",
+   "serving": "350 mL",
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "콜라"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cola",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "zero",
+   "name": "제로 콜라",
+   "easyName": "설탕 없는 콜라",
+   "priceWon": 2000,
+   "unit": "잔",
+   "serving": "350 mL",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "zero",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "cider",
+   "name": "사이다",
+   "easyName": "사이다",
+   "priceWon": 2000,
+   "unit": "잔",
+   "serving": "350 mL",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cider",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "bame",
+   "name": "아메리카노",
+   "easyName": "아메리카노",
+   "priceWon": 2500,
+   "unit": "잔",
+   "serving": "350 mL",
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "ame-hot",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "cone",
+   "name": "소프트콘",
+   "easyName": "우유 아이스크림",
+   "priceWon": 1500,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [
+    "아이스크림"
+   ],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "cone",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "ccone",
+   "name": "초코 소프트콘",
+   "easyName": "초코 아이스크림",
+   "priceWon": 1800,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "ccone",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  },
+  {
+   "itemId": "scone",
+   "name": "딸기 소프트콘",
+   "easyName": "딸기 아이스크림",
+   "priceWon": 1800,
+   "unit": "개",
+   "serving": null,
+   "note": null,
+   "tag": null,
+   "aliases": [],
+   "hideQuantity": false,
+   "maxQuantity": 20,
+   "photoId": "scone",
+   "photoWhen": [],
+   "groupIds": [],
+   "facts": {
+    "hot": null,
+    "rice": null,
+    "coffee": null
+   },
+   "active": true
+  }
+ ],
+ "photos": [
+  {
+   "photoId": "ame-hot",
+   "url400": "assets/food/ame-hot.webp",
+   "url1200": "assets/food/ame-hot.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "ball",
+   "url400": "assets/food/ball.webp",
+   "url1200": "assets/food/ball.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "bul",
+   "url400": "assets/food/bul.webp",
+   "url1200": "assets/food/bul.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "ccone",
+   "url400": "assets/food/ccone.webp",
+   "url1200": "assets/food/ccone.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "cheese",
+   "url400": "assets/food/cheese.webp",
+   "url1200": "assets/food/cheese.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "chk",
+   "url400": "assets/food/chk.webp",
+   "url1200": "assets/food/chk.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "cider",
+   "url400": "assets/food/cider.webp",
+   "url1200": "assets/food/cider.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "cola",
+   "url400": "assets/food/cola.webp",
+   "url1200": "assets/food/cola.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "cone",
+   "url400": "assets/food/cone.webp",
+   "url1200": "assets/food/cone.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "cookie",
+   "url400": "assets/food/cookie.webp",
+   "url1200": "assets/food/cookie.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "dbul",
+   "url400": "assets/food/dbul.webp",
+   "url1200": "assets/food/dbul.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "dch",
+   "url400": "assets/food/dch.webp",
+   "url1200": "assets/food/dch.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "egg",
+   "url400": "assets/food/egg.webp",
+   "url1200": "assets/food/egg.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "fries",
+   "url400": "assets/food/fries.webp",
+   "url1200": "assets/food/fries.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "hot",
+   "url400": "assets/food/hot.webp",
+   "url1200": "assets/food/hot.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "nug",
+   "url400": "assets/food/nug.webp",
+   "url1200": "assets/food/nug.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "scone",
+   "url400": "assets/food/scone.webp",
+   "url1200": "assets/food/scone.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "shr",
+   "url400": "assets/food/shr.webp",
+   "url1200": "assets/food/shr.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "stick",
+   "url400": "assets/food/stick.webp",
+   "url1200": "assets/food/stick.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "tender",
+   "url400": "assets/food/tender.webp",
+   "url1200": "assets/food/tender.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "tom",
+   "url400": "assets/food/tom.webp",
+   "url1200": "assets/food/tom.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "wing",
+   "url400": "assets/food/wing.webp",
+   "url1200": "assets/food/wing.webp",
+   "cupHeightMm": null
+  },
+  {
+   "photoId": "zero",
+   "url400": "assets/food/zero.webp",
+   "url1200": "assets/food/zero.webp",
+   "cupHeightMm": null
+  }
+ ],
+ "stockLinks": [
+  {
+   "itemId": "cola",
+   "targetKeys": [
+    "option:drink:cola"
+   ]
+  },
+  {
+   "itemId": "zero",
+   "targetKeys": [
+    "option:drink:zero"
+   ]
+  },
+  {
+   "itemId": "cider",
+   "targetKeys": [
+    "option:drink:cider"
+   ]
+  },
+  {
+   "itemId": "fries",
+   "targetKeys": [
+    "option:pack:set",
+    "option:pack:big"
+   ]
+  }
+ ],
+ "alternatives": [
+  {
+   "names": [
+    "생선",
+    "피시",
+    "피쉬"
+   ],
+   "itemId": "shr",
+   "title": "생선버거는 없어요. 새우버거는 어떠세요?",
+   "note": "새우가 들어가요"
+  },
+  {
+   "names": [
+    "양념감자"
+   ],
+   "itemId": "fries",
+   "title": "양념감자는 없어요. 그냥 감자튀김은 어떠세요?",
+   "note": "소금 간만 되어 있어요"
+  }
+ ],
+ "layout": {
+  "schemaVersion": 1,
+  "layoutVersion": 1,
+  "tpl": "side",
+  "color": "#c9241c",
+  "poster": {
+   "small": "신메뉴",
+   "title": "두 겹이라\n더 든든해요",
+   "desc": "더블 불고기버거 7,500원부터",
+   "itemId": "dbul",
+   "bg": "#7c1210"
+  },
+  "blocks": [
+   {
+    "id": "ad",
+    "type": "banner",
+    "size": "m",
+    "title": "더블 불고기버거 출시",
+    "desc": "세트 9,500원",
+    "itemId": "dbul",
+    "options": {
+     "pack": [
+      "set"
+     ]
+    },
+    "bg": "#7c1210"
+   },
+   {
+    "id": "menu",
+    "type": "menu"
+   }
+  ]
+ }
+}
