@@ -75,6 +75,20 @@ describe('직원 화면', () => {
     quiet.mockRestore()
   })
 
+  it('지금과 다른 것을 보고 누르면 거절하고, 잘못 눌렀으면 되돌린다', async () => {
+    const t = await tablet(), s = await staff(t), k = await kiosk(), accepted = await accept(t, (await paid(k)).order)
+    await s.fails('ORDER_STATE', 'POST', `/v1/orders/${accepted.orderId}/transitions`, { to: 'PICKED_UP', expectedRevision: accepted.revision })
+    const ready = await move(s, accepted, 'READY', { counter: '1번 창구' })
+    expect(ready.ticket!.counter).toBe('1번 창구')
+    expect((await s.fails('ORDER_STATE', 'POST', `/v1/orders/${accepted.orderId}/transitions`, { to: 'PICKED_UP', expectedRevision: accepted.revision })).currentRevision).toBe(ready.revision)
+    const undone = await move(s, ready, 'ACCEPTED')
+    expect(undone).toMatchObject({ status: 'ACCEPTED', readyAt: null, ticket: { number: accepted.ticket!.number } })
+    const { orders } = await t.call<{ orders: Order[] }>('GET', '/v1/stores/coffee/orders')
+    expect(orders.map(o => o.orderId)).toContain(accepted.orderId)
+    await move(s, await move(s, undone, 'READY'), 'PICKED_UP')
+    expect((await s.call<{ orders: Order[] }>('GET', '/v1/stores/coffee/orders?status=PICKED_UP')).orders.map(o => o.orderId)).toContain(accepted.orderId)
+  })
+
 })
 
 const firstPlain = async (k: Awaited<ReturnType<typeof kiosk>>, storeId: string) =>
