@@ -74,4 +74,8 @@ export const helpHandlers = {
     return answer(x, newHelp(x, kiosk, b), 201)
   },
 
+  listHelp: x => [200, {
+    helpRequests: x.sql.all<HelpRow>("SELECT * FROM help_requests WHERE status <> 'DONE' ORDER BY created_at, help_id").map(r => helpView(r, true)),
+  }],
+
 } satisfies Record<string, HubHandler>
