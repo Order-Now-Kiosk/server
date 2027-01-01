@@ -80,6 +80,15 @@ export function orderPickedUp(x: HubContext, o: OrderRow): void {
   const moved = moveOrderTo(x, o, 'staff.picked_up', 'PICKED_UP', { picked_up_at: x.now })
   x.emit('order.picked_up', o.order_id, moved.revision, ['staff', 'display'], { orderId: o.order_id, number: ticketOf(x, o.order_id)!.number })
 }
+/** 접수가 늦으면 2·4·8·16·30초, 그 뒤 30초마다 같은 주문을 직원 화면에 다시 보낸다. 30초가 지나면 소리로 알린다 */
+export function nudgeStaff(x: HubContext, o: OrderRow): void {
+  const nudges = o.nudges + 1, early = RETRY_SECONDS[nudges], next = early ? o.paid_at! + early * SECOND : x.now + 30 * SECOND
+  /* 서버가 오래 멈췄다 깨어나도 그동안 밀린 알림을 수천 번 보내지 않는다. 마지막 30초 것만 보낸다 */
+  x.sql.update('orders', { order_id: o.order_id }, { nudges, nudge_at: Math.max(next, Date.now() - 30 * SECOND) })
+  emitPaid(x, o)
+  if (x.now - o.paid_at! >= 30 * SECOND) x.emit('order.acceptance_delayed', o.order_id, o.revision, ['staff'], { orderId: o.order_id, paidAt: iso(o.paid_at), attempts: nudges })
+}
+
 
 const answer = (x: HubContext, orderId: string, status = 200): [number, Order] => [status, orderView(x, orderId)]
 /** 직원 화면이 보고 있는 주문이 지금 것과 같은지. 다르면 다시 읽게 한다 */
