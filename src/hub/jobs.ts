@@ -40,6 +40,11 @@ const jobs: NextJob[] = [
     const s = sql.one<{ target_key: string; until: number }>('SELECT * FROM stock WHERE sold_out = 1 AND until IS NOT NULL ORDER BY until LIMIT 1')
     return s && { at: s.until, run: x => void changeStock(x, s.target_key, false, null) }
   },
+  /* 기기가 3분 동안 조용하면 꺼진 것으로 본다 */
+  sql => {
+    const d = sql.one<DeviceStateRow>("SELECT * FROM device_state WHERE problem <> 'OFFLINE' ORDER BY last_seen_at LIMIT 1")
+    return d && { at: d.last_seen_at + OFFLINE_MS, run: x => setProblem(x, d, 'OFFLINE') }
+  },
 ]
 
 /** 다음에 할 일. more 는 모의 직원처럼 더 넣는 일 */
