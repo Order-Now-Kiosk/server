@@ -182,6 +182,18 @@ CREATE TABLE device_state (
   last_seen_at    INTEGER NOT NULL
 );
 
+-- 같은 요청이 두 번 와도 한 번만 하려고 적어 두는 답 (24시간)
+CREATE TABLE command_receipts (
+  actor_id        TEXT NOT NULL,
+  op              TEXT NOT NULL,
+  key             TEXT NOT NULL,
+  mark            TEXT NOT NULL,             -- 요청 내용. 같은 키로 다른 내용이 오면 KEY_REUSED
+  reply           TEXT NOT NULL,
+  created_at      INTEGER NOT NULL,
+  PRIMARY KEY (actor_id, op, key)
+);
+CREATE INDEX receipts_by_time ON command_receipts (created_at);
+
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
 CREATE TABLE events (
   seq             INTEGER PRIMARY KEY AUTOINCREMENT,
