@@ -120,6 +120,24 @@ CREATE UNIQUE INDEX one_payment_per_order ON payment_attempts (order_id)
 CREATE UNIQUE INDEX one_use_per_approval ON payment_attempts (terminal_id, terminal_tx_id) WHERE terminal_tx_id IS NOT NULL;
 CREATE INDEX attempts_by_order ON payment_attempts (order_id);
 CREATE INDEX attempts_by_status ON payment_attempts (status);
+-- 맞지 않는 승인. 저절로 고치지 않고 적어 두었다가 매니저가 정한다
+CREATE TABLE payment_conflicts (
+  conflict_id     TEXT PRIMARY KEY,
+  order_id        TEXT NOT NULL,
+  attempt_id      TEXT NOT NULL,
+  kind            TEXT NOT NULL,             -- DUPLICATE_TX, LATE_APPROVAL, AMOUNT_MISMATCH
+  amount_won      INTEGER NOT NULL,
+  terminal_id     TEXT NOT NULL,
+  terminal_tx_id  TEXT,
+  approval_no     TEXT,
+  approved_at     INTEGER,
+  card_name       TEXT,
+  masked_pan      TEXT,
+  device_label    TEXT,
+  status          TEXT NOT NULL,             -- OPEN, CLOSED
+  received_at     INTEGER NOT NULL
+);
+
 CREATE TABLE stock (target_key TEXT PRIMARY KEY, sold_out INTEGER NOT NULL, until INTEGER);
 
 -- 화면에 알리는 일. seq 순서대로 보내고, 끊겼다 붙으면 그 뒤부터 다시 보낸다 (3일)
