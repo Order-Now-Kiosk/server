@@ -57,6 +57,12 @@ describe('직원 화면', () => {
     await pass(5 * MINUTE, 'korean')
     expect(feed.of('order.paid')).toHaveLength(6)
   })
+  it('서버가 하루 멈췄다 깨어나도 밀린 알림을 쏟아 내지 않는다', async () => {
+    const k = await kiosk('korean'), { order } = await paid(k, 'korean', { itemId: (await firstPlain(k, 'korean')), options: {}, quantity: 1 })
+    await pass(24 * HOUR, 'korean')
+    expect((await query(`SELECT seq FROM events WHERE type = 'order.paid' AND entity_id = '${order.orderId}'`, 'korean')).length).toBeLessThan(10)
+  })
+
 })
 
 const firstPlain = async (k: Awaited<ReturnType<typeof kiosk>>, storeId: string) =>
