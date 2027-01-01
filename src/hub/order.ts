@@ -59,6 +59,16 @@ function nextNumber(x: HubContext): number {
   }
   throw new Error('쓸 수 있는 번호가 없습니다')
 }
+const everyone = (o: OrderRow): (Audience | null)[] => [kioskOf(o), 'staff', 'display']
+const emitAccepted = (x: HubContext, o: OrderRow, number: number) =>
+  x.emit('order.accepted', o.order_id, o.revision, everyone(o), { orderId: o.order_id, number, fulfillment: o.fulfillment })
+
+/** 직원 화면이 주문을 받았다. 이때 처음으로 번호가 나온다 */
+export function acceptOrder(x: HubContext, o: OrderRow): void {
+  const number = nextNumber(x)
+  x.sql.insert('tickets', { order_id: o.order_id, number, counter: o.bring_to, open: 1 })
+  emitAccepted(x, moveOrderTo(x, o, 'staff_tablet.acked', 'ACCEPTED', { accepted_at: x.now, nudge_at: null }), number)
+}
 
 const answer = (x: HubContext, orderId: string, status = 200): [number, Order] => [status, orderView(x, orderId)]
 export const orderHandlers = {
@@ -120,6 +130,14 @@ export const orderHandlers = {
     if (o.status !== 'PAYMENT_PENDING') fail('ORDER_STATE')
     if (liveAttempt(x, o.order_id)) fail('PAYMENT_IN_PROGRESS')
     cancelUnpaidOrder(x, o, 'customer.changed', (body as { reason: string }).reason)
+    return answer(x, o.order_id)
+  },
+
+  acceptOrder(x, { params }) {
+    const o = myOrder(x, params.orderId!)
+    if (o.status === 'PAYMENT_PENDING' || o.status === 'CANCELLED') fail('ORDER_STATE')
+    /* 이미 받은 주문이면 번호를 새로 주지 않고 있던 것을 준다 */
+    if (o.status === 'ACCEPTANCE_PENDING') acceptOrder(x, o)
     return answer(x, o.order_id)
   },
 
