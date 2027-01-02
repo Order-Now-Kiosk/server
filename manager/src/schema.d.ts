@@ -1571,7 +1571,7 @@ export interface paths {
         put?: never;
         /**
          * 빈칸 자동으로 채우기
-         * @description 빈칸만 AI 초안을 만든다. 직접 고친 이름은 건드리지 않고, 만드는 사이에 고쳤으면 초안을 버린다. 확인하기 전에는 손님에게 보이지 않는다. OpenAI 의 gpt-6-luna 를 쓰고, 멈추면 직접 쓰면 된다.
+         * @description 빈칸만 AI 초안을 만든다. 직접 고친 이름은 건드리지 않고, 만드는 사이에 고쳤으면 초안을 버린다. 확인하기 전에는 손님에게 보이지 않는다. 매장이 넣은 키로 OpenAI 의 gpt-6-luna 를 부르고, 멈추면 직접 쓰면 된다. 한 번에 40개까지 짓고, 이번에 지은 것만 돌려준다. 마땅한 이름을 못 지었으면 proposedLabel 이 null 이다.
          */
         post: operations["suggestEasyNames"];
         delete?: never;
@@ -8332,7 +8332,7 @@ export interface operations {
             content: {
                 /** @example {} */
                 "application/json": {
-                    /** @description 없으면 빈칸 전부 */
+                    /** @description 없으면 아직 지어 보지 않은 빈칸 전부. 적으면 그 빈칸을 다시 짓는다 */
                     sourceKeys?: string[];
                 };
             };

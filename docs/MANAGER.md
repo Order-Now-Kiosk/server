@@ -197,7 +197,11 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
 - `label: null`은 비워 두는 것입니다. 손님에게는 원래 이름이 보이고 `reviewStatus`가 `NEEDS_REVIEW`입니다. 이것만으로 공개가 막히지는 않습니다.
 - `aliases`를 안 보내면 그대로 둡니다. 보내면 메뉴 편집과 같은 검사를 하고, 걸린 칸은 `aliases[0]`입니다. 음식 종류에는 다른 이름이 없어 보내면 `INVALID_REQUEST`입니다.
 - 이미 있는 이름이면 `LABEL_CONFLICT`이고 `errors[].message`에 겹친 메뉴의 이름이 있습니다. 메뉴 편집에서 겹치게 저장한 것은 목록에 `CONFLICT`와 `conflictsWith`로 나옵니다.
-- AI가 이름을 권하는 것(`suggestEasyNames`)은 아직 없습니다. 그래서 `proposedLabel`은 늘 `null`, `origin`은 늘 `MANUAL`입니다.
+- AI에게 부탁하기: `POST …/easy-names/suggest`에 `{}`를 보내면 **비워 둔 곳만** 짓습니다. `proposedLabel`에 권한 이름이 있고 `origin`이 `AI`입니다. 권하기만 하고 편집본은 바꾸지 않습니다. 점장이 그 이름을 `PUT`으로 저장해야 쓰입니다.
+  - 점장이 정한 이름은 건드리지 않습니다. 이미 정한 이름을 다시 짓게 하려면 먼저 `label: null`로 비웁니다.
+  - 한 번에 40개까지 짓고 20초쯤 걸릴 수 있습니다. 빈칸이 더 있으면 `labels`가 빈 목록이 될 때까지 다시 부릅니다. 이름을 못 지은 곳은 `proposedLabel`이 `null`이고, `sourceKeys`로 부탁하기 전에는 다시 짓지 않습니다.
+  - 마음에 안 들면 `{"sourceKeys": ["item:latte"]}`로 다시 짓습니다.
+  - 오류는 ‘AI로 다른 이름 짓기’와 같습니다(`AI_KEY_REQUIRED`, `PROVIDER_ERROR`). 한 시간에 30번까지입니다.
 
 ## 배치 편집과 공개
 

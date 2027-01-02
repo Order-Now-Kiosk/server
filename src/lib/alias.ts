@@ -1,5 +1,5 @@
 // ‘말로 부르는 다른 이름’을 넣어도 되는지는 contracts/alias.mjs 하나가 정한다. 매장 편집기도 같은 파일을 쓴다
-import { checkAlias, checkAliases } from '../../contracts/alias.mjs'
+import { checkAlias, checkAliases, plain } from '../../contracts/alias.mjs'
 import hints from '../../contracts/voice-hints.json'
 import type { Item, OptionGroup } from '../generated/schema'
 import type { FieldError } from './validate'
@@ -13,6 +13,9 @@ function look(at: string, list: string[], target: Target, groups: OptionGroup[])
   const { aliases, problems } = (checkAliases as unknown as (l: string[], t: Target, c: unknown, h: unknown) => Checked)(list, target, { items: [], groups }, hints)
   return { aliases, errors: problems.map(p => ({ field: `${at}[${p.index}]`, code: p.code, message: p.message })) }
 }
+
+/** 말로 부르는 이름끼리 견줄 때는 띄어쓰기와 기호를 모두 뺀다 */
+export const soundsSame = (a: string, b: string): boolean => plain(a) === plain(b)
 
 /** 다듬은 메뉴와, 넣을 수 없는 이름 */
 export function cleanItem(item: Item): { value: Item; errors: FieldError[] } {
