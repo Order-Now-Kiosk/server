@@ -289,6 +289,125 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await click("메뉴 화면");
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText(names[1]);
+  const writes: string[] = [];
+  const watch = (req: import("@playwright/test").Request) => {
+    if (!["GET", "OPTIONS", "HEAD"].includes(req.method()))
+      writes.push(req.url());
+  };
+  p.on("request", watch);
+  await click("주문 확인 화면");
+  await mode.selectOption("1");
+  await expect(p.locator(".notice-editor")).toBeHidden();
+  const example = p.getByRole("combobox", { name: "예시 메뉴" });
+  await example.selectOption({ index: 1 });
+  await example.selectOption({ index: 0 });
+  await expect(screen.locator(".qty button").first()).toHaveText("−");
+  await click("하나 빼기");
+  await expect(screen.getByText("담은 메뉴가 없어요")).toBeVisible();
+  await click("다시 담기");
+  await click("하나 더");
+  await click("포장으로 바꾸기");
+  await expect(screen.locator(".tt")).toContainText("포장 · 2개");
+  const amount = await screen.locator(".tt .price").innerText();
+  await screen.screenshot({ path: ".local/review.png" });
+  await click("결제하기");
+  await expect(screen.locator(".tt .price")).toHaveText(amount);
+  await screen.screenshot({ path: ".local/pay.png" });
+  await screen.locator(".wide.cash").click();
+  await expect(screen.locator(".safe")).toContainText(amount);
+  await click("결제 완료로 가정하기");
+  await expect(screen.locator(".done")).toContainText(
+    "번호는 번호표에도 있어요.",
+  );
+  await expect(
+    p.getByRole("button", { name: "주문 완료 화면" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await click("결제 화면");
+  await click("이전");
+  await mode.selectOption("4");
+  await click("아니요, 결제할게요");
+  await screen.screenshot({ path: ".local/pay-big.png" });
+  await screen.locator(".payc").click();
+  await expect(screen.locator(".amt")).toContainText(amount);
+  await click("결제 완료로 가정하기");
+  await expect(screen.locator(".done")).toContainText("포장 주문이 들어갔어요");
+  await expect(screen.locator(".no b")).toHaveText("128");
+  await screen.screenshot({ path: ".local/done.png" });
+  await click("마치기");
+  await expect(screen.locator(".idle")).toBeVisible();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await click("결제 화면");
+  await mode.selectOption("2");
+  await screen.locator(".wide").first().click();
+  await shot("card-mobile");
+  await click("다른 방법으로 낼게요");
+  await mode.selectOption("3");
+  await click("주문 완료 화면");
+  await expect(screen.locator(".done")).toContainText("주문이 들어갔어요");
+  await p.setViewportSize({ width: 1440, height: 930 });
+  await click("마치기");
+  await screen.getByRole("button", { name: "포장하기" }).click();
+  await mode.selectOption("1");
+  await tpl.selectOption("top");
+  const products = screen.locator("#grid button:enabled");
+  const add = screen.locator(".of .cta");
+  await products.first().click();
+  await screen.screenshot({ path: ".local/order-options.png" });
+  await add.click();
+  await products.first().click();
+  await add.click();
+  await expect(screen.locator(".li")).toHaveCount(1);
+  await expect(screen.locator(".li .qty span")).toHaveText("2");
+  await products.first().click();
+  await screen
+    .locator(".og")
+    .first()
+    .locator("button[aria-pressed=false]:enabled")
+    .first()
+    .click();
+  await add.click();
+  await expect(screen.locator(".li")).toHaveCount(2);
+  await products.nth(1).click();
+  await add.click();
+  await expect(screen.locator(".li")).toHaveCount(3);
+  const sum = await screen.locator(".sum .price").innerText();
+  await screen.screenshot({ path: ".local/order-cart.png" });
+  await tpl.selectOption("side");
+  await expect(screen.locator(".strip .it")).toHaveCount(3);
+  await screen.locator("#cart .cta").click();
+  await expect(screen.locator(".rv .ln")).toHaveCount(3);
+  await expect(screen.locator(".tt")).toContainText("포장 · 4개");
+  await screen.locator(".fix").first().click();
+  await screen.locator(".of .ghost").click();
+  await expect(screen.locator(".tt .price")).toHaveText(sum);
+  await screen.screenshot({ path: ".local/order-review.png" });
+  await screen.locator(".fix").nth(1).click();
+  await screen
+    .locator(".og")
+    .first()
+    .getByRole("button", { name: "아이스" })
+    .click();
+  await add.click();
+  await expect(screen.locator(".rv .ln")).toHaveCount(2);
+  await expect(screen.locator(".rv .qty span").first()).toHaveText("3");
+  await click("결제하기");
+  await expect(screen.locator(".tt .price")).toHaveText(sum);
+  await screen.locator(".wide").first().click();
+  await click("결제 완료로 가정하기");
+  await click("마치기");
+  await screen.getByRole("button", { name: "먹고 가기" }).click();
+  await mode.selectOption("1");
+  await expect(screen.locator("#cart .cta")).toBeDisabled();
+  await mode.selectOption("4");
+  await products.first().click();
+  await screen.screenshot({ path: ".local/order-slow.png" });
+  await add.click();
+  await expect(screen.locator(".rv .ln")).toHaveCount(1);
+  await click("네, 더 고를래요");
+  await mode.selectOption("1");
+  await tpl.selectOption(initial);
+  p.off("request", watch);
+  expect(writes).toEqual([]);
   await go("매장 설정");
   await p.getByLabel("음식 받는 곳").fill("1번 창구");
   await click("저장하기");

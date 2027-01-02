@@ -1,5 +1,6 @@
 import { posterIssue, backgroundIssue } from "./kiosk/poster";
 import { Menu as KioskMenu } from "./kiosk/view";
+import { screens, type Step } from "./kiosk/Checkout";
 import { Preview } from "./kiosk/Preview";
 import { Thumb, PhotoEditor } from "./PhotoEditor";
 import { Options } from "./Options";
@@ -678,7 +679,12 @@ export function Editor() {
     stock = useData("stock", (a) => a.stock()),
     settings = useData("settings", (a) => a.settings()),
     save = useSave();
-  const [idle, onIdle] = useState(false);
+  const [idle, setIdle] = useState(false);
+  const [step, setStep] = useState<Step | null>(null);
+  function onIdle(value: boolean) {
+    setIdle(value);
+    setStep(null);
+  }
   const [editing, set] = useState<Model["LayoutDraft"]>();
   if (!draft.data || !catalog.data) return <Wait list={[draft, catalog]} />;
   const data = editing || draft.data,
@@ -770,63 +776,90 @@ export function Editor() {
   return (
     <>
       <h1>화면 꾸미기</h1>
-      <div className="row">
+      {step ? (
         <small>
-          {editing
-            ? "저장하지 않은 변경이 있어요"
-            : "초안 버전 " + data.draftRevision}
+          미리보기 전용 · 주문과 결제는 처리되지 않아요.
+          {editing && " 편집 중인 초안은 유지돼요."}
         </small>
-        <div className="actions">
-          <button
-            disabled={!editing || save.isPending}
-            onClick={() => set(undefined)}
-          >
-            변경 취소
-          </button>
-          <button
-            disabled={
-              !editing ||
-              save.isPending ||
-              !!issue ||
-              !!bannerProblem ||
-              invalidPick
-            }
-            onClick={() =>
-              save.mutate((a) => a.saveLayout(l, data.draftRevision), {
-                onSuccess: () => set(undefined),
-              })
-            }
-          >
-            초안 저장
-          </button>
-          <button
-            className="primary"
-            disabled={
-              !!editing ||
-              save.isPending ||
-              !!data.problems.length ||
-              !!issue ||
-              !!bannerProblem ||
-              invalidPick
-            }
-            onClick={() =>
-              reviewLayout() &&
-              save.mutate((a) => a.publishLayout(data, version))
-            }
-          >
-            손님 화면에 내보내기
-          </button>
-        </div>
-      </div>
-      <ErrorBox error={save.error} />
-      {save.isSuccess && !editing && <p role="status">서버에 반영했어요.</p>}
+      ) : (
+        <>
+          <div className="row">
+            <small>
+              {editing
+                ? "저장하지 않은 변경이 있어요"
+                : "초안 버전 " + data.draftRevision}
+            </small>
+            <div className="actions">
+              <button
+                disabled={!editing || save.isPending}
+                onClick={() => set(undefined)}
+              >
+                변경 취소
+              </button>
+              <button
+                disabled={
+                  !editing ||
+                  save.isPending ||
+                  !!issue ||
+                  !!bannerProblem ||
+                  invalidPick
+                }
+                onClick={() =>
+                  save.mutate((a) => a.saveLayout(l, data.draftRevision), {
+                    onSuccess: () => set(undefined),
+                  })
+                }
+              >
+                초안 저장
+              </button>
+              <button
+                className="primary"
+                disabled={
+                  !!editing ||
+                  save.isPending ||
+                  !!data.problems.length ||
+                  !!issue ||
+                  !!bannerProblem ||
+                  invalidPick
+                }
+                onClick={() =>
+                  reviewLayout() &&
+                  save.mutate((a) => a.publishLayout(data, version))
+                }
+              >
+                손님 화면에 내보내기
+              </button>
+            </div>
+          </div>
+          <ErrorBox error={save.error} />
+          {save.isSuccess && !editing && (
+            <p role="status">서버에 반영했어요.</p>
+          )}
+        </>
+      )}
       <div className="actions" role="group" aria-label="편집 화면">
         <button aria-pressed={idle} onClick={() => onIdle(true)}>
           대기 화면
         </button>
-        <button aria-pressed={!idle} onClick={() => onIdle(false)}>
+        <button aria-pressed={!idle && !step} onClick={() => onIdle(false)}>
           메뉴 화면
         </button>
+        {(Object.keys(screens) as (keyof typeof screens)[]).map((key) => (
+          <button
+            key={key}
+            aria-pressed={
+              (step === "cashDone" && key === "done") ||
+              step === key ||
+              (key === "pay" && (step === "card" || step === "cash"))
+            }
+            onClick={() => {
+              setIdle(false);
+              setStep(key);
+            }}
+          >
+            {screens[key]} 화면
+          </button>
+        ))}
       </div>
       {issue && (
         <p className="danger" role="alert">
@@ -854,6 +887,10 @@ export function Editor() {
         <Preview
           idle={idle}
           onIdle={onIdle}
+          step={step}
+          go={setStep}
+          cash={settings.data?.cashEnabled ?? false}
+          pickup={settings.data?.pickupLabel?.trim() || "카운터"}
           phone={settings.data?.flags.handoff ?? false}
           camera={settings.data?.flags.camera ?? false}
           baseLevel={settings.data?.baseLevel ?? 1}
@@ -868,7 +905,7 @@ export function Editor() {
           }
           voice={settings.data?.flags.voice ?? false}
         />
-        <section>
+        <section hidden={!!step}>
           <fieldset className="stack notice-editor" disabled={save.isPending}>
             <div className="row">
               <h2>안내 문구</h2>
