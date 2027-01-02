@@ -1590,7 +1590,7 @@ export interface paths {
         get?: never;
         /**
          * 메뉴 고치기·추가하기
-         * @description 편집본에만 저장한다. publishCatalog 를 불러야 손님에게 보인다. active 를 false 로 하면 메뉴판에서 뺀다.
+         * @description 편집본에만 저장한다. publishCatalog 를 불러야 손님에게 보인다. active 를 false 로 하면 메뉴판에서 뺀다. aliases 는 alias.mjs 의 checkAliases 로 본다. 막히는 이름이 있으면 아무것도 저장하지 않고 INVALID_REQUEST 와 errors[] 에 aliases[1], ALIAS_RESERVED 처럼 적는다.
          */
         put: operations["saveItem"];
         post?: never;
@@ -1608,7 +1608,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 선택 묶음 고치기 */
+        /**
+         * 선택 묶음 고치기
+         * @description 선택지의 aliases 도 saveItem 처럼 checkAliases 로 본다. errors[] 의 field 는 options[0].aliases[1] 이다.
+         */
         put: operations["saveOptionGroup"];
         post?: never;
         delete?: never;
@@ -1821,7 +1824,7 @@ export interface components {
                 photoId: string | null;
                 name: string;
                 easyName: string;
-                /** @description 말로 고를 때 쓰는 말. ‘피클 빼’처럼 띄어 쓴 낱말은 모두 들려야 한다. 매장이 더할 수 있다 */
+                /** @description 말로 고를 때 쓰는 말. ‘피클 빼’처럼 띄어 쓴 낱말은 모두 들려야 한다. 매장이 더할 수 있다. 넣어도 되는지는 alias.mjs 가 정한다 */
                 aliases?: string[];
                 /** @description 담은 메뉴에 적는 말. ‘보통으로’처럼 따로 떼어 놓으면 뜻을 알 수 없는 것에만 둔다. 예: 보통 맵기. 없으면 easyName */
                 summaryName?: string;
@@ -1840,7 +1843,7 @@ export interface components {
             name: string;
             /** @description 쉬운 이름. 같으면 하나만 보인다 */
             easyName: string;
-            /** @description 말로 주문할 때 알아듣는 다른 이름 */
+            /** @description 말로 주문할 때 알아듣는 다른 이름. 두 메뉴가 같은 이름을 쓰면 어느 것인지 묻는다. 넣어도 되는지는 alias.mjs 가 정한다 */
             aliases: string[];
             /** @description 가장 싼 선택의 값 */
             priceWon: number;
@@ -8171,6 +8174,7 @@ export interface operations {
                  */
                 "application/json": {
                     label: string | null;
+                    /** @description saveItem, saveOptionGroup 의 aliases 와 같은 값이다. 보내지 않으면 있던 것을 그대로 둔다 */
                     aliases?: string[];
                 };
             };

@@ -71,7 +71,7 @@ export type OptionGroup = {
     photoId: string | null
     name: string
     easyName: string
-    /** 말로 고를 때 쓰는 말. ‘피클 빼’처럼 띄어 쓴 낱말은 모두 들려야 한다. 매장이 더할 수 있다 */
+    /** 말로 고를 때 쓰는 말. ‘피클 빼’처럼 띄어 쓴 낱말은 모두 들려야 한다. 매장이 더할 수 있다. 넣어도 되는지는 alias.mjs 가 정한다 */
     aliases?: Array<string>
     /** 담은 메뉴에 적는 말. ‘보통으로’처럼 따로 떼어 놓으면 뜻을 알 수 없는 것에만 둔다. 예: 보통 맵기. 없으면 easyName */
     summaryName?: string
@@ -91,7 +91,7 @@ export type Item = {
   name: string
   /** 쉬운 이름. 같으면 하나만 보인다 */
   easyName: string
-  /** 말로 주문할 때 알아듣는 다른 이름 */
+  /** 말로 주문할 때 알아듣는 다른 이름. 두 메뉴가 같은 이름을 쓰면 어느 것인지 묻는다. 넣어도 되는지는 alias.mjs 가 정한다 */
   aliases: Array<string>
   /** 가장 싼 선택의 값 */
   priceWon: number
