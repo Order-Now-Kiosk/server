@@ -22,7 +22,7 @@ export function Wait({ list }: { list: { error: Error | null }[] }) {
           </button>
         </>
       ) : (
-        "불러오는 중…"
+        <span role="status" className="loading">불러오는 중…</span>
       )}
     </section>
   );

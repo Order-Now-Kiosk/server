@@ -1,9 +1,11 @@
+import { useLeaveGuard, discard } from "./dirty";
 import { Dropdown } from "./Dropdown";
 import { Pause } from "./Hours";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  BrowserRouter,
+  createBrowserRouter,
+  RouterProvider,
   NavLink,
   Link,
   Routes,
@@ -306,6 +308,7 @@ const nav = [
   ["devices", "기기 관리", MonitorSmartphone, Devices],
 ] as const;
 function Shell() {
+  useLeaveGuard();
   const { stores, current, set } = session(),
     now = useClock(),
     loc = useLocation(),
@@ -379,7 +382,12 @@ function Shell() {
             ))}
           </Dropdown>
         </div>
-        <button onClick={logout} aria-label="로그아웃">
+        <button
+          onClick={() => {
+            if (discard()) logout();
+          }}
+          aria-label="로그아웃"
+        >
           <LogOut />
           <span>로그아웃</span>
         </button>
@@ -415,10 +423,11 @@ function App() {
   const current = session((s) => s.current);
   return current ? <Shell key={current.storeId} /> : <Login />;
 }
+const router = createBrowserRouter([{ path: "/*", element: <App /> }], {
+  basename: "/manager",
+});
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queries}>
-    <BrowserRouter basename="/manager">
-      <App />
-    </BrowserRouter>
+    <RouterProvider router={router} />
   </QueryClientProvider>,
 );

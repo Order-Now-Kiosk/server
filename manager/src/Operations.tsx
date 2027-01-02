@@ -1,3 +1,4 @@
+import { useDirty, discard } from "./dirty";
 import { Dropdown } from "./Dropdown";
 import { SpecialHours } from "./Hours";
 import type { SettingsData } from "./api";
@@ -25,6 +26,7 @@ export function Settings() {
   const [draft, set] = useState<SettingsData>(),
     [date, setDate] = useState("");
   const [savedSlots, remember] = useState<Record<string, string[][]>>({});
+  useDirty(!!draft);
   const s = draft || q.data;
   if (!s) return <Wait list={[q]} />;
   const change = (diff: Partial<typeof s>) => set({ ...s, ...diff });
@@ -53,7 +55,7 @@ export function Settings() {
             </button>
             <button
               className="primary"
-              disabled={!draft || changed || save.isPending}
+              disabled={!draft || changed || !!q.error || save.isPending}
               onClick={() =>
                 save.mutate((a) => a.saveSettings(s), {
                   onSuccess: () => {
@@ -68,6 +70,7 @@ export function Settings() {
           </div>
         )}
       </div>
+      <ErrorBox error={q.error} />
       {changed && (
         <p className="warning">
           다른 곳에서 설정이 바뀌었어요. 변경 취소를 누르면 최신 설정을 볼 수
@@ -286,10 +289,14 @@ export function Devices() {
       { code: string; label: string; expiresAt: string }[]
     >([]);
   const [kind, setKind] = useState<Device["kind"]>("KIOSK");
+  const [typed, mark] = useState(false);
+  const dirty = !!editing && (typed || (editing === "new" && kind !== "KIOSK"));
+  useDirty(dirty);
   if (!q.data) return <Wait list={[q]} />;
   const list = q.data.devices;
   const d = editing === "new" ? undefined : editing;
   function edit(x?: Device) {
+    mark(false);
     setKind(x?.kind || "KIOSK");
     setEdit(x || "new");
     save.reset();
@@ -342,9 +349,12 @@ export function Devices() {
       {editing && (
         <Modal
           title={d ? "기기 정보" : "기기 넣기"}
-          close={() => setEdit(undefined)}
+          close={() => {
+            if (!save.isPending && discard(dirty)) setEdit(undefined);
+          }}
         >
           <form
+            onInput={() => mark(true)}
             className="stack"
             onSubmit={(e) => {
               e.preventDefault();
@@ -467,6 +477,7 @@ function Details({ day }: { day: string }) {
     <>
       <section>
         <h2>영업일 결제 내역</h2>
+        <ErrorBox error={q.error || orders.error} />
         <div className="stats">
           <div>
             카드<strong>{won(report.cardWon)}</strong>
@@ -567,6 +578,9 @@ function Details({ day }: { day: string }) {
             <option value="CANCELLED">취소</option>
           </Dropdown>
         </div>
+        {!orders.data.orders.length && (
+          <small>이 영업일에 선택한 상태의 주문이 없어요.</small>
+        )}
         {orders.data.orders.map((o) => (
           <div className="line" key={o.orderId}>
             <div className="row">
