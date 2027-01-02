@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Cart, Order, Session, Tokens } from '../src/generated/schema'
 import { newId } from '../src/lib/ids'
-import { AMERICANO, Caller, change, changeFails, kiosk, member, orderBody, ordered, pass, query, SMS_CODE, staff, start, tablet } from './lib/world'
+import { AMERICANO, Caller, change, changeFails, command, kiosk, member, orderBody, ordered, pass, query, SMS_CODE, staff, start, tablet } from './lib/world'
 
 const MINUTE = 60_000, CLIENT = 'android/1.0.0'
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
@@ -84,6 +84,19 @@ describe('내 것만', () => {
     const more = await change(m, cart, { op: 'ADD', lines: [AMERICANO] })
     expect(await m.call<Order>('POST', '/v1/orders', orderBody(s, more))).toMatchObject({ totalWon: 8000 })
     await (await login(nobody, '01055551002')).fails('NOT_FOUND', 'GET', `/v1/carts/${s.cartId}`)
+  })
+  it('비회원으로 보내고 답을 못 받은 채 로그인해 다시 보내도 한 번만 한다', async () => {
+    const g = await guest(), key = crypto.randomUUID(), s = await g.call<Session>('POST', '/v1/sessions', appSession(), { key })
+    const body = command({ op: 'ADD', lines: [AMERICANO] }, 1), path = `/v1/carts/${s.cartId}/commands`, cart = await g.call<Cart>('POST', path, body, { key: body.actionId })
+    const orderKey = crypto.randomUUID(), order = await g.call<Order>('POST', '/v1/orders', orderBody(s, cart), { key: orderKey })
+    /* 주문은 만들었지만 매장 찾는 기록을 못 남겼다 */
+    await env.DB.prepare('DELETE FROM app_refs WHERE ref_id = ?').bind(order.orderId).run()
+    const m = await login(g, '01055551003')
+    expect((await m.call<Session>('POST', '/v1/sessions', appSession(), { key })).sessionId).toBe(s.sessionId)
+    await m.fails('KEY_REUSED', 'POST', '/v1/sessions', appSession('coffee', { fulfillment: 'DINE_IN' }), { key })
+    expect(await m.call<Cart>('POST', path, body, { key: body.actionId })).toEqual(cart)
+    expect((await m.call<Order>('POST', '/v1/orders', orderBody(s, cart), { key: orderKey })).orderId).toBe(order.orderId)
+    expect(await m.call<Order>('GET', `/v1/orders/${order.orderId}`)).toMatchObject({ orderId: order.orderId })
   })
 })
 
