@@ -27,11 +27,13 @@ const tidy = (text: string | null) => text?.normalize('NFC').replace(/\s+/g, ' '
 export const saveStoreProfile: WorkerHandler = async ({ env, actor, params, body, revision }) => {
   const storeId = params.storeId!, b = body as StoreProfile, errors: FieldError[] = []
   const no = (field: string, message: string) => void errors.push({ field, code: 'INVALID_REQUEST', message })
-  const name = tidy(b.name), phone = tidy(b.phone), business = b.businessNo.replace(/[\s-]/g, '')
+  const name = tidy(b.name), phone = tidy(b.phone)?.replace(/ ?- ?| /g, '-') ?? null, business = b.businessNo.replace(/[\s-]/g, '')
   if (!name) no('name', '매장 이름을 적어 주세요')
+  /* 이름은 영수증 프린터로 그대로 간다. 프린터를 움직이는 글자가 섞이면 안 된다 */
+  for (const field of ['name', 'branch', 'address', 'addressDetail'] as const) if (/\p{Cc}/u.test(tidy(b[field]) ?? '')) no(field, '쓸 수 없는 글자가 있어요')
   if ((b.lat === null) !== (b.lng === null)) no(b.lat === null ? 'lat' : 'lng', '위도와 경도를 함께 적어 주세요')
   /* 02-123-4567, 010-1234-5678, 0507-1234-5678, 1588-1234 */
-  if (phone && !/^(0\d{8,11}|1\d{7})$/.test(phone.replace(/[ -]/g, ''))) no('phone', '전화번호를 다시 봐 주세요')
+  if (phone && !/^(0\d{1,3}-?\d{3,4}|1\d{3})-?\d{4}$/.test(phone)) no('phone', '전화번호를 다시 봐 주세요')
   if (!isBusinessNo(business)) no('businessNo', '사업자등록번호를 다시 봐 주세요')
   if (errors.length) fail('INVALID_REQUEST', { errors })
 
