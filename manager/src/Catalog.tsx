@@ -714,6 +714,13 @@ export function Editor() {
           ids.some((id) => !items.some((x) => x.itemId === id))
       : !automatic.length;
   });
+  const notices = l.blocks.filter((b) => b.type === "notice");
+  const firstNotice = notices.find((b) => b.title.trim());
+  function focusNotice(id: string) {
+    requestAnimationFrame(() =>
+      document.getElementById("notice-" + id)?.focus(),
+    );
+  }
   function reviewLayout() {
     const lines = banners.map((b) => {
       const item = items.find((i) => i.itemId === b.itemId)!;
@@ -731,6 +738,13 @@ export function Editor() {
           won(product?.priceWon ?? 0) +
           "부터",
         ...lines,
+        ...notices
+          .filter((b) => b.title.trim())
+          .map(
+            (b) =>
+              (b === firstNotice ? "대기·메뉴 안내 · " : "메뉴 안내 · ") +
+              b.title,
+          ),
         ...picks.map((b) =>
           [
             b.title || "추천 메뉴",
@@ -855,6 +869,94 @@ export function Editor() {
           voice={settings.data?.flags.voice ?? false}
         />
         <section>
+          <fieldset className="stack notice-editor" disabled={save.isPending}>
+            <div className="row">
+              <h2>안내 문구</h2>
+              <button
+                disabled={l.blocks.length >= 5}
+                onClick={() => {
+                  const id = crypto.randomUUID();
+                  change({
+                    blocks: [...l.blocks, { type: "notice", id, title: "" }],
+                  });
+                  focusNotice(id);
+                }}
+              >
+                안내 문구 추가
+              </button>
+            </div>
+            <small>
+              첫 번째 문구는 대기 화면에도 보여요. 빈 문구는 화면에 나오지
+              않아요.
+            </small>
+            {notices.map((b, n) => {
+              const index = l.blocks.indexOf(b);
+              return (
+                <div key={b.id} className="notice-line">
+                  <div className="row">
+                    <label htmlFor={"notice-" + b.id}>안내 {n + 1}</label>
+                    <small>
+                      {!b.title.trim()
+                        ? "표시 안 함"
+                        : firstNotice === b
+                          ? "대기 · 메뉴"
+                          : "메뉴"}{" "}
+                      · {Array.from(b.title).length}/28
+                    </small>
+                  </div>
+                  <input
+                    id={"notice-" + b.id}
+                    value={b.title}
+                    maxLength={28}
+                    placeholder="예) 일요일은 쉬어요"
+                    onChange={(e) =>
+                      update(index, { ...b, title: e.target.value })
+                    }
+                  />
+                  <div className="row">
+                    <details>
+                      <summary>표시 순서</summary>
+                      <div className="actions">
+                        <button
+                          aria-label={`안내 ${n + 1} 위로`}
+                          disabled={index === 0}
+                          onClick={() => move(index, index - 1)}
+                        >
+                          <ArrowUp />
+                        </button>
+                        <small>
+                          전체 {l.blocks.length}개 중 {index + 1}번째
+                        </small>
+                        <button
+                          aria-label={`안내 ${n + 1} 아래로`}
+                          disabled={index === l.blocks.length - 1}
+                          onClick={() => move(index, index + 1)}
+                        >
+                          <ArrowDown />
+                        </button>
+                      </div>
+                    </details>
+                    <button
+                      aria-label={`안내 ${n + 1} 삭제`}
+                      onClick={() =>
+                        change({
+                          blocks: l.blocks.filter((x) => x.id !== b.id),
+                        })
+                      }
+                    >
+                      삭제
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {l.blocks.length >= 5 && (
+              <small>
+                화면에 넣을 수 있는 영역은 최대 5개예요. 다른 영역을 지우면
+                추가할 수 있어요.
+              </small>
+            )}
+          </fieldset>
           {idle ? (
             <fieldset disabled={save.isPending} className="stack poster-editor">
               <h2>대기 화면 포스터</h2>
@@ -961,11 +1063,11 @@ export function Editor() {
                       last={i === l.blocks.length - 1}
                       move={(n) => move(i, i + n)}
                     >
-                      {b.type !== "menu" && (
+                      {b.type !== "menu" && b.type !== "notice" && (
                         <label>
                           문구
                           <input
-                            maxLength={b.type === "notice" ? 28 : 16}
+                            maxLength={16}
                             value={b.title}
                             onChange={(e) =>
                               update(i, { ...b, title: e.target.value })
@@ -987,15 +1089,12 @@ export function Editor() {
                         />
                       )}
                       {b.type === "notice" && (
-                        <button
-                          onClick={() =>
-                            change({
-                              blocks: l.blocks.filter((x) => x.id !== b.id),
-                            })
-                          }
-                        >
-                          문구 지우기
-                        </button>
+                        <div className="row">
+                          <span>{b.title.trim() || "빈 안내 문구"}</span>
+                          <button onClick={() => focusNotice(b.id)}>
+                            안내 수정
+                          </button>
+                        </div>
                       )}
                       {b.type === "banner" && (
                         <>
@@ -1118,19 +1217,6 @@ export function Editor() {
                 }}
               >
                 광고 배너 추가
-              </button>
-              <button
-                disabled={l.blocks.length >= 5}
-                onClick={() =>
-                  change({
-                    blocks: [
-                      ...l.blocks,
-                      { type: "notice", id: crypto.randomUUID(), title: "" },
-                    ],
-                  })
-                }
-              >
-                안내 문구 추가
               </button>
             </>
           )}

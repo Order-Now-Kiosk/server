@@ -252,7 +252,34 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await mode.selectOption("1");
   await screen.screenshot({ path: ".local/picks.png" });
   await click("안내 문구 추가");
-  await p.getByLabel("문구", { exact: true }).last().fill("테스트 안내");
+  const firstNote = p.getByLabel("안내 1", { exact: true });
+  await expect(firstNote).toBeFocused();
+  await firstNote.fill("테스트 안내");
+  await click("안내 문구 추가");
+  await expect(
+    p.getByRole("button", { name: "안내 문구 추가" }),
+  ).toBeDisabled();
+  const secondNote = p.getByLabel("안내 2", { exact: true });
+  await secondNote.fill("포장 주문은 오른쪽에서 받으세요");
+  await expect(screen.locator(".notice")).toHaveCount(2);
+  await click("대기 화면");
+  const notice = screen.locator(".notice.big1");
+  await expect(notice).toHaveText("테스트 안내");
+  await firstNote.fill("  ");
+  await expect(notice).toContainText("포장 주문");
+  await firstNote.fill("테스트 안내");
+  await p.locator(".notice-line summary").last().click();
+  await click("안내 2 위로");
+  await expect(notice).toContainText("포장 주문");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator(".notice-editor").scrollIntoViewIfNeeded();
+  await shot("notice-edit");
+  await p.setViewportSize({ width: 1440, height: 930 });
+  await click("안내 1 삭제");
+  await expect(notice).toHaveText("테스트 안내");
+  await click("메뉴 화면");
+  await click("안내 수정");
+  await expect(firstNote).toBeFocused();
   await click("초안 저장");
   await expect(p.getByText("서버에 반영했어요.")).toBeVisible();
   await click("손님 화면에 내보내기");

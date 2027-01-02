@@ -615,3 +615,24 @@ input[aria-invalid="true"] {
 .pick-choice button {
   padding: 8px 11px;
 }
+
+.notice-editor {
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  gap: 10px;
+}
+.notice-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.notice-line summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 8px 0;
+}
+.notice-line input {
+  width: 100%;
+}
