@@ -148,6 +148,16 @@ describe('자주 시킨 메뉴', () => {
     vi.setSystemTime(Date.now() + 91 * DAY)
     expect(await usuals(await login(phone), 'burger')).toEqual([])
   })
+  it('고른 옵션 묶음이 메뉴에서 빠졌으면 없어진 것이고, 담을 수 있는 개수까지만 권한다', async () => {
+    const c = await customer(), latte = { itemId: 'latte', options: { temp: ['ice'], size: ['m'] }, quantity: 3 }
+    await had(c, latte)
+    await publish('coffee', 'latte', { maxQuantity: 2 })
+    await pass(11 * SECOND)
+    expect(await usuals(c)).toMatchObject([{ selection: { quantity: 2 }, availability: 'OK' }])
+    await publish('coffee', 'latte', { groupIds: ['temp'] })
+    await pass(11 * SECOND)
+    expect(await usuals(c)).toMatchObject([{ availability: 'REMOVED', currentPriceWon: null, easyOptionLabels: [expect.any(String), expect.any(String)] }])
+  })
 })
 
 describe('앱이 듣는 알림', () => {
@@ -185,6 +195,12 @@ describe('앱이 듣는 알림', () => {
     await pass(10 * MINUTE)
     await vi.waitFor(() => expect(feed.closed?.code).toBe(4401))
   })
+  it('로그인해 회원이 된 비회원의 옛 토큰으로는 이어 갈 수 없다', async () => {
+    const g = await guest(), feed = await listen(g)
+    await login(newPhone(), g)
+    feed.socket.send(JSON.stringify({ type: 'auth', accessToken: g.token }))
+    await vi.waitFor(() => expect(feed.closed?.code).toBe(4401))
+  })
   it('기기를 끊어도 앱의 연결은 그대로고, 없는 매장과 기기 토큰은 받지 않는다', async () => {
     const c = await login(), feed = await listen(c), k = await kiosk(), owner = await member()
     await owner.call('DELETE', `/v1/devices/${k.id}`)
@@ -194,6 +210,7 @@ describe('앱이 듣는 알림', () => {
     expect(await open(c.token, '')).toBe(400)
     expect(await open((await kiosk()).token, '?storeId=coffee')).toBe(403)
     expect(await open('x', '?storeId=coffee')).toBe(401)
+    expect(await open('x', '')).toBe(401)
     await c.fails('NOT_FOUND', 'GET', '/v1/stores/nowhere/stock')
   })
 })

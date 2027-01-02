@@ -66,10 +66,10 @@ app.onError((e, c) => errorAnswer(c, e))
 app.notFound(c => errorAnswer(c, new ApiError('NOT_FOUND')))
 
 /* ── 실시간 연결. 브라우저는 여기에 헤더를 못 넣어서 토큰이 Sec-WebSocket-Protocol 로 온다 ── */
-async function socketCaller(c: Ctx, opId: string, storeId: string) {
+async function socketCaller(c: Ctx, opId: string, storeId: string | undefined) {
   const op = contract.operations.find(o => o.id === opId)!, protocols = (c.req.header('sec-websocket-protocol') ?? '').split(',').map(p => p.trim())
   c.set('op', op.id)
-  const actor = await authorize(c.env, op, protocols.find(p => p.startsWith('bearer.'))?.slice(7), { storeId }, Date.now())
+  const actor = await authorize(c.env, op, protocols.find(p => p.startsWith('bearer.'))?.slice(7), storeId === undefined ? {} : { storeId }, Date.now())
   if (c.req.header('upgrade')?.toLowerCase() !== 'websocket' || !protocols.includes('ordernow.v1')) return fail('NOT_FOUND')
   return actor
 }
@@ -85,7 +85,8 @@ app.get('/v1/stores/:storeId/events', async c => {
 })
 /* 앱 손님이 이 지점에서 한 주문의 소식 */
 app.get('/v1/me/events', async c => {
-  const storeId = c.req.query('storeId') || invalid('storeId', '지점을 적어 주세요'), actor = await socketCaller(c, 'openMyEvents', storeId)
+  const storeId = c.req.query('storeId') || undefined, actor = await socketCaller(c, 'openMyEvents', storeId)
+  if (!storeId) return invalid('storeId', '지점을 적어 주세요')
   if (!actor || !isApp(actor)) return fail('NOT_FOUND')
   const app = await locate(c.env, actor, 'openMyEvents', { storeId }, null)
   return openSocket(c.env, { actor: app.actor, storeId, after: null })

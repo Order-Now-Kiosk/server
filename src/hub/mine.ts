@@ -2,7 +2,7 @@
 import { isApp } from '../auth/actor'
 import type { Options, Order, Usual } from '../generated/schema'
 import { fail } from '../lib/errors'
-import { optionsKey, priceSelection } from '../lib/price'
+import { optionsKey, priceSelection, visibleGroups } from '../lib/price'
 import { DAY, iso } from '../lib/time'
 import { labels } from './cart-store'
 import type { HubContext, HubHandler } from './context'
@@ -28,13 +28,15 @@ interface Group { last: PastLine; options: Options; count: number }
 
 /** 전에 시킨 조합의 지금 값과 판매 여부 */
 function usualView(x: HubContext, { last, options, count }: Group): Usual {
-  const catalog = x.catalog(), onSale = catalog.items.some(i => i.itemId === last.item_id && i.active)
+  const catalog = x.catalog(), item = catalog.items.find(i => i.itemId === last.item_id && i.active)
+  /* 고른 묶음이 이 메뉴에서 빠졌으면 같은 것을 시킬 수 없다 */
+  const shown = item ? visibleGroups(catalog, last.item_id, options) ?? [] : [], onSale = item && Object.keys(options).every(id => shown.some(g => g.groupId === id))
   const price = onSale ? priceSelection(catalog, { itemId: last.item_id, options, quantity: 1 }) : null, won = price?.ok ? price.unitPriceWon : null
   const soldOut = soldOutPart(soldOutList(x.sql), { itemId: last.item_id, options }) !== null
   /* 이름은 지금 메뉴판의 것. 이제 없는 메뉴면 그때의 것 */
   const names = won === null ? { easyName: last.easy_name, easyOptionLabels: JSON.parse(last.easy_option_labels) as string[] } : labels(catalog, last.item_id, options)
   return {
-    selection: { itemId: last.item_id, options, quantity: last.quantity }, easyName: names.easyName, easyOptionLabels: names.easyOptionLabels,
+    selection: { itemId: last.item_id, options, quantity: Math.min(last.quantity, item?.maxQuantity ?? last.quantity) }, easyName: names.easyName, easyOptionLabels: names.easyOptionLabels,
     count, lastOrderedAt: iso(last.created_at), lastPriceWon: last.unit_price_won, currentPriceWon: soldOut ? null : won,
     availability: won === null ? 'REMOVED' : soldOut ? 'SOLD_OUT' : won !== last.unit_price_won ? 'PRICE_CHANGED' : 'OK',
   }

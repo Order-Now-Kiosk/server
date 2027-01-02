@@ -23,8 +23,9 @@ export const storeOfRef = (env: Env, userId: string, refId: string) =>
 /** 부를 StoreHub 와, 거기서 내 것을 알아볼 아이디들. 내 것이 아니면 있는지도 알려 주지 않는다 */
 export async function locate(env: Env, actor: AppActor, op: string, params: Record<string, string>, body: unknown): Promise<{ storeId: string; actor: AppActor }> {
   const b = (body ?? {}) as { storeId?: string; sessionId?: string }, refId = params.sessionId ?? params.cartId ?? params.orderId ?? b.sessionId
-  const named = params.storeId ?? (op === 'startSession' ? b.storeId : undefined)
-  const store = named ? await env.DB.prepare('SELECT store_id FROM stores WHERE store_id = ?').bind(named).first<string>('store_id')
+  /* 주소에 적힌 지점은 authorize 가 있는 곳인지 이미 봤다 */
+  const store = params.storeId ? params.storeId
+    : op === 'startSession' ? await env.DB.prepare('SELECT store_id FROM stores WHERE store_id = ?').bind(b.storeId).first<string>('store_id')
     : refId ? await storeOfRef(env, actor.id, refId) : null
   if (!store) return fail('NOT_FOUND')
   return { storeId: store, actor: { ...actor, owners: await ownersOf(env, actor.id) } }

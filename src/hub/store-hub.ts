@@ -1,10 +1,11 @@
 // StoreHub: 지점마다 하나씩 있는 작은 서버(Durable Object). 진행 중인 주문의 상태는 여기서만 바꾼다.
 // 요청을 한 번에 하나씩 처리하므로 두 사람이 동시에 눌러도 순서가 생긴다
 import { DurableObject } from 'cloudflare:workers'
-import type { Actor, AppActor, DeviceActor } from '../auth/actor'
+import { authorize, type Actor, type AppActor, type DeviceActor } from '../auth/actor'
 import { readToken, type DeviceKind } from '../auth/token'
 import { isOn, type Env } from '../env'
 import type { Catalog, Order, Stock } from '../generated/schema'
+import { contract } from '../lib/contract'
 import { ApiError, httpStatus } from '../lib/errors'
 import { SECOND } from '../lib/time'
 import { mockPaymentJobs } from '../providers/mock-payment'
@@ -43,6 +44,7 @@ const MAX_JOBS = 200
 /** 주소에 오는 번호와, 그것이 있는 표 */
 const OWNED = [['orderId', 'orders', 'order_id'], ['helpId', 'help_requests', 'help_id'], ['conflictId', 'payment_conflicts', 'conflict_id'], ['refundId', 'refunds', 'refund_id']] as const
 const CLOSE_EXPIRED = 4401
+const MY_EVENTS = contract.operations.find(o => o.id === 'openMyEvents')!
 /** 밀린 일을 하다 오류가 났거나 D1 이 답하지 않으면 이만큼 뒤에 다시 한다 */
 const RETRY_MS = 30 * SECOND
 
@@ -227,9 +229,23 @@ export class StoreHub extends DurableObject<Env> {
       return
     }
     if (!m || typeof m !== 'object' || !('type' in m) || m.type !== 'auth') return
-    const claims = await readToken(this.env.TOKEN_SECRET, 'accessToken' in m ? String(m.accessToken) : '', Date.now()), note = noteOf(ws)
-    const same = claims && ('userId' in note ? claims.kind === 'MEMBER' || claims.kind === 'GUEST' ? claims.sub === note.userId : false : claims.kind === 'DEVICE' && claims.sub === note.deviceId)
-    if (same) ws.serializeAttachment({ ...note, exp: claims.exp * 1000 })
+    const token = 'accessToken' in m ? String(m.accessToken) : ''
+    if ('userId' in noteOf(ws)) return this.renewApp(ws, token)
+    const claims = await readToken(this.env.TOKEN_SECRET, token, Date.now()), note = noteOf(ws)
+    if (claims?.kind === 'DEVICE' && 'deviceId' in note && claims.sub === note.deviceId) ws.serializeAttachment({ ...note, exp: claims.exp * 1000 })
+    else ws.close(CLOSE_EXPIRED, 'UNAUTHENTICATED')
+  }
+  /** 앱의 새 토큰. 그사이 로그인해 회원이 됐거나 모두 로그아웃됐으면 아직 안 끝난 토큰도 받지 않는다 */
+  private async renewApp(ws: WebSocket, token: string): Promise<void> {
+    let actor: Actor | null = null
+    try {
+      actor = await authorize(this.env, MY_EVENTS, token, {}, Date.now())
+    } catch (e) {
+      /* D1 이 잠깐 안 되는 것이면 지금 토큰이 끝날 때까지 그대로 둔다 */
+      if (!(e instanceof ApiError)) return console.error(JSON.stringify({ error: 'socket renew failed', detail: String(e) }))
+    }
+    const note = noteOf(ws)
+    if (actor && 'userId' in note && actor.id === note.userId) ws.serializeAttachment({ ...note, exp: actor.exp })
     else ws.close(CLOSE_EXPIRED, 'UNAUTHENTICATED')
   }
   /** 화면이 끊겠다고 하면 알겠다고 답한다. 답하지 않으면 화면 쪽 연결이 한참 동안 안 닫힌다 */
