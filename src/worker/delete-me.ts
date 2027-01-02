@@ -13,7 +13,11 @@ export const deleteMe: WorkerHandler = async ({ env, actor, now }) => {
   if (!locked.meta.changes) fail('INTERNAL')
 
   const [owners, stores] = await Promise.all([ownersOf(env, id), visitedStores(env, id)])
-  const all = (step: 'check' | 'forget' | 'release') => Promise.all(stores.map(storeId => hubOf(env, storeId).forget(storeId, owners, step)))
+  /* 한 지점이 오류를 내도 모두 끝날 때까지 기다린다. 늦게 끝난 check 가 풀어 준 문을 다시 닫지 않게 한다 */
+  const all = async (step: 'check' | 'forget' | 'release') => {
+    const done = await Promise.allSettled(stores.map(storeId => hubOf(env, storeId).forget(storeId, owners, step)))
+    return done.map(r => { if (r.status === 'rejected') throw r.reason; return r.value })
+  }
   try {
     /* 모든 지점에 먼저 물어본다. 하나라도 안 되면 아무것도 지우지 않는다. 된다고 답한 지점은 잊으라는 말을 거절하지 않는다 */
     if ((await all('check')).includes(false)) fail('ORDER_STATE')

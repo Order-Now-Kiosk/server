@@ -3,6 +3,8 @@ import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Handoff, Me, Order, PaymentMethod, Session, Tokens } from '../src/generated/schema'
 import { newId } from '../src/lib/ids'
+import { deleteMe } from '../src/worker/delete-me'
+import type { WorkerRequest } from '../src/worker/handler'
 import { accept, AMERICANO, Caller, change, kiosk, Listener, hub, member, move, orderBody, pass, query, SMS_CODE, staff, tablet } from './lib/world'
 
 const SECOND = 1000, CLIENT = 'android/1.0.0', nobody = new Caller(null, CLIENT)
@@ -177,4 +179,40 @@ it('주문하지 않고 다녀간 지점과 연결만 한 지점도 잊는다', 
   await vi.waitFor(() => expect(heard.closed?.code).toBe(4401))
   expect(await query(`SELECT 1 FROM sessions WHERE owner_id = '${userId}'`)).toEqual([])
   expect(await count('app_visits', 'owner_id', userId)).toBe(0)
+})
+
+it('한 지점이 오류를 내면 다른 지점이 늦게 답해도 잠금이 모두 풀리고, 다시 보내면 된다', async () => {
+  const c = await login(newPhone()), userId = await idOf(c), { s } = await cart(c)
+  await cart(c, 'burger')
+  const steps: string[] = [], STORE_HUB = {
+    idFromName: (name: string) => name,
+    get: (storeId: string) => ({
+      forget: async (id: string, owners: string[], step: 'check' | 'forget' | 'release') => {
+        if (storeId === 'burger' && step === 'check') throw new Error('끊김')
+        if (step === 'check') await new Promise(done => setTimeout(done, 30))
+        steps.push(`${storeId}:${step}`)
+        return hub(storeId).forget(id, owners, step)
+      },
+    }),
+  }
+  const request = { env: { ...env, STORE_HUB }, actor: { kind: 'MEMBER', id: userId, exp: 0 }, now: Date.now() } as unknown as WorkerRequest
+  await expect(deleteMe(request)).rejects.toThrow('끊김')
+  expect(steps[0]).toBe('coffee:check')
+  await c.call('GET', `/v1/carts/${s.cartId}`)
+  await leave(c)
+})
+
+it('탈퇴하는 중인 번호로는 로그인하지 못하고, 비회원은 하던 것을 그대로 쓴다', async () => {
+  const phone = newPhone(), c = await login(phone), userId = await idOf(c), g = await guest(), o = await order(g, 'burger')
+  const { challengeId } = await nobody.call<{ challengeId: string }>('POST', '/v1/auth/phone', { phone }), verify = { challengeId, code: SMS_CODE }
+  await env.DB.prepare('UPDATE users SET leaving_at = ? WHERE user_id = ?').bind(Date.now(), userId).run()
+  await g.fails('CODE_REJECTED', 'POST', '/v1/auth/phone/verify', verify)
+  expect((await g.call<Order>('GET', `/v1/orders/${o.orderId}`)).orderId).toBe(o.orderId)
+  /* 탈퇴가 안 됐으면 같은 번호를 그대로 쓸 수 있다 */
+  await env.DB.prepare('UPDATE users SET leaving_at = NULL WHERE user_id = ?').bind(userId).run()
+  const { tokens } = await g.call<{ tokens: Tokens }>('POST', '/v1/auth/phone/verify', verify)
+  const again = new Caller(tokens.accessToken, CLIENT)
+  expect((await again.call<Order>('GET', `/v1/orders/${o.orderId}`)).orderId).toBe(o.orderId)
+  await leave(again)
+  expect(await query(`SELECT owner_id FROM orders WHERE order_id = '${o.orderId}'`, 'burger')).toEqual([{ owner_id: null }])
 })
