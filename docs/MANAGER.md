@@ -120,6 +120,7 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
 | 선택 묶음 | `PUT …/option-groups/{groupId}` |
 | 음식 종류와 순서 | `PUT …/categories` |
 | 없는 메뉴 대신 권할 것 | `PUT …/alternatives` |
+| 여러 메뉴를 CSV 로 넣기 | `POST …/items/import?dryRun=true` |
 | 공개 | `POST …/catalog/publish` |
 
 - **버전은 조각마다 따로**입니다. 편집본의 `items[].revision`, `groups[].revision`, `categories.revision`을 그 조각의 `If-Match`에 넣습니다. **새로 만들 때는 `0`** 입니다. 그래서 두 사람이 서로 다른 메뉴를 동시에 고쳐도 부딪히지 않습니다.
@@ -141,6 +142,16 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
 - 공개할 때의 오류: 다른 사람이 먼저 공개함 `LAYOUT_CHANGED`, 이름이 겹침 `LABEL_CONFLICT`, 공개 중인 배치가 가리키는 메뉴를 내림 `LAYOUT_INVALID`, 그 밖에 걸림 `INVALID_REQUEST`. 모두 `errors[]`에 칸이 적혀 있습니다.
 - 금액은 늘 서버가 공개된 메뉴판으로 다시 셈합니다. 고르는 사이 값이 바뀌면 손님에게 `QUOTE_CHANGED`로 다시 확인받습니다.
 - 꼭 골라야 하는 묶음의 선택지가 모두 품절이면 그 메뉴는 담기지 않습니다(`SOLD_OUT`).
+
+### CSV 로 한꺼번에 넣기
+
+`content-type: text/csv`로 파일의 글을 그대로 보냅니다. 먼저 `dryRun=true`로 물어보고, `problems`가 비었으면 `dryRun=false`로 저장합니다. 이것도 편집본에만 저장합니다.
+
+- 첫 줄의 칸: `itemId`, `name`, `priceWon`은 꼭 있어야 하고 `easyName`, `unit`, `category`(종류의 번호), `groupIds`, `aliases`는 없어도 됩니다. 여럿은 `|`로 나눕니다. 모르는 칸이 있으면 `INVALID_REQUEST`입니다.
+- 첫 줄에 없는 칸은 고치지 않습니다. 칸은 있는데 비어 있으면 `easyName`, `unit`, `category`, `aliases`는 그대로 두고 **`groupIds`는 비웁니다.**
+- 한 줄이라도 걸리면 아무것도 바꾸지 않습니다. 답은 `200`이고 `problems`에 줄 번호(첫 줄이 1), 칸, 까닭이 있습니다. 파일 안에서 번호나 이름이 같은 줄도 걸립니다.
+- `category`를 적으면 그 종류에 더합니다. 다른 종류에서 빼지는 않습니다.
+- 글자는 UTF-8이어야 합니다. 엑셀에서는 ‘CSV UTF-8’로 저장합니다. 한 번에 64KB까지입니다.
 
 ## 배치 편집과 공개
 
