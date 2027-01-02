@@ -48,6 +48,14 @@ it('첫 줄에 없는 칸은 고치지 않고, 선택 묶음 칸이 비었으면
   await manager.call('PUT', '/v1/stores/coffee/items/ame', value, ifMatch(now.revision))
 })
 
+it('다른 이름 칸에 나누는 표시만 있으면 빈칸으로 보고, 너무 큰 값은 한 번만 알린다', async () => {
+  const manager = await member('MANAGER'), before = await openDraft(manager), { value } = before.items.find(e => e.value.aliases.length)!
+  expect(await load(manager, `itemId,name,priceWon,aliases\n${value.itemId},${value.name},${value.priceWon}, | `)).toEqual({ added: 0, changed: 0, problems: [] })
+  expect(await openDraft(manager)).toEqual(before)
+  const over = await load(manager, `itemId,name,priceWon\n${value.itemId},${value.name},1000000000`, true)
+  expect(over.problems).toEqual([{ line: 2, field: 'priceWon', message: expect.stringContaining('1,000만 원') as unknown as string }])
+})
+
 it('한 줄이라도 걸리면 아무것도 바꾸지 않고 몇 번째 줄인지 모두 알린다', async () => {
   const manager = await member('MANAGER'), before = await openDraft(manager)
   const rows = ['itemId,name,priceWon,category,groupIds,aliases', 'ok,괜찮은 메뉴,1000,,,', 'x1,유자차,1000,,,', '', 'x2,유자차,1000,,,', 'x1,생강차,1000,,,', 'X 3,,천원,nope,nope,', 'x4,대추차,1000,,,대추|주세요', 'x5,쑥차,99999999,,,', 'x6,감잎차,1000,,,,넘침']
