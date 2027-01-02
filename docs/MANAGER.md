@@ -155,6 +155,9 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
 | 이름이 빔, `min`이 `max`나 선택지 수보다 큼, 보이는 조건이 서로 물림 | `INVALID_REQUEST` |
 
 - **선택지를 지울 때**: 묶음에서 빼고 저장한 다음 편집본을 다시 읽어 `problems`에 나온 곳을 고칩니다. 기본 선택지를 지웠으면 `defaultOptionId`도 `null`이나 다른 것으로 바꿔 보냅니다. 서버가 마음대로 바꾸지 않습니다. 함께 품절되는 목록(`stockLinks`)에서는 공개할 때 저절로 빠집니다.
+- **확인한 것만 내보내기**: 편집본의 `editRevision`은 편집본 전체의 버전입니다. 누가 무엇을 저장하든 커집니다. 화면이 보고 있던 값을 `publishCatalog`의 `editRevision`에 넣으면, 그사이 누가 고쳤을 때 내보내지 않고 `DRAFT_CHANGED`(412)입니다. `currentRevision`에 지금 값이 있습니다. 편집본을 다시 읽어 보여 주고 다시 확인받으세요.
+  - 내가 저장한 뒤에도 커집니다. 저장했으면 편집본을 다시 읽습니다. 1을 더해서 맞추지 마세요.
+  - `editRevision`은 빼도 됩니다. 빼면 그때의 편집본을 그대로 내보냅니다. 품절은 편집본이 아니라서 이 값을 바꾸지 않습니다.
 - 공개할 때의 오류: 다른 사람이 먼저 공개함 `LAYOUT_CHANGED`, 이름이 겹침 `LABEL_CONFLICT`, 공개 중인 배치가 가리키는 메뉴를 내림 `LAYOUT_INVALID`, 그 밖에 걸림 `INVALID_REQUEST`. 모두 `errors[]`에 칸이 적혀 있습니다.
 - 금액은 늘 서버가 공개된 메뉴판으로 다시 셈합니다. 고르는 사이 값이 바뀌면 손님에게 `QUOTE_CHANGED`로 다시 확인받습니다.
 - 꼭 골라야 하는 묶음의 선택지가 모두 품절이면 그 메뉴는 담기지 않습니다(`SOLD_OUT`).
@@ -163,6 +166,7 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
 
 `content-type: text/csv`로 파일의 글을 그대로 보냅니다. 먼저 `dryRun=true`로 물어보고, `problems`가 비었으면 `dryRun=false`로 저장합니다. 이것도 편집본에만 저장합니다.
 
+- 두 번 모두 주소에 `&editRevision=`으로 화면이 보고 있던 편집본의 값을 붙이세요. 물어본 뒤에 누가 메뉴를 고쳤으면 하나도 저장하지 않고 `DRAFT_CHANGED`(412)입니다. 편집본을 다시 읽고 `dryRun`부터 다시 합니다. 빼면 그때의 편집본에 저장합니다.
 - 첫 줄의 칸: `itemId`, `name`, `priceWon`은 꼭 있어야 하고 `easyName`, `unit`, `category`(종류의 번호), `groupIds`, `aliases`는 없어도 됩니다. 여럿은 `|`로 나눕니다. 모르는 칸이 있으면 `INVALID_REQUEST`입니다.
 - 첫 줄에 없는 칸은 고치지 않습니다. 칸은 있는데 비어 있으면 `easyName`, `unit`, `category`, `aliases`는 그대로 두고 **`groupIds`는 비웁니다.**
 - 한 줄이라도 걸리면 아무것도 바꾸지 않습니다. 답은 `200`이고 `problems`에 줄 번호(첫 줄이 1), 칸, 까닭이 있습니다. 파일 안에서 번호나 이름이 같은 줄도 걸립니다.

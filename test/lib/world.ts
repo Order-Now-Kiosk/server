@@ -193,7 +193,7 @@ export const callStaff = (k: Caller, body: Record<string, unknown> = {}) => k.ra
 /* ── 메뉴판 ── */
 export interface Entry<T> { revision: number; value: T }
 export interface CatalogDraft {
-  publishedVersion: number; changed: boolean; categories: Entry<Catalog['categories']>; groups: Entry<Catalog['groups'][number]>[]; items: Entry<Catalog['items'][number]>[]
+  publishedVersion: number; editRevision: number; changed: boolean; categories: Entry<Catalog['categories']>; groups: Entry<Catalog['groups'][number]>[]; items: Entry<Catalog['items'][number]>[]
   alternatives: Entry<Catalog['alternatives']>; problems: { field: string; code: string; message: string }[]
 }
 export const openDraft = (who: Caller, storeId = 'coffee') => who.call<CatalogDraft>('GET', `/v1/stores/${storeId}/catalog-draft`)

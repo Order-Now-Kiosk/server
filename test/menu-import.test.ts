@@ -90,3 +90,18 @@ it('수백 줄도 한 번에 넣는다', async () => {
   expect(await load(manager, ['itemId,name,priceWon', ...rows].join('\n'))).toEqual({ added: 500, changed: 0, problems: [] })
   expect((await openDraft(manager)).items.filter(e => e.value.itemId.startsWith('many')).map(e => e.value.itemId)).toEqual(rows.map((_, i) => `many${i}`))
 })
+
+it('물어본 뒤에 편집본이 바뀌었으면 하나도 저장하지 않는다', async () => {
+  const manager = await member('MANAGER'), owner = await member(), seen = await openDraft(manager), file = ['itemId,name,priceWon', 'guard1,막는 차,2000'].join('\n')
+  const at = (dryRun: boolean, editRevision: number | string) => `${path(dryRun)}&editRevision=${editRevision}`
+  expect(await manager.call<Result>('POST', at(true, seen.editRevision), file, CSV)).toEqual({ added: 1, changed: 0, problems: [] })
+  const ame = itemOf(seen, 'ame')!
+  await owner.call('PUT', '/v1/stores/coffee/items/ame', { ...ame.value, note: '점주가 고침' }, ifMatch(ame.revision))
+  const now = await openDraft(manager)
+  for (const dryRun of [true, false]) expect(await manager.fails('DRAFT_CHANGED', 'POST', at(dryRun, seen.editRevision), file, CSV)).toMatchObject({ currentRevision: now.editRevision })
+  expect(itemOf(await openDraft(manager), 'guard1')).toBeUndefined()
+  await manager.fails('INVALID_REQUEST', 'POST', at(false, 'abc'), file, CSV)
+  expect((await manager.call<Result>('POST', at(false, now.editRevision), file, CSV)).added).toBe(1)
+  /* 저장한 뒤에는 편집본의 버전이 달라져 옛 값으로 또 넣을 수 없다 */
+  await manager.fails('DRAFT_CHANGED', 'POST', at(false, now.editRevision), file, CSV)
+})
