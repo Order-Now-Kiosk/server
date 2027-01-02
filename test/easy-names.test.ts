@@ -1,5 +1,5 @@
 // 쉬운 이름만 모아서 보고 고치기
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { Catalog, EasyLabel } from '../src/generated/schema'
 import { type Caller, ifMatch, kiosk, member, openDraft, staff, tablet } from './lib/world'
 
@@ -89,4 +89,42 @@ it('둘이 동시에 고치면 한 사람만 되고, 빈칸 표시도 된 쪽을
   const won = done.filter(r => r.status === 'fulfilled')
   expect(won).toHaveLength(1)
   expect(await one(manager, 'item:latte')).toEqual(won[0]!.value)
+})
+
+it('같은 때에 같은 내용으로 저장해도 안 된 쪽은 빈칸 표시를 바꾸지 않는다', async () => {
+  const manager = await member('MANAGER')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    for (const order of [[null, 'name'], ['name', null]]) {
+      const now = await one(manager, 'item:latte'), done = await Promise.allSettled(order.map(l => put(manager, 'item:latte', { label: l && now.sourceName }, now.revision)))
+      const won = done.filter(r => r.status === 'fulfilled')
+      expect(won).toHaveLength(1)
+      expect(await one(manager, 'item:latte')).toEqual(won[0]!.value)
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('다른 선택지의 다른 이름과 같으면 막고, 그쪽의 이름을 지우지 않는다', async () => {
+  const manager = await member('MANAGER'), before = await openDraft(manager), { value, revision } = before.groups.find(g => g.value.groupId === 'size')!
+  const has = value.options.find(o => o.aliases?.length)!, me = value.options.find(o => o !== has)!
+  const e = await manager.fails('LABEL_CONFLICT', 'PUT', `${ROOT}/option:size:${me.optionId}`, { label: has.aliases![0] }, ifMatch(revision))
+  expect(e.errors![0]!.message).toContain(has.name)
+  expect(await openDraft(manager)).toEqual(before)
+})
+
+it('비운 뒤에 메뉴 편집이나 CSV 에서 쉬운 이름을 적으면, 원래 이름으로 되돌려도 빈칸이 되지 않는다', async () => {
+  const manager = await member('MANAGER'), blank = async () => put(manager, 'item:latte', { label: null }, (await one(manager, 'item:latte')).revision)
+  const item = async () => (await openDraft(manager)).items.find(e => e.value.itemId === 'latte')!
+  const edit = async (easyName: string) => { const { value, revision } = await item(); await manager.call('PUT', '/v1/stores/coffee/items/latte', { ...value, easyName }, ifMatch(revision)) }
+  const csv = async (easyName: string) => { const { value } = await item(); await manager.call('POST', '/v1/stores/coffee/items/import?dryRun=false', `itemId,name,easyName,priceWon\nlatte,${value.name},${easyName},${value.priceWon}`, { headers: { 'content-type': 'text/csv' } }) }
+  for (const write of [edit, csv]) {
+    const { sourceName } = await blank()
+    await edit(sourceName)
+    expect(await one(manager, 'item:latte')).toMatchObject({ label: null })
+    await write('우유 넣은 커피')
+    await edit(sourceName)
+    expect(await one(manager, 'item:latte')).toMatchObject({ label: sourceName, reviewStatus: 'APPROVED' })
+  }
 })

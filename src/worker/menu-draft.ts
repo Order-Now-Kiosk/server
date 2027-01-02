@@ -76,12 +76,21 @@ export const getCatalogDraft: WorkerHandler = async ({ env, params }) => {
 const revisionOf = (d: Draft, part: Part, id: string): number =>
   (part === 'item' ? d.items.find(e => e.value.itemId === id) : part === 'group' ? d.groups.find(e => e.value.groupId === id) : d[part])?.revision ?? 0
 
-/** 이 저장이 됐을 때만 맞는 조건. ?3 부터 쓴다 */
-interface Saved { sql: string; values: (string | number)[] }
-/** 읽은 뒤에 다른 사람이 먼저 고쳤으면 덮어쓰지 않는다. 새 버전을 돌려준다. more 는 저장이 됐을 때만 함께 할 일 */
-export async function save({ env, actor, params, revision, now }: WorkerRequest, part: Part, id: string, value: unknown, errors: FieldError[], more: (saved: Saved) => D1PreparedStatement[] = () => []): Promise<number> {
+/** 쉬운 이름을 원래 이름과 다르게 적은 곳. 이제 비워 둔 것이 아니다 (easy-names.ts) */
+export function easyNamed(part: Part, value: unknown): string[] {
+  const named = <T extends { name: string; easyName: string }>(list: T[], key: (v: T) => string) => list.filter(v => v.easyName !== v.name).map(key)
+  if (part === 'item') return named([value as Item], i => `item:${i.itemId}`)
+  if (part === 'categories') return named(value as Category[], c => `category:${c.categoryId}`)
+  return part === 'group' ? named((value as OptionGroup).options, o => `option:${(value as OptionGroup).groupId}:${o.optionId}`) : []
+}
+/** 바로 앞의 문장이 저장했을 때만 빈칸 표시를 지운다 */
+export const unblank = (env: Env, storeId: string, keys: string[]) =>
+  env.DB.prepare('DELETE FROM easy_blanks WHERE changes() > 0 AND store_id = ? AND source_key IN (SELECT value FROM json_each(?))').bind(storeId, JSON.stringify(keys))
+
+/** 읽은 뒤에 다른 사람이 먼저 고쳤으면 덮어쓰지 않는다. 새 버전을 돌려준다. easy 는 쉬운 이름 하나만 정하거나(blank: false) 비울 때 */
+export async function save({ env, actor, params, revision, now }: WorkerRequest, part: Part, id: string, value: unknown, errors: FieldError[], easy?: { key: string; blank: boolean }): Promise<number> {
   if (errors.length) fail('INVALID_REQUEST', { errors: errors.slice(0, 20) })
-  const storeId = params.storeId!, body = JSON.stringify(value), me = storeActor(actor).id, read = async () => revisionOf(await readDraft(env, storeId), part, id)
+  const storeId = params.storeId!, read = async () => revisionOf(await readDraft(env, storeId), part, id)
   const changed = async () => fail('DRAFT_CHANGED', { currentRevision: await read() })
   if (await read() !== revision) await changed()
   /* 둘이 동시에 저장하면 WHERE 에 맞는 것이 하나뿐이라 먼저 온 쪽만 된다 */
@@ -91,11 +100,10 @@ export async function save({ env, actor, params, revision, now }: WorkerRequest,
       `INSERT INTO menu_drafts (store_id, part, part_id, revision, body, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4 + 1, ?5, ?6, ?7)
        ON CONFLICT (store_id, part, part_id) DO UPDATE SET revision = excluded.revision, body = excluded.body, updated_at = excluded.updated_at, updated_by = excluded.updated_by
        WHERE menu_drafts.revision = ?4`,
-    ).bind(storeId, part, id, revision, body, now, me),
-    ...more({
-      sql: 'EXISTS (SELECT 1 FROM menu_drafts d WHERE d.store_id = ?1 AND d.part = ?3 AND d.part_id = ?4 AND d.revision = ?5 AND d.body = ?6 AND d.updated_at = ?7 AND d.updated_by = ?8)',
-      values: [part, id, revision! + 1, body, now, me],
-    }),
+    ).bind(storeId, part, id, revision, JSON.stringify(value), now, storeActor(actor).id),
+    easy?.blank
+      ? env.DB.prepare('INSERT INTO easy_blanks (store_id, source_key) SELECT ?, ? WHERE changes() > 0 ON CONFLICT DO NOTHING').bind(storeId, easy.key)
+      : unblank(env, storeId, [...easyNamed(part, value), ...(easy ? [easy.key] : [])]),
   ])
   if (!saved!.meta.changes) await changed()
   return revision! + 1

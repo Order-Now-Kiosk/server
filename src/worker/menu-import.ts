@@ -7,7 +7,7 @@ import { fail, invalid } from '../lib/errors'
 import { stableJson } from '../lib/ids'
 import type { WorkerHandler } from './handler'
 import { itemErrors } from './menu-check'
-import { readDraft, type Draft } from './menu-draft'
+import { easyNamed, readDraft, unblank, type Draft } from './menu-draft'
 
 const COLUMNS = ['itemId', 'name', 'easyName', 'priceWon', 'unit', 'category', 'groupIds', 'aliases'] as const
 type Column = (typeof COLUMNS)[number]
@@ -93,6 +93,7 @@ export const importItems: WorkerHandler = async ({ env, actor, params, query, bo
          SELECT s.store_id, p.value ->> 'part', p.value ->> 'id', p.value ->> 'revision', p.value ->> 'body', ?3, ?4 FROM stores s, json_each(?5) p WHERE s.store_id = ?1 AND s.menu_edits = ?2 ORDER BY p.key
          ON CONFLICT (store_id, part, part_id) DO UPDATE SET revision = excluded.revision, body = excluded.body, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
       ).bind(storeId, d.edits, now, storeActor(actor).id, JSON.stringify(parts)),
+      unblank(env, storeId, parts.flatMap(p => easyNamed(p.part, JSON.parse(p.body)))),
       env.DB.prepare('UPDATE stores SET menu_edits = menu_edits + 1 WHERE store_id = ? AND menu_edits = ?').bind(storeId, d.edits),
     ])
     if (saved!.meta.changes) return reply

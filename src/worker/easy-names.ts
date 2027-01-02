@@ -52,8 +52,10 @@ function rewrite(d: Draft, shelf: Shelf, key: string, easyName: string, aliases:
   }
   const group = d.groups.find(e => e.value.groupId === shelf.id)!.value, n = shelf.list.findIndex(o => o.key === key), at = `options[${n}].`
   const { value, errors } = cleanGroup({ ...group, options: group.options.map((o, i) => (i === n ? { ...o, easyName, ...more } : o)) })
-  /* 고치는 선택지의 것만 알린다 */
-  return { value, aliases: value.options[n]!.aliases ?? [], errors: errors.filter(e => e.field.startsWith(at)).map(e => ({ ...e, field: e.field.slice(at.length) })) }
+  /* 다른 선택지의 다른 이름과 겹치면 막는다. 그대로 저장하면 그쪽의 이름이 빠진다 */
+  const other = errors.find(e => !e.field.startsWith(at)), whose = other && group.options[Number(/\d+/.exec(other.field)![0])]!
+  if (whose) fail('LABEL_CONFLICT', { errors: [{ field: 'label', code: 'LABEL_CONFLICT', message: `‘${whose.name}’의 다른 이름과 같아요` }] })
+  return { value, aliases: value.options[n]!.aliases ?? [], errors: errors.map(e => ({ ...e, field: e.field.slice(at.length) })) }
 }
 
 export const saveEasyName: WorkerHandler = async r => {
@@ -68,9 +70,6 @@ export const saveEasyName: WorkerHandler = async r => {
   if (clash.length) fail('LABEL_CONFLICT', { errors: clash.slice(0, 20).map(c => ({ field: 'label', code: 'LABEL_CONFLICT', message: `‘${c.name}’의 쉬운 이름과 같아요` })) })
 
   const easyName = label ?? me.name, next = rewrite(d, shelf, key, easyName, body.aliases)
-  const blank = label === undefined
-    ? { sql: 'INSERT INTO easy_blanks (store_id, source_key) SELECT ?1, ?2 WHERE', end: 'ON CONFLICT DO NOTHING' }
-    : { sql: 'DELETE FROM easy_blanks WHERE store_id = ?1 AND source_key = ?2 AND', end: '' }
-  const revision = await save(r, shelf.part, shelf.id, next.value, next.errors, saved => [r.env.DB.prepare(`${blank.sql} ${saved.sql} ${blank.end}`).bind(storeId, key, ...saved.values)])
+  const revision = await save(r, shelf.part, shelf.id, next.value, next.errors, { key, blank: label === undefined })
   return { status: 200, body: view(near, { ...me, easyName, aliases: next.aliases }, revision, new Set(label === undefined ? [key] : [])) }
 }
