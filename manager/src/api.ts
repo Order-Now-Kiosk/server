@@ -103,14 +103,17 @@ async function unwrap<T>(
       message?: string;
       code?: string;
       retryAfterSec?: number;
-      errors?: { message: string }[];
+      errors?: { field?: string; message: string }[];
     };
     if (e?.code === "REFUND_CLOSED") throw new RefundClosed();
     if (e?.code === "PIN_REJECTED") throw new PinError(e.retryAfterSec);
     throw Error(
-      response.status === 409 || e?.code === "DRAFT_CHANGED"
+      (response.status === 409 && e?.code !== "LABEL_CONFLICT") ||
+        e?.code === "DRAFT_CHANGED"
         ? "다른 곳에서 바뀌었어요. 최신 내용을 다시 확인해 주세요."
-        : e?.errors?.[0]?.message ||
+        : e?.errors
+            ?.map((x) => (x.field ? x.field + " · " : "") + x.message)
+            .join("\n") ||
             e?.message ||
             "서버 요청 실패 (" + response.status + ")",
     );
@@ -143,6 +146,27 @@ export function api(storeId: string) {
     header: write(),
   });
   return {
+    easyNames: () =>
+      unwrap(http.GET("/v1/stores/{storeId}/easy-names", { params })),
+    saveName: (entry: Model["EasyLabel"], label: string | null) =>
+      unwrap(
+        http.PUT("/v1/stores/{storeId}/easy-names/{targetKey}", {
+          params: {
+            path: { storeId, targetKey: entry.sourceKey },
+            header: version(entry.revision),
+          },
+          body: { label },
+        }),
+      ),
+    importItems: (body: string, dryRun: boolean) =>
+      unwrap(
+        http.POST("/v1/stores/{storeId}/items/import", {
+          params: { path, query: { dryRun }, header: write() },
+          headers: { "Content-Type": "text/csv" },
+          body,
+          bodySerializer: (text) => text,
+        }),
+      ),
     staff: () => unwrap(http.GET("/v1/stores/{storeId}/staff", { params })),
     addStaff: (body: StaffInput) =>
       unwrap(

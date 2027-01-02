@@ -1,3 +1,4 @@
+import { useDirty, discard } from "./dirty";
 import { Dropdown } from "./Dropdown";
 import { useRef, useState, type FormEvent } from "react";
 import { UserPlus, Users } from "lucide-react";
@@ -134,7 +135,13 @@ function StaffForm({
   const adding = mode === "add",
     removing = mode === "remove",
     pinOnly = mode === "pin";
+  const [typed, mark] = useState(false);
   const roleChanged = role !== person?.role;
+  const dirty = typed || (!removing && role !== (person?.role ?? "STAFF"));
+  useDirty(dirty);
+  const cancel = () => {
+    if (!lock.current && discard(dirty)) close();
+  };
   const losesAccess =
     person?.staffId === shop.staffId && (removing || roleChanged);
   const confirmChange =
@@ -225,18 +232,20 @@ function StaffForm({
     }
   }
   return (
-    <Modal
-      title={titles[mode]}
-      close={() => {
-        if (!lock.current) close();
-      }}
-    >
+    <Modal title={titles[mode]} close={cancel}>
       <small>
         {shop.storeLabel}
         {person && " · " + person.displayName + " · " + roles[person.role]}
       </small>
       {person && <small>{person.staffId}</small>}
-      <form className="stack" onSubmit={submit} autoComplete="off">
+      <form
+        onInput={(e) => {
+          if ((e.target as HTMLInputElement).type !== "checkbox") mark(true);
+        }}
+        className="stack"
+        onSubmit={submit}
+        autoComplete="off"
+      >
         <fieldset className="stack" disabled={busy || unknown}>
           {(adding || mode === "edit") && (
             <>
@@ -325,7 +334,7 @@ function StaffForm({
         </fieldset>
         <ErrorBox error={error} />
         <div className="actions">
-          <button type="button" onClick={close} disabled={busy}>
+          <button type="button" onClick={cancel} disabled={busy}>
             취소
           </button>
           <button

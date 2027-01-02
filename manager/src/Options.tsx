@@ -1,3 +1,5 @@
+import { nameKey, Aliases, validateAliases, type MenuData } from "./Aliases";
+import { discard, useDirty } from "./dirty";
 import { Dropdown } from "./Dropdown";
 import { useState } from "react";
 import { type Model, useSave } from "./api";
@@ -35,10 +37,12 @@ function fresh(): Row {
 
 function Editor({
   row,
+  catalog,
   linked,
   close,
 }: {
   row: Row;
+  catalog: MenuData;
   linked: string[];
   close: () => void;
 }) {
@@ -49,16 +53,54 @@ function Editor({
     change({
       options: g.options.map((x) => (x === o ? { ...x, ...patch } : x)),
     });
+  const [texts, write] = useState<Record<string, string>>({});
+  const text = (o: Choice) => texts[o.optionId] ?? (o.aliases ?? []).join(", ");
+  const current = {
+    ...g,
+    options: g.options.map((o) => ({
+      ...o,
+      aliases: text(o)
+        .split(/[,|]/)
+        .map((n) => n.trim())
+        .filter(Boolean),
+    })),
+  };
+  const checks = current.options.map((option) =>
+    validateAliases(
+      text(option),
+      { groupId: g.groupId, option },
+      {
+        items: catalog.items,
+        groups: [
+          ...catalog.groups.filter((x) => x.groupId !== g.groupId),
+          current,
+        ],
+      },
+    ),
+  );
+  const dirty = g !== row.value || Object.keys(texts).length > 0;
+  useDirty(dirty);
+  const easy = g.options
+    .filter((o) => !o.visibleWhen)
+    .map((o) => o.easyName.trim() || o.name.trim())
+    .filter(Boolean);
+  const clash = new Set(easy.map(nameKey)).size !== easy.length;
   const names = g.options.map((o) => o.name.trim());
   const duplicate =
     new Set(names.filter(Boolean)).size !== names.filter(Boolean).length;
   const badRange = g.min > g.max || g.max > g.options.length;
-  const invalid = duplicate || badRange || !g.name.trim() || names.includes("");
+  const invalid =
+    clash ||
+    checks.some((x) => x.problems.length) ||
+    duplicate ||
+    badRange ||
+    !g.name.trim() ||
+    names.includes("");
   return (
     <Modal
       title={row.revision ? "옵션 그룹 수정" : "옵션 그룹 등록"}
       close={() => {
-        if (!save.isPending) close();
+        if (!save.isPending && discard(dirty)) close();
       }}
     >
       <form
@@ -71,8 +113,9 @@ function Editor({
             name: g.name.trim(),
             easyName: g.easyName.trim() || g.name.trim(),
             question: g.question?.trim() || null,
-            options: g.options.map((o) => ({
+            options: g.options.map((o, i) => ({
               ...o,
+              aliases: checks[i].aliases,
               name: o.name.trim(),
               easyName: o.easyName.trim() || o.name.trim(),
             })),
@@ -161,6 +204,11 @@ function Editor({
                 onChange={(e) => update(o, { easyName: e.target.value })}
               />
             </label>
+            <Aliases
+              text={text(o)}
+              change={(value) => write({ ...texts, [o.optionId]: value })}
+              result={checks[i]}
+            />
             {g.options.length > 1 &&
               !row.value.options.some(
                 (x) => row.revision && x.optionId === o.optionId,
@@ -182,6 +230,11 @@ function Editor({
               )}
           </fieldset>
         ))}
+        {clash && !duplicate && (
+          <small role="alert" className="danger">
+            선택지의 쉬운 이름이 겹쳐요.
+          </small>
+        )}
         {duplicate && (
           <small role="alert" className="danger">
             선택지 이름이 겹쳐요.
@@ -244,6 +297,11 @@ export function Options({
         메뉴에 즉시 적용돼요.
       </small>
       <ErrorBox error={save.error} />
+      {!groups.length && (
+        <small>
+          아직 옵션 그룹이 없어요. 그룹을 등록한 뒤 메뉴에 연결해 주세요.
+        </small>
+      )}
       {groups.map((r) => {
         const g = r.value,
           used = linked(g),
@@ -309,6 +367,7 @@ export function Options({
       })}
       {row && (
         <Editor
+          catalog={{ items, groups: groups.map((x) => x.value) }}
           row={row}
           linked={linked(row.value)}
           close={() => edit(undefined)}
