@@ -650,3 +650,78 @@ input[aria-invalid="true"] {
   flex: none;
   accent-color: var(--blue);
 }
+
+.device-kind,
+.device-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.device-badge {
+  font-size: 0.875rem;
+  font-weight: 680;
+  background: #e6f7f0;
+  color: #076442;
+  padding: 6px 12px;
+  border-radius: 24px;
+}
+.device-badge:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.device-badge.issue {
+  background: #fff4da;
+  color: #754300;
+}
+.device-badge.lost {
+  background: #ffebef;
+  color: #a12037;
+}
+.device-card summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 650;
+}
+.device-card dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin-top: 12px;
+  font-size: 0.94rem;
+}
+.device-card dt {
+  color: var(--muted);
+}
+.device-card .actions button {
+  background: #f2f4f7;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.device-card .actions button:hover {
+  background: var(--pale);
+}
+.device-receipt {
+  background: #e6f7f0;
+  color: #076442;
+  padding: 16px;
+  border-radius: 12px;
+}
+.ticket-options {
+  max-height: 30dvh;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+}
+.ticket-options button {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  border: 1px solid var(--line);
+}
+.ticket-options button[aria-pressed="true"] {
+  border-color: var(--blue);
+}

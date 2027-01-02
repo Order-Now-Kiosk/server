@@ -263,6 +263,7 @@ export function api(storeId: string) {
     command: (id: string, orderId?: string) =>
       unwrap(
         http.POST("/v1/devices/{deviceId}/commands", {
+          parseAs: "text",
           params: device(id),
           body: orderId ? { type: "REPRINT", orderId } : { type: "RESTART" },
         }),
