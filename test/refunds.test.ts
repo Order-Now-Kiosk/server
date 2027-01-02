@@ -1,7 +1,7 @@
 // 환불과 확인이 필요한 결제. 한 번 받은 돈은 한 번만 돌려준다
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Order, PaymentAttempt, PaymentConflict, Refund } from '../src/generated/schema'
-import { accept, approval, Caller, DeviceCaller, kiosk, member, move, ordered, paid, pass, pay, query, report, staff, tablet } from './lib/world'
+import type { Order, PaymentAttempt, PaymentConflict, Refund, StoreSettings } from '../src/generated/schema'
+import { accept, approval, Caller, DeviceCaller, ifMatch, kiosk, member, move, ordered, paid, pass, pay, query, report, staff, tablet } from './lib/world'
 
 const SECOND = 1000, MINUTE = 60 * SECOND, PIN = '000000'
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
@@ -56,15 +56,77 @@ describe('환불', () => {
     expect(await refund(manager, order, {}, key)).toEqual(await refund(manager, order, {}, key))
   })
 
-  it('PIN 이 틀리거나, 직원이거나, 금액이 다르거나, 건네 드린 뒤면 하지 않는다', async () => {
+  it('PIN 이 틀리거나, 직원이거나, 금액이 다르면 하지 않는다', async () => {
     const t = await tablet(), manager = await member('MANAGER'), { order } = await paid(await kiosk()), url = `/v1/orders/${order.orderId}/refunds`
     await (await staff(t)).fails('FORBIDDEN', 'POST', url, body(order))
     await manager.fails('PIN_REJECTED', 'POST', url, body(order, { pin: '111111' }))
     await manager.fails('INVALID_REQUEST', 'POST', url, body(order, { amountWon: order.totalWon - 100 }))
     expect((await read(manager, order)).status).toBe('ACCEPTANCE_PENDING')
-    const ready = await move(manager, await accept(t, order), 'READY'), done = await move(manager, ready, 'PICKED_UP')
-    await manager.fails('ORDER_STATE', 'POST', url, body(done))
     await (await member('MANAGER')).fails('NOT_FOUND', 'POST', url, body(order, { attemptId: 'att_00000000000000000000000000' }))
+  })
+
+  /* 체험 매장의 영업일은 새벽 5시에 바뀐다 */
+  const at = (kst: string) => vi.setSystemTime(Date.parse(`${kst}+09:00`))
+  /** 밤 11시에 주문해 바로 건네 드렸다 */
+  async function handed(method: 'CARD' | 'CASH' = 'CARD') {
+    at('2027-04-01T23:00:00')
+    const k = await kiosk(), t = await tablet(), manager = await member('MANAGER')
+    let order: Order
+    if (method === 'CARD') order = (await paid(k)).order
+    else {
+      const o = await ordered(k), a = await pay(k, o.order, 'CASH')
+      await (await staff(t)).call('POST', `/v1/orders/${o.order.orderId}/payments/${a.attemptId}/cash-received`, { receivedWon: 10000 })
+      order = await read(k, o.order)
+    }
+    return { k, t, order: await move(manager, await move(manager, await accept(t, order), 'READY'), 'PICKED_UP') }
+  }
+
+  it('건네 드린 주문도 주문한 영업일이 끝나기 전까지 돌려준다', async () => {
+    const { k, order } = await handed()
+    at('2027-04-02T04:59:59')
+    const manager = await member('MANAGER'), heard = await (await k.login()).listen('coffee'), before = await manager.call<{ refundedWon: number; cancelled: number }>('GET', '/v1/stores/coffee/reports/daily?businessDate=2027-04-01')
+    const r = await refund(manager, order)
+    expect((await heard.waitFor('order.cancelled')).data).toMatchObject({ orderId: order.orderId, number: order.ticket!.number })
+    expect((await heard.waitFor('refund.changed')).data.terminal).toMatchObject({ approvalNo: '12345678' })
+    expect(await read(manager, order)).toMatchObject({ status: 'CANCELLED', refund: { status: 'PENDING' } })
+    await manager.fails('REFUND_IN_PROGRESS', 'POST', `/v1/orders/${order.orderId}/refunds`, body(order))
+    await result(k, r, 'REFUNDED')
+    expect(await manager.call('GET', '/v1/stores/coffee/reports/daily?businessDate=2027-04-01')).toMatchObject({ cancelled: before.cancelled + 1, refundedWon: before.refundedWon + order.totalWon })
+  })
+
+  it('영업일이 지나면 건네 드린 주문은 돌려주지 않는다. 그 전에 한 환불이 거절된 것은 다시 한다', async () => {
+    const late = await handed(), failed = await handed()
+    await result(failed.k, await refund(await member('MANAGER'), failed.order), 'REJECTED')
+    at('2027-04-02T05:00:00')
+    const manager = await member('MANAGER')
+    await manager.fails('REFUND_CLOSED', 'POST', `/v1/orders/${late.order.orderId}/refunds`, body(late.order))
+    expect((await read(manager, late.order)).status).toBe('PICKED_UP')
+    expect(await refund(manager, failed.order)).toMatchObject({ status: 'PENDING' })
+  })
+
+  it('영업일이 바뀌는 시각을 늦춰도 방금 건넨 주문은 돌려준다', async () => {
+    at('2027-04-02T05:30:00')
+    const t = await tablet(), manager = await member('MANAGER'), owner = await member(), { order } = await paid(await kiosk())
+    const done = await move(manager, await move(manager, await accept(t, order), 'READY'), 'PICKED_UP')
+    const begin = async (businessDayStart: string) => {
+      const s = await owner.call<StoreSettings>('GET', '/v1/stores/coffee/settings')
+      await owner.call('PUT', '/v1/stores/coffee/settings', { ...s, businessDayStart }, ifMatch(s.revision))
+    }
+    await begin('06:00')
+    expect(await refund(manager, done)).toMatchObject({ status: 'PENDING' })
+    await begin('05:00')
+  })
+
+  it('아직 건네지 않은 주문은 영업일이 지나도 돌려준다', async () => {
+    at('2027-04-01T23:00:00')
+    const { order } = await paid(await kiosk())
+    at('2027-04-02T05:00:00')
+    expect(await refund(await member('MANAGER'), order)).toMatchObject({ status: 'PENDING' })
+  })
+
+  it('건네 드린 현금 주문은 직원이 돌려주고 끝낸다', async () => {
+    const { t, order } = await handed('CASH'), r = await refund(await member('MANAGER'), order)
+    expect(await result(await staff(t), r, 'CASH_RETURNED')).toMatchObject({ status: 'SUCCEEDED' })
   })
 
   it('PIN 은 어디에도 남지 않는다', async () => {

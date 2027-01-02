@@ -69,6 +69,13 @@
           "effect": "환불을 만든다. 번호를 닫는다. order.cancelled, 앱 주문이면 푸시"
         },
         {
+          "from": "PICKED_UP",
+          "event": "refund.requested",
+          "to": "CANCELLED",
+          "guard": "주문한 영업일이 끝나기 전. MANAGER 이상, PIN 확인",
+          "effect": "환불을 만든다. order.cancelled"
+        },
+        {
           "from": "CANCELLED",
           "event": "refund.requested",
           "to": "CANCELLED",
