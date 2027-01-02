@@ -181,21 +181,18 @@ const people = [
     id: "a",
     name: "김다온",
     role: "직원",
-    phone: "010-****-1234",
     date: "2026.12.28",
   },
   {
     id: "b",
     name: "이하람",
     role: "매니저",
-    phone: "010-****-5612",
     date: "2026.11.15",
   },
   {
     id: "c",
     name: "박여름",
     role: "직원",
-    phone: "010-****-9087",
     date: "2026.10.08",
   },
 ];
@@ -206,10 +203,16 @@ export function Inactive() {
     [role, change] = useState("직원"),
     [term, search] = useState(""),
     [show, filter] = useState(false);
+  if (!owner)
+    return (
+      <section>
+        <h2>점주 전용</h2>
+        <p>점주만 비활성 직원 목록을 보고 계정을 복구할 수 있어요.</p>
+        <Link to="/settings">매장 설정으로 돌아가기 ›</Link>
+      </section>
+    );
   const list = people.filter(
-    (p) =>
-      !!restored[p.id] === show &&
-      [p.name, p.phone].some((x) => x.includes(term.trim())),
+    (p) => !!restored[p.id] === show && p.name.includes(term.trim()),
   );
   return (
     <>
@@ -226,12 +229,12 @@ export function Inactive() {
           </div>
           <input
             aria-label="직원 검색"
-            placeholder="이름 또는 번호 끝 네 자리"
+            placeholder="직원 이름 검색"
             value={term}
             onChange={(e) => search(e.target.value)}
           />
         </div>
-        {!owner && <small>점주만 복구할 수 있어요.</small>}
+
         {!list.length && (
           <Empty
             title="표시할 직원이 없어요"
@@ -248,9 +251,7 @@ export function Inactive() {
                 <b>
                   {p.name} · {restored[p.id] || p.role}
                 </b>
-                <small>
-                  {p.phone} · {p.date} 비활성화
-                </small>
+                <small>{p.date} 비활성화</small>
               </span>
             </div>
             {show ? (
@@ -274,7 +275,7 @@ export function Inactive() {
       {target && (
         <Modal title="직원 복구" close={() => pick(undefined)}>
           <b>
-            {target.name} · {target.phone}
+            {target.name} · {target.role}
           </b>
           <label>
             복구할 권한
@@ -425,7 +426,8 @@ export function Audit() {
   return (
     <>
       <PreviewNote>
-        예시 내역과 이 창에서 직접 연습한 작업만 보여요.
+        연결 후에는 작업 기록을 1년간 보관해요. 지금은 예시와 이 창에서 연습한
+        작업만 보여요.
       </PreviewNote>
       <section>
         <div className="actions filters">

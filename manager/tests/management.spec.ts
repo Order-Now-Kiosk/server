@@ -101,6 +101,7 @@ test("운영 관리 화면, 매출·알림과 서버에 쓰지 않는 연습", a
   await shot("profile");
   await btn("미리보기에 적용").click();
   await open("비활성 직원");
+  await expect(p.getByText(/010-\*+/)).toHaveCount(0);
   await btn("직원 복구").click();
   await p.getByRole("combobox", { name: "복구할 권한" }).click();
   await p.getByRole("option", { name: "매니저" }).click();

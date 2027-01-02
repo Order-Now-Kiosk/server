@@ -1,3 +1,4 @@
+import { AiKeyPanel } from "./AiKeyPanel";
 import { useDirty, discard } from "./dirty";
 import { Dropdown } from "./Dropdown";
 import { SpecialHours } from "./Hours";
@@ -273,6 +274,7 @@ export function Settings() {
           </section>
         </div>
       </fieldset>
+      <AiKeyPanel />
       <StaffPanel />
     </>
   );

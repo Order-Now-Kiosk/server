@@ -24,7 +24,7 @@ test("모바일 설정 위치 유지, 날짜별 시간과 주문 재개", async 
   await p.getByLabel("인증번호", { exact: true }).fill("123456");
   await click("로그인");
   await go("매장 설정");
-  await expect(p.getByText("준비 중")).toHaveCount(2);
+  await expect(p.getByText("준비 중", { exact: true })).toHaveCount(2);
   for (const label of [
     "월요일 영업",
     "목요일 영업",
