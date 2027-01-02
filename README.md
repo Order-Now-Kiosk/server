@@ -41,7 +41,7 @@ npm run dev          # http://127.0.0.1:8787
 | `contracts/` | 서버와 화면의 약속(계약). `Order-Now-Kiosk/dummy-api`의 `contracts/`를 그대로 복사한 것 |
 | `src/hub/` | 세션, 장바구니, 주문, 결제, 번호, 도움 요청. `tables.ts`가 표, `jobs.ts`가 시간이 지나면 하는 일 |
 | `src/worker/`, `src/auth/` | 로그인, 기기 등록, 토큰, PIN, 메뉴판, 요청 모양 확인 |
-| `src/providers/` | 바깥 것과 만나는 곳. 지금은 모의 직원과, 아직 보내지 않는 문자 |
+| `src/providers/` | 바깥 것과 만나는 곳. 지금은 모의 결제, 모의 직원과, 아직 보내지 않는 문자 |
 | `src/generated/` | 계약에서 만든 파일. 손으로 고치지 않습니다 (`npm run contract`) |
 | `migrations/` | D1 의 표 |
 | `test/` | 시험. 오는 답마다 계약의 모양인지 함께 봅니다 |
@@ -91,4 +91,4 @@ npm run db:seed:dev
 npm run deploy:dev
 ```
 
-`env.dev`는 체험용입니다. 누구나 아는 등록 번호와 모의 직원이 켜져 있으므로 진짜 매장에 쓰면 안 됩니다. 기본 설정(운영)은 둘 다 꺼져 있습니다.
+`env.dev`는 체험용입니다. 누구나 아는 등록 번호, 모의 결제, 모의 직원이 켜져 있으므로 진짜 매장에 쓰면 안 됩니다. 기본 설정(운영)은 모두 꺼져 있습니다.

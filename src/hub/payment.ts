@@ -15,6 +15,8 @@ export function myAttempt(x: HubContext, params: Record<string, string>): [Order
   const o = myOrder(x, params.orderId!), a = findAttempt(x, params.attemptId!)
   return a?.order_id === o.order_id ? [o, a] : fail('NOT_FOUND')
 }
+/** 모의 결제(src/providers/mock-payment.ts)가 적는 승인 번호. 이때는 단말기의 거래 번호가 없다 */
+export const MOCK_APPROVAL_NO = '00000000'
 const LIVE: PaymentStatus[] = ['AWAITING_CARD', 'AWAITING_CASH', 'PROCESSING', 'UNKNOWN']
 const isLive = (a: AttemptRow) => LIVE.includes(a.status)
 const isPaid = (o: OrderRow) => ['ACCEPTANCE_PENDING', 'ACCEPTED', 'READY', 'PICKED_UP'].includes(o.status)
@@ -75,7 +77,13 @@ function approved(x: HubContext, o: OrderRow, a: AttemptRow, r: Report, ours: bo
     terminal_id: r.terminalId, terminal_tx_id: txId, approval_no: r.approvalNo ?? null, approved_at: r.approvedAt ? Date.parse(r.approvedAt) : x.now,
     card_name: r.cardName ?? null, masked_pan: r.maskedPan ?? null,
   }
+  const mocked = a.status === 'SUCCEEDED' && a.approval_no === MOCK_APPROVAL_NO && a.terminal_tx_id === null
   const usedElsewhere = txId !== null && x.sql.one('SELECT 1 FROM payment_attempts WHERE terminal_id = ? AND terminal_tx_id = ? AND attempt_id <> ?', r.terminalId, txId, a.attempt_id)
+  /* 모의 결제가 먼저 승인했다. 같은 카드의 결과이므로 단말기의 승인으로 바꿔 적는다 */
+  if (mocked && ours && !usedElsewhere && txId !== null && r.amountWon === a.amount_won) {
+    x.sql.update('payment_attempts', { attempt_id: a.attempt_id }, { ...approval })
+    return
+  }
   /* 까닭이 여럿이면 위의 것 하나만 적는다 */
   const conflict: PaymentConflict['kind'] | null = usedElsewhere ? 'DUPLICATE_TX'
     : !isLive(a) ? 'LATE_APPROVAL'

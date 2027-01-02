@@ -4,3 +4,4 @@ TOKEN_SECRET=임의의_긴_글자
 PIN_SECRET=임의의_긴_글자
 DEMO=on
 MOCK_STAFF=on
+MOCK_PAYMENT=on
