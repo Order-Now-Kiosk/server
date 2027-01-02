@@ -1648,7 +1648,7 @@ export interface paths {
         put?: never;
         /**
          * CSV 로 메뉴 가져오기
-         * @description 첫 줄은 칸 이름. 여럿을 넣는 칸(aliases, groupIds)은 | 로 나눈다. 첫 줄에 없는 칸은 고치지 않는다. aliases 가 빈칸이면 있던 것을 그대로 두고, 막히는 이름이 있으면 그 줄을 problems 에 적는다. dryRun 이면 저장하지 않고 고칠 줄만 알려 준다.
+         * @description 첫 줄은 칸 이름. 여럿을 넣는 칸(aliases, groupIds)은 | 로 나눈다. 첫 줄에 없는 칸은 고치지 않는다. aliases 가 빈칸이면 있던 것을 그대로 두고, 막히는 이름이 있으면 그 줄을 problems 에 적는다. dryRun 이면 저장하지 않고 고칠 줄만 알려 준다. editRevision 을 보내면 편집본이 그때와 같을 때만 한다. 다르면 dryRun 이어도 DRAFT_CHANGED.
          */
         post: operations["importItems"];
         delete?: never;
@@ -1668,7 +1668,7 @@ export interface paths {
         put?: never;
         /**
          * 메뉴판 내보내기
-         * @description 메뉴, 값, 선택지, 쉬운 이름을 한 벌로 굳혀 새 버전을 만든다. 다음 손님부터 쓴다. 이미 담은 줄은 결제 전에 값을 다시 본다. 공개 중인 배치가 가리키는 메뉴를 빼면 LAYOUT_INVALID.
+         * @description 메뉴, 값, 선택지, 쉬운 이름을 한 벌로 굳혀 새 버전을 만든다. 다음 손님부터 쓴다. 이미 담은 줄은 결제 전에 값을 다시 본다. 공개 중인 배치가 가리키는 메뉴를 빼면 LAYOUT_INVALID. editRevision 을 보내면 편집본이 그때와 같을 때만 내보내고, 다르면 DRAFT_CHANGED.
          */
         post: operations["publishCatalog"];
         delete?: never;
@@ -8071,6 +8071,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "publishedVersion": 18,
+                     *       "editRevision": 42,
                      *       "changed": true,
                      *       "categories": {
                      *         "revision": 3,
@@ -8115,6 +8116,8 @@ export interface operations {
                      */
                     "application/json": {
                         publishedVersion: number;
+                        /** @description 편집본 전체의 버전. 누가 무엇을 저장하든 커진다. 조각마다의 revision 과 따로다. publishCatalog 와 importItems 에 그대로 보낸다 */
+                        editRevision: number;
                         /** @description 공개본과 다르면 true */
                         changed: boolean;
                         categories: {
@@ -8598,6 +8601,8 @@ export interface operations {
         parameters: {
             query: {
                 dryRun: boolean;
+                /** @description 화면이 보고 있던 편집본의 editRevision */
+                editRevision?: number;
             };
             header: {
                 /** @description 요청마다 하나. 24시간 기억한다. 장바구니 명령은 actionId 와 같은 값을 쓴다 */
@@ -8665,11 +8670,14 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "expectedCatalogVersion": 18
+                 *       "expectedCatalogVersion": 18,
+                 *       "editRevision": 42
                  *     }
                  */
                 "application/json": {
                     expectedCatalogVersion: number;
+                    /** @description 화면이 보고 있던 편집본의 editRevision */
+                    editRevision?: number;
                 };
             };
         };

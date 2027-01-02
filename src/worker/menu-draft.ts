@@ -65,10 +65,15 @@ export const getCatalogDraft: WorkerHandler = async ({ env, params }) => {
   return {
     status: 200,
     body: {
-      publishedVersion: d.live.catalogVersion, changed: stableJson(menu) !== stableJson({ categories, groups, items, alternatives }),
+      publishedVersion: d.live.catalogVersion, editRevision: d.edits, changed: stableJson(menu) !== stableJson({ categories, groups, items, alternatives }),
       categories: d.categories, groups: d.groups, items: d.items, alternatives: d.alternatives, problems: menuProblems(menu, d.photos),
     },
   }
+}
+
+/** 화면이 보던 편집본과 다르면 멈춘다. 보내지 않았으면 보지 않는다 */
+export function sameDraft(d: Draft, seen: number | undefined): void {
+  if (seen !== undefined && seen !== d.edits) fail('DRAFT_CHANGED', { currentRevision: d.edits })
 }
 
 /* ── 저장 ── */
@@ -146,10 +151,11 @@ function freeze(d: Draft, version: number): Catalog {
 }
 
 const PUBLISH_TRIES = 5
-async function publish(env: Env, me: StoreActor, expected: number, now: number): Promise<number> {
+async function publish(env: Env, me: StoreActor, expected: number, seen: number | undefined, now: number): Promise<number> {
   for (let i = 0; i < PUBLISH_TRIES; i++) {
     const d = await readDraft(env, me.storeId), version = d.newest + 1
     if (d.live.catalogVersion !== expected) fail('LAYOUT_CHANGED')
+    sameDraft(d, seen)
     const body = JSON.stringify(freeze(d, version))
     /* 검사한 뒤에 편집본이나 배치가 바뀌었으면 아무것도 하지 않고 처음부터 다시 본다 */
     const same = 'store_id = ? AND catalog_version = ? AND layout_version = ? AND menu_edits = ?', read = [me.storeId, expected, d.layoutVersion, d.edits] as const
@@ -163,7 +169,8 @@ async function publish(env: Env, me: StoreActor, expected: number, now: number):
 }
 
 export const publishCatalog: WorkerHandler = async ({ env, actor, body, now }) => {
-  const me = storeActor(actor), version = await publish(env, me, (body as { expectedCatalogVersion: number }).expectedCatalogVersion, now)
+  const me = storeActor(actor), { expectedCatalogVersion, editRevision } = body as { expectedCatalogVersion: number; editRevision?: number }
+  const version = await publish(env, me, expectedCatalogVersion, editRevision, now)
   await announce(env, me)
   return { status: 201, body: { catalogVersion: version, publishedAt: iso(now) } }
 }

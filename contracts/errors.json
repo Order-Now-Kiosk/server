@@ -242,7 +242,7 @@
     {
       "code": "DRAFT_CHANGED",
       "http": 412,
-      "when": "If-Match 가 지금 시안과 다르다.",
+      "when": "If-Match 나 editRevision 이 지금 시안과 다르다.",
       "screen": "다른 직원이 고치고 있어요. 새로 불러올까요?",
       "client": "바뀐 블록 번호를 errors[]로 보인다."
     },

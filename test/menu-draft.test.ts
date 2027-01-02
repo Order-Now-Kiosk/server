@@ -255,3 +255,34 @@ describe('공개', () => {
     expect(await k.call('GET', session.catalogUrl)).toEqual(first)
   })
 })
+
+describe('그사이 바뀐 편집본', () => {
+  const ask = (d: CatalogDraft, editRevision?: number) => ({ expectedCatalogVersion: d.publishedVersion, ...(editRevision !== undefined && { editRevision }) })
+  const at = '/v1/stores/coffee/catalog/publish'
+
+  it('보던 편집본과 다르면 내보내지 않는다. 다시 읽고 보내면 된다', async () => {
+    const owner = await member(), manager = await member('MANAGER'), seen = await openDraft(owner), ame = itemOf(seen, 'ame')
+    await saveItem(manager, { ...ame.value, note: '점장이 고침' }, ame.revision)
+    const now = await openDraft(owner)
+    expect(now.editRevision).toBeGreaterThan(seen.editRevision)
+    expect(await owner.fails('DRAFT_CHANGED', 'POST', at, ask(seen, seen.editRevision))).toMatchObject({ currentRevision: now.editRevision })
+    expect((await live(owner)).catalogVersion).toBe(seen.publishedVersion)
+    expect((await owner.call<{ catalogVersion: number }>('POST', at, ask(now, now.editRevision))).catalogVersion).toBe(seen.publishedVersion + 1)
+    /* 공개만으로는 편집본이 바뀌지 않는다 */
+    expect((await openDraft(owner)).editRevision).toBe(now.editRevision)
+  })
+
+  it('보내지 않으면 지금처럼 그때의 편집본을 내보낸다', async () => {
+    const manager = await member('MANAGER'), seen = await openDraft(manager), ame = itemOf(seen, 'ame')
+    await saveItem(manager, { ...ame.value, priceWon: 4100 }, ame.revision)
+    await manager.call('POST', at, ask(seen))
+    expect((await live(manager)).items.find(i => i.itemId === 'ame')!.priceWon).toBe(4100)
+  })
+
+  it('저장과 내보내기가 겹쳐도 보지 않은 것은 나가지 않는다', async () => {
+    const owner = await member(), manager = await member('MANAGER'), seen = await openDraft(owner), ame = itemOf(seen, 'ame')
+    const [, sent] = await Promise.all([saveItem(manager, { ...ame.value, priceWon: 9100 }, ame.revision), owner.raw('POST', at, ask(seen, seen.editRevision))])
+    expect([201, 412]).toContain(sent.status)
+    expect((await live(owner)).items.find(i => i.itemId === 'ame')!.priceWon).toBe(ame.value.priceWon)
+  })
+})

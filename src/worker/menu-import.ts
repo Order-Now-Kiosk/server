@@ -7,7 +7,7 @@ import { fail, invalid } from '../lib/errors'
 import { stableJson } from '../lib/ids'
 import type { WorkerHandler } from './handler'
 import { itemErrors } from './menu-check'
-import { easyNamed, readDraft, unblank, type Draft } from './menu-draft'
+import { easyNamed, readDraft, sameDraft, unblank, type Draft } from './menu-draft'
 
 const COLUMNS = ['itemId', 'name', 'easyName', 'priceWon', 'unit', 'category', 'groupIds', 'aliases'] as const
 type Column = (typeof COLUMNS)[number]
@@ -84,7 +84,9 @@ const TRIES = 5
 export const importItems: WorkerHandler = async ({ env, actor, params, query, body, now }) => {
   const storeId = params.storeId!, { head, rows } = readFile(body as string)
   for (let i = 0; i < TRIES; i++) {
-    const d = await readDraft(env, storeId), { added, changed, problems, parts } = plan(d, head, rows), reply = { status: 200, body: { added, changed, problems } }
+    const d = await readDraft(env, storeId)
+    sameDraft(d, query.editRevision as number | undefined)
+    const { added, changed, problems, parts } = plan(d, head, rows), reply = { status: 200, body: { added, changed, problems } }
     if (query.dryRun || problems.length || !parts.length) return reply
     /* 읽은 뒤에 누가 메뉴를 고쳤으면 하나도 저장하지 않고 처음부터 다시 본다 */
     const [saved] = await env.DB.batch([
