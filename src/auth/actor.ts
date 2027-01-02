@@ -2,6 +2,7 @@
 import { ApiError, fail } from '../lib/errors'
 import type { Operation } from '../lib/contract'
 import type { Env } from '../env'
+import { SECOND } from '../lib/time'
 import { storeOfRef } from '../worker/app-refs'
 import { hubOf } from '../worker/hub'
 import { readToken, type Claims, type DeviceKind } from './token'
@@ -39,6 +40,9 @@ export interface AppActor {
 export type StoreActor = DeviceActor | StaffActor
 export type Actor = StoreActor | AppActor
 
+/** 탈퇴를 시작하고 이만큼은 그 손님의 다른 요청을 받지 않는다 */
+export const LEAVING_MS = 30 * SECOND
+
 export const isApp = (a: Actor): a is AppActor => a.kind === 'MEMBER' || a.kind === 'GUEST'
 export const storeActor = (a: Actor | null): StoreActor => (a && !isApp(a) ? a : fail('FORBIDDEN'))
 
@@ -49,7 +53,7 @@ async function actorOf(env: Env, op: Operation, token: string | undefined, param
   const claims = await readToken(env.TOKEN_SECRET, token, now)
   if (!claims) return null
   const exp = claims.exp * 1000
-  if ('epoch' in claims) return memberOf(env, op, claims, params)
+  if ('epoch' in claims) return memberOf(env, op, claims, params, now)
 
   if (claims.kind === 'DEVICE') {
     const d = await env.DB.prepare('SELECT store_id, kind, label, terminal_id, paused, revoked_at FROM devices WHERE device_id = ?').bind(claims.sub).first<DeviceRow>()
@@ -80,12 +84,13 @@ async function storeOf(env: Env, params: Record<string, string>, mine: string[])
 }
 
 /** 로그인은 한 번 하고 여러 지점을 오간다. 그 지점의 직원이면 그 지점에서의 역할로 바꿔 준다 */
-async function memberOf(env: Env, op: Operation, claims: Extract<Claims, { epoch: number }>, params: Record<string, string>): Promise<Actor | null> {
+async function memberOf(env: Env, op: Operation, claims: Extract<Claims, { epoch: number }>, params: Record<string, string>, now: number): Promise<Actor | null> {
   const { results } = await env.DB.prepare(
-    `SELECT u.login_epoch, m.store_id, m.staff_id, m.role, m.display_name FROM users u
+    `SELECT u.login_epoch, u.leaving_at, m.store_id, m.staff_id, m.role, m.display_name FROM users u
      LEFT JOIN staff_members m ON m.phone_hash = u.phone_hash AND m.active = 1 WHERE u.user_id = ? AND u.merged_into IS NULL`,
-  ).bind(claims.sub).all<{ login_epoch: number; store_id: string | null; staff_id: string; role: StaffActor['role']; display_name: string }>()
+  ).bind(claims.sub).all<{ login_epoch: number; leaving_at: number | null; store_id: string | null; staff_id: string; role: StaffActor['role']; display_name: string }>()
   if (results[0]?.login_epoch !== claims.epoch) return null
+  if (op.id !== 'deleteMe' && (results[0].leaving_at ?? 0) > now - LEAVING_MS) return null
 
   const member: AppActor = { kind: claims.kind, id: claims.sub, exp: claims.exp * 1000 }
   if (!op.roles.some(role => role in RANK)) return member

@@ -5,10 +5,11 @@ import type { HubContext } from './context'
 
 const MINE = 'owner_id IN (SELECT value FROM json_each(?))'
 
-/** 아직 끝나지 않은 주문이 있다. 결제 중이거나, 돈을 냈는데 음식을 받지 않았다 */
+/** 아직 끝나지 않은 주문이 있다. 결제 중이거나, 돈을 냈는데 음식을 받지 않았거나, 환불 결과를 기다린다 */
 export const isBusy = (x: HubContext, owners: string[]): boolean => x.sql.one(
   `SELECT 1 FROM orders o WHERE o.${MINE} AND (o.status IN ('ACCEPTANCE_PENDING', 'ACCEPTED', 'READY')
-     OR EXISTS (SELECT 1 FROM payment_attempts a WHERE a.order_id = o.order_id AND a.status IN ('AWAITING_CARD', 'AWAITING_CASH', 'PROCESSING', 'UNKNOWN'))) LIMIT 1`, JSON.stringify(owners),
+     OR EXISTS (SELECT 1 FROM payment_attempts a WHERE a.order_id = o.order_id AND a.status IN ('AWAITING_CARD', 'AWAITING_CASH', 'PROCESSING', 'UNKNOWN'))
+     OR EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.order_id AND r.status = 'PENDING')) LIMIT 1`, JSON.stringify(owners),
 ) !== null
 
 /** 여러 번 불러도 결과가 같다 */

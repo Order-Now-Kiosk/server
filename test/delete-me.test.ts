@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Handoff, Me, Order, PaymentMethod, Session, Tokens } from '../src/generated/schema'
 import { newId } from '../src/lib/ids'
-import { accept, AMERICANO, Caller, change, kiosk, Listener, member, move, orderBody, pass, query, SMS_CODE, staff, tablet } from './lib/world'
+import { accept, AMERICANO, Caller, change, kiosk, Listener, hub, member, move, orderBody, pass, query, SMS_CODE, staff, tablet } from './lib/world'
 
 const SECOND = 1000, CLIENT = 'android/1.0.0', nobody = new Caller(null, CLIENT)
 beforeEach(() => {
@@ -121,4 +121,60 @@ it('같은 앱이 다시 시작하면 새 비회원이고, 남의 것과 직원 
   expect((await other.call<Order>('GET', `/v1/orders/${o.orderId}`)).orderId).toBe(o.orderId)
   await leave(await member('STAFF'))
   expect((await (await member('STAFF')).call<Me>('GET', '/v1/me')).memberships.length).toBeGreaterThan(0)
+})
+
+const idOf = async (c: Caller) => (await c.call<Me>('GET', '/v1/me')).userId!
+const connect = async (c: Caller, storeId: string) => {
+  const r = await exports.default.fetch(`https://api.test/v1/me/events?storeId=${storeId}`, { headers: { upgrade: 'websocket', 'sec-websocket-protocol': `ordernow.v1, bearer.${c.token}` } })
+  return new Listener(r.webSocket!)
+}
+
+it('환불 결과를 기다리는 동안에는 안 되고, 끝나면 된다', async () => {
+  const c = await login(newPhone())
+  await addCard(c)
+  const o = await bought(c), manager = await staff(await tablet(), 'MANAGER'), [a] = await query<{ attempt_id: string }>(`SELECT attempt_id FROM payment_attempts WHERE order_id = '${o.orderId}'`)
+  await finish(o)
+  await manager.call('POST', `/v1/orders/${o.orderId}/refunds`, { attemptId: a!.attempt_id, amountWon: o.totalWon, reason: 'OUT_OF_STOCK', pin: '000000' })
+  await c.fails('ORDER_STATE', 'DELETE', '/v1/me')
+  await pass(4 * SECOND)
+  await leave(c)
+})
+
+it('한 지점이 안 된다고 하면 다른 지점의 것도 그대로이고, 바로 다시 주문할 수 있다', async () => {
+  const c = await login(newPhone())
+  await addCard(c)
+  const a = await bought(c), b = await order(c, 'burger'), { paymentMethods: [card] } = await c.call<{ paymentMethods: PaymentMethod[] }>('GET', '/v1/me/payment-methods')
+  await finish(a)
+  await c.call('POST', `/v1/orders/${b.orderId}/payments`, { method: 'APP_CARD', expectedAmountWon: b.totalWon, paymentMethodId: card!.paymentMethodId })
+  await c.fails('ORDER_STATE', 'DELETE', '/v1/me')
+  expect((await c.call<Order>('GET', `/v1/orders/${a.orderId}`)).orderId).toBe(a.orderId)
+  await order(c)
+})
+
+it('지우는 동안 온 그 손님의 요청은 받지 않는다. 멈춘 것이면 30초 뒤에 풀린다', async () => {
+  const c = await login(newPhone()), other = await guest(), userId = await idOf(c), { s } = await cart(c)
+  /* 지점이 된다고 답한 뒤에 늦게 닿은 요청 */
+  expect(await hub().forget('coffee', [userId], 'check')).toBe(true)
+  await c.fails('UNAUTHENTICATED', 'GET', `/v1/carts/${s.cartId}`)
+  await order(other)
+  await hub().forget('coffee', [userId], 'release')
+  await c.call('GET', `/v1/carts/${s.cartId}`)
+  /* 문을 닫은 뒤에 새로 온 요청. 다른 지점도 마찬가지다 */
+  await env.DB.prepare('UPDATE users SET leaving_at = ? WHERE user_id = ?').bind(Date.now(), userId).run()
+  await c.fails('UNAUTHENTICATED', 'POST', '/v1/sessions', { storeId: 'burger', channel: 'APP', fulfillment: 'TAKEOUT', atStore: true })
+  await c.fails('INTERNAL', 'DELETE', '/v1/me')
+  await pass(31 * SECOND)
+  await cart(c, 'burger')
+  await leave(c)
+})
+
+it('주문하지 않고 다녀간 지점과 연결만 한 지점도 잊는다', async () => {
+  const c = await login(newPhone()), userId = await idOf(c)
+  await cart(c)
+  const heard = await connect(c, 'korean')
+  await env.DB.prepare('DELETE FROM app_refs WHERE owner_id = ?').bind(userId).run()
+  await leave(c)
+  await vi.waitFor(() => expect(heard.closed?.code).toBe(4401))
+  expect(await query(`SELECT 1 FROM sessions WHERE owner_id = '${userId}'`)).toEqual([])
+  expect(await count('app_visits', 'owner_id', userId)).toBe(0)
 })
