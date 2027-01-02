@@ -1,46 +1,16 @@
+import type { Line } from "./trial";
 // Order-Now-Kiosk/kiosk 69f3558 · Review, Pay, After 화면의 미리보기
 import { Head, Util } from "./Menu";
-import { Food, Icon, iconPath, useView, type Item, type Menu } from "./view";
+import { Food, Icon, iconPath, useView } from "./view";
 import { T } from "./Text";
 import { won } from "../common";
 
 export const screens = { review: "주문 확인", pay: "결제", done: "주문 완료" };
 export type Step = keyof typeof screens | "card" | "cash" | "cashDone";
 
-// 필수 선택은 기본값부터 채우고 품절된 선택은 제외한다.
-export function sample(menu: Menu, item: Item, sold: Set<string>) {
-  if (menu.soldOut(sold, item)) return [];
-  const options: ReturnType<Menu["defaults"]> = {};
-  let price = item.priceWon;
-  const labels: string[] = [];
-  for (const id of item.groupIds) {
-    const group = menu.catalog.groups.find((g) => g.groupId === id);
-    if (!group) return [];
-    const defaults =
-      item.defaultOptions?.[id] ??
-      (group.defaultOptionId ? [group.defaultOptionId] : []);
-    const available = group.options.filter(
-      (o) => !sold.has("option:" + id + ":" + o.optionId),
-    );
-    if (available.length < group.min) return [];
-    const choices = available
-      .filter((o) => defaults.includes(o.optionId))
-      .slice(0, group.max);
-    for (const o of available)
-      if (choices.length < group.min && !choices.includes(o)) choices.push(o);
-    options[id] = choices.map((o) => o.optionId);
-    for (const o of choices) {
-      price += o.priceDeltaWon;
-      labels.push(o.name);
-    }
-  }
-  return [{ item, options, price, labels }];
-}
-
 export function Checkout({
   step,
-  line,
-  count,
+  edit,
   setCount,
   takeout,
   flip,
@@ -50,9 +20,8 @@ export function Checkout({
   finish,
 }: {
   step: Step;
-  line?: ReturnType<typeof sample>[number];
-  count: number;
-  setCount: (n: number) => void;
+  edit: (line: Line) => void;
+  setCount: (key: string, n: number) => void;
   takeout: boolean;
   flip: () => void;
   go: (step: Step | null) => void;
@@ -77,15 +46,14 @@ export function Checkout({
   const more = () => go(null);
   const review = () => go("review");
   const pay = () => go("pay");
-  if (!line || !count)
+  const { lines, itemCount: count, totalWon } = s.cart;
+  if (!count)
     return (
       <>
         {small ? <Head step={2} /> : top(more, "메뉴 고르기")}
         <div className="none0">
           <b>담은 메뉴가 없어요</b>
-          <span>
-            {line ? "드실 메뉴를 골라 주세요" : "판매 가능한 메뉴가 없어요"}
-          </span>
+          <span>드실 메뉴를 골라 주세요</span>
         </div>
         <div className="two">
           <button type="button" className="cta" onClick={more}>
@@ -95,8 +63,7 @@ export function Checkout({
         <Util />
       </>
     );
-  const { item, price, options, labels } = line,
-    total = won(price * count);
+  const total = won(totalWon);
   if (step === "review")
     return (
       <>
@@ -129,45 +96,59 @@ export function Checkout({
           </div>
         )}
         <div className={slow ? "rv l4" : "rv"}>
-          <div className="ln">
-            <div className="art">
-              <Food item={item} options={options} />
-            </div>
-            <div>
-              <b>
-                <T>{small ? item.name : item.easyName}</T>
-              </b>
-              {labels.length > 0 && (
-                <small>
-                  <T>{labels.join(" · ")}</T>
-                </small>
-              )}
-            </div>
-            <div className="rt">
-              <div className="qty">
-                <button
-                  type="button"
-                  aria-label="하나 빼기"
-                  onClick={() => setCount(count - 1)}
-                >
-                  −
-                </button>
-                <span>
-                  {count}
-                  {!small && (item.unit || "개")}
-                </span>
-                <button
-                  type="button"
-                  aria-label="하나 더"
-                  disabled={count >= item.maxQuantity}
-                  onClick={() => setCount(count + 1)}
-                >
-                  +
-                </button>
+          {lines.map((line) => {
+            const { item, options, labels, key, quantity: count, price } = line;
+            return (
+              <div key={key} className="ln">
+                <div className="art">
+                  <Food item={item} options={options} />
+                </div>
+                <div>
+                  <b>
+                    <T>{small ? item.name : item.easyName}</T>
+                  </b>
+                  {labels.length > 0 && (
+                    <small>
+                      <T>{labels.join(" · ")}</T>
+                    </small>
+                  )}
+                  {item.groupIds.length > 0 && (
+                    <button
+                      type="button"
+                      className="fix"
+                      onClick={() => edit(line)}
+                    >
+                      옵션 바꾸기
+                    </button>
+                  )}
+                </div>
+                <div className="rt">
+                  <div className="qty">
+                    <button
+                      type="button"
+                      aria-label="하나 빼기"
+                      onClick={() => setCount(key, count - 1)}
+                    >
+                      −
+                    </button>
+                    <span>
+                      {count}
+                      {!small && (item.unit || "개")}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="하나 더"
+                      disabled={count >= item.maxQuantity}
+                      onClick={() => setCount(key, count + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                  <span className="price">{won(price * count)}</span>
+                </div>
               </div>
-              <span className="price">{total}</span>
-            </div>
-          </div>
+            );
+          })}{" "}
         </div>
         {!slow && (
           <div className="tt">
