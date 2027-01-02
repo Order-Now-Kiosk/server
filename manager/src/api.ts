@@ -58,7 +58,14 @@ http.use({
     if (t) request.headers.set("Authorization", "Bearer " + t);
     return new Request(request, { cache: "no-store" });
   },
-  onResponse({ response, request }) {
+  async onResponse({ response, request }) {
+    if (response.status === 401) {
+      const body = await response
+        .clone()
+        .json()
+        .catch(() => null);
+      if (body?.code === "PIN_REJECTED") return;
+    }
     if (
       response.status === 401 &&
       request.headers.get("Authorization") ===
@@ -67,6 +74,17 @@ http.use({
       logout();
   },
 });
+export class PinError extends Error {
+  constructor(readonly seconds = 0) {
+    super(
+      seconds
+        ? "PIN 입력이 잠겼어요. 잠시 후 다시 시도해 주세요."
+        : "직원 PIN이 일치하지 않아요. 다시 확인해 주세요.",
+    );
+  }
+}
+export type RefundBody =
+  paths["/v1/orders/{orderId}/refunds"]["post"]["requestBody"]["content"]["application/json"];
 const client = { "X-Client": "manager/1.0.0" };
 const write = () => ({ ...client, "Idempotency-Key": crypto.randomUUID() });
 const version = (n: number) => ({ ...write(), "If-Match": String(n) });
@@ -78,8 +96,10 @@ async function unwrap<T>(
     const e = error as {
       message?: string;
       code?: string;
+      retryAfterSec?: number;
       errors?: { message: string }[];
     };
+    if (e?.code === "PIN_REJECTED") throw new PinError(e.retryAfterSec);
     throw Error(
       response.status === 409 || e?.code === "DRAFT_CHANGED"
         ? "다른 곳에서 바뀌었어요. 최신 내용을 다시 확인해 주세요."
@@ -260,6 +280,30 @@ export function api(storeId: string) {
       unwrap(
         http.GET("/v1/stores/{storeId}/orders", {
           params: { ...params, query: { status, businessDate } },
+        }),
+      ),
+    order: async (orderId: string) => {
+      const order = await unwrap(
+        http.GET("/v1/orders/{orderId}", {
+          params: { path: { orderId }, header: client },
+        }),
+      );
+      if (order.storeId !== storeId || order.orderId !== orderId)
+        throw Error("선택한 매장의 주문을 확인해 주세요.");
+      return order;
+    },
+    refund: (orderId: string, body: RefundBody) =>
+      unwrap(
+        http.POST("/v1/orders/{orderId}/refunds", {
+          params: { path: { orderId }, header: write() },
+          body,
+        }),
+      ),
+    cashReturned: (refundId: string) =>
+      unwrap(
+        http.POST("/v1/refunds/{refundId}/result", {
+          params: { path: { refundId }, header: write() },
+          body: { result: "CASH_RETURNED" },
         }),
       ),
     unresolved: () =>
