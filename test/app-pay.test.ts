@@ -128,6 +128,15 @@ describe('앱 결제', () => {
     await pass(3 * SECOND)
     expect(await query(`SELECT status FROM refunds WHERE order_id = '${o.orderId}'`)).toEqual([{ status: 'SUCCEEDED' }])
   })
+  it('결제를 기다리다 앱을 닫았는데 거절되면 주문과 장바구니가 닫힌다', async () => {
+    const c = await customer(), o = (await register(c), await order(c)), bad = await register(c)
+    await payBy(c, o, bad)
+    const [row] = await query<{ session_id: string; cart_id: string }>(`SELECT session_id, cart_id FROM orders WHERE order_id = '${o.orderId}'`)
+    await c.call('DELETE', `/v1/sessions/${row!.session_id}?reason=HOME`)
+    await pass(4 * SECOND)
+    expect((await see(c, o)).status).toBe('CANCELLED')
+    await c.fails('SESSION_EXPIRED', 'GET', `/v1/carts/${row!.cart_id}`)
+  })
   it('결제한 장바구니는 더 고칠 수 없다', async () => {
     const c = await customer(), card = await register(c), o = await order(c)
     await payBy(c, o, card)
