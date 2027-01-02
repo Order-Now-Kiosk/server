@@ -43,6 +43,13 @@ describe('비회원', () => {
     await nobody.fails('UNAUTHENTICATED', 'POST', '/v1/auth/refresh', { refreshToken: t.refreshToken })
     await as(next).fails('UNAUTHENTICATED', 'GET', '/v1/me')
   })
+  it('답을 못 받아 다시 보내면 앞의 토큰은 버리고, 같은 키로 다른 앱을 보내면 거절한다', async () => {
+    const body = { installationId: installation(), platform: 'ANDROID' }, key = crypto.randomUUID()
+    const lost = await nobody.call<Tokens>('POST', '/v1/auth/guest', body, { key }), got = await nobody.call<Tokens>('POST', '/v1/auth/guest', body, { key })
+    await nobody.fails('UNAUTHENTICATED', 'POST', '/v1/auth/refresh', { refreshToken: lost.refreshToken })
+    await nobody.call('POST', '/v1/auth/refresh', { refreshToken: got.refreshToken })
+    await nobody.fails('KEY_REUSED', 'POST', '/v1/auth/guest', { ...body, installationId: installation() }, { key })
+  })
   it('매장 일은 할 수 없다', async () => {
     const g = as(await begin())
     await g.fails('FORBIDDEN', 'GET', '/v1/stores/coffee/orders')
@@ -92,6 +99,28 @@ describe('비회원에서 회원으로', () => {
     expect((await verify(as(t), id)).status).toBe(401)
     const fresh = await nobody.call<Tokens>('POST', '/v1/auth/refresh', { refreshToken: t.refreshToken })
     expect((await verify(as(fresh), id)).body.me.guest).toBe(false)
+  })
+  it('한 비회원으로 두 번호에 동시에 로그인하면 한 명에게만 옮긴다', async () => {
+    const g = as(await begin())
+    await g.call('PATCH', '/v1/me', { screenLevel: 4 })
+    const [a, b] = [await challenge('01055550010'), await challenge('01055550011')]
+    const both = await Promise.all([verify(g, a), verify(g, b)])
+    expect(both.filter(r => r.status === 200 && r.body.me.screenLevel === 4)).toHaveLength(1)
+  })
+  it('로그인과 시작이 겹쳐도 회원이 된 비회원의 토큰은 살아나지 않는다', async () => {
+    for (let i = 0; i < 10; i++) {
+      const mine = installation(), t = await begin(mine), old = await idOf(t), id = await challenge(`0105556${String(i).padStart(4, '0')}`)
+      const [again] = await Promise.all([begin(mine), verify(as(t), id)])
+      const r = await as(again).raw('GET', '/v1/me')
+      expect(r.status).toBe(await idOf(again) === old ? 401 : 200)
+      if (await idOf(again) === old) await nobody.fails('UNAUTHENTICATED', 'POST', '/v1/auth/refresh', { refreshToken: again.refreshToken })
+    }
+  })
+  it('끊긴 비회원 토큰으로 로그인하면 조용히 넘어가지 않고 알려 준다', async () => {
+    const t = await begin(), next = await nobody.call<Tokens>('POST', '/v1/auth/refresh', { refreshToken: t.refreshToken })
+    await nobody.call('POST', '/v1/auth/refresh', { refreshToken: next.refreshToken })
+    await nobody.fails('UNAUTHENTICATED', 'POST', '/v1/auth/refresh', { refreshToken: t.refreshToken })
+    expect((await verify(as(next), await challenge('01055550012'))).status).toBe(401)
   })
   it('번호가 틀리면 비회원은 그대로다', async () => {
     const g = as(await begin()), id = await challenge('01055550005')

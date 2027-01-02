@@ -80,7 +80,7 @@ async function storeOf(env: Env, params: Record<string, string>, mine: string[])
 async function memberOf(env: Env, op: Operation, claims: Extract<Claims, { epoch: number }>, params: Record<string, string>): Promise<Actor | null> {
   const { results } = await env.DB.prepare(
     `SELECT u.login_epoch, m.store_id, m.staff_id, m.role, m.display_name FROM users u
-     LEFT JOIN staff_members m ON m.phone_hash = u.phone_hash AND m.active = 1 WHERE u.user_id = ?`,
+     LEFT JOIN staff_members m ON m.phone_hash = u.phone_hash AND m.active = 1 WHERE u.user_id = ? AND u.merged_into IS NULL`,
   ).bind(claims.sub).all<{ login_epoch: number; store_id: string | null; staff_id: string; role: StaffActor['role']; display_name: string }>()
   if (results[0]?.login_epoch !== claims.epoch) return null
 
