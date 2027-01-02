@@ -31,12 +31,13 @@ PDF에 없고 계약에 있는 API는 넷입니다: `updateDevice`(기기 멈추
 - [x] 휴대폰 앱의 내 주문, 자주 시킨 메뉴, 수령했어요, 실시간 알림
 - [x] 휴대폰에서 담고 키오스크에서 이어서 주문하기 (QR코드와 NFC)
 - [x] 메뉴와 선택지의 ‘말로 부르는 다른 이름’을 저장할 때 검사하기
+- [x] 여러 메뉴를 CSV 로 한꺼번에 넣기
 
 ## 다음에 할 것 (이 순서를 권합니다)
 
 - **먼저:** 건넨 주문 환불, 정한 시각에 다시 열기, 날짜별 영업시간. 계약 변경안은 [API-CHANGES.md](API-CHANGES.md)에 있고 팀의 동의를 기다립니다
 1. 개발 서버에 R2 와 Images 를 연결하고, 가장자리 자르기(`trim`)가 되는지 확인. 내 컴퓨터의 모의 Images 는 자르지 않습니다
-2. 쉬운 이름 도구와 CSV (`listEasyNames`, `saveEasyName`, `suggestEasyNames`, `importItems`)
+2. 쉬운 이름 도구 (`listEasyNames`, `saveEasyName`, `suggestEasyNames`)
 3. 지난 주문을 D1 로 옮기기 (Queues). 지금은 StoreHub 에 계속 쌓입니다
 4. 말로 주문 (2차), 앱이 꺼져 있을 때 오는 알림, 회원 탈퇴, 주문 나누기 (3차)
 

@@ -29,7 +29,7 @@ export class Caller {
   async raw<T = unknown>(method: string, path: string, body?: unknown, { key = crypto.randomUUID(), headers = {} }: Options = {}): Promise<Reply<T>> {
     const op = operationOf(method, path)
     const r = await exports.default.fetch(`https://api.test${path}`, {
-      method, body: body === undefined ? undefined : JSON.stringify(body),
+      method, body: body === undefined ? undefined : headers['content-type'] === 'text/csv' ? body as string : JSON.stringify(body),
       headers: {
         'x-client': this.client, 'idempotency-key': key, ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...(this.token ? { authorization: `Bearer ${this.token}` } : {}), ...headers,

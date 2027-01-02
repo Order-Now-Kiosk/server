@@ -28,7 +28,8 @@ export async function readInput(c: Context, op: Operation, params: Record<string
   if (op.body) {
     const text = await c.req.text()
     try {
-      body = text ? JSON.parse(text) : null
+      /* CSV 는 글 그대로 넘긴다 */
+      body = !text ? null : op.body.type === 'text/csv' ? text : JSON.parse(text)
     } catch {
       fail('INVALID_REQUEST', { errors: [...errors, { field: '', code: 'INVALID_REQUEST', message: 'JSON 이 아니에요' }] })
     }

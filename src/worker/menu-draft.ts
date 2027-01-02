@@ -12,7 +12,7 @@ import { announce } from './hub'
 import { categoriesErrors, groupErrors, itemErrors, layoutMenuProblems, menuProblems, photosIn } from './menu-check'
 
 interface Entry<T> { revision: number; value: T }
-interface Draft {
+export interface Draft {
   /** 지금 손님이 보는 것 */
   live: Catalog
   layout: Layout
@@ -31,7 +31,7 @@ interface Draft {
 type Part = 'item' | 'group' | 'categories' | 'alternatives'
 
 /* ── 읽기 ── */
-async function readDraft(env: Env, storeId: string): Promise<Draft> {
+export async function readDraft(env: Env, storeId: string): Promise<Draft> {
   const [stores, rows, ready] = await env.DB.batch<unknown>([
     env.DB.prepare(
       `SELECT c.body AS catalog, l.body AS layout, s.layout_version, s.menu_edits, (SELECT MAX(version) FROM catalog_versions WHERE store_id = s.store_id) AS newest

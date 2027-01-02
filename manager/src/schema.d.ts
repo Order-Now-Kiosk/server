@@ -1648,7 +1648,7 @@ export interface paths {
         put?: never;
         /**
          * CSV 로 메뉴 가져오기
-         * @description 첫 줄은 칸 이름. dryRun 이면 저장하지 않고 고칠 줄만 알려 준다.
+         * @description 첫 줄은 칸 이름. 여럿을 넣는 칸(aliases, groupIds)은 | 로 나눈다. 첫 줄에 없는 칸은 고치지 않는다. aliases 가 빈칸이면 있던 것을 그대로 두고, 막히는 이름이 있으면 그 줄을 problems 에 적는다. dryRun 이면 저장하지 않고 고칠 줄만 알려 준다.
          */
         post: operations["importItems"];
         delete?: never;
