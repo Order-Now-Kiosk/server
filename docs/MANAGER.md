@@ -124,7 +124,12 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
 
 - **버전은 조각마다 따로**입니다. 편집본의 `items[].revision`, `groups[].revision`, `categories.revision`을 그 조각의 `If-Match`에 넣습니다. **새로 만들 때는 `0`** 입니다. 그래서 두 사람이 서로 다른 메뉴를 동시에 고쳐도 부딪히지 않습니다.
 - 메뉴, 묶음, 선택지의 번호에는 영어 소문자, 숫자, `_`, `-`만 쓸 수 있습니다. 값은 1,000만 원까지입니다.
-- 앞뒤가 안 맞아도 **저장은 되고**, 편집본의 `problems`에 나옵니다. 하나라도 있으면 공개는 안 됩니다. `field`는 `items.latte.photoId`, `groups.temp.defaultOptionId`처럼 어느 조각의 어느 칸인지입니다.
+- **말로 부르는 다른 이름**(`aliases`)은 메뉴와 선택지를 저장할 때 `contracts/alias.mjs`로 검사합니다. 화면도 같은 파일을 쓰면 답이 같습니다.
+  - 넣을 수 없는 이름이 하나라도 있으면 아무것도 저장하지 않고 `INVALID_REQUEST`(400)입니다. `errors[]`에 `aliases[1]`이나 `options[0].aliases[1]`, `ALIAS_RESERVED`, 까닭이 들어 있습니다.
+  - 한 이름이 16자, 한 곳에 10개를 넘으면 `errors[].code`가 `ALIAS_…`가 아니라 `INVALID_REQUEST`입니다. 계약의 모양 검사에서 먼저 걸립니다.
+  - 빈칸을 다듬고 겹친 이름은 하나만 저장합니다. `saveItem`은 다듬은 메뉴를 돌려주고, 선택 묶음은 편집본을 다시 읽어야 보입니다.
+  - 다른 메뉴와 같은 이름은 저장됩니다. 서버는 따로 알리지 않으니 화면이 `notices`로 알립니다.
+- 그 밖에는 앞뒤가 안 맞아도 **저장은 되고**, 편집본의 `problems`에 나옵니다. 하나라도 있으면 공개는 안 됩니다. `field`는 `items.latte.photoId`, `groups.temp.defaultOptionId`처럼 어느 조각의 어느 칸인지입니다.
 
 | 걸리는 것 | `code` |
 |---|---|

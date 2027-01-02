@@ -1,10 +1,16 @@
 // 메뉴 편집: 초안은 손님에게 안 보이고, 공개하면 새 메뉴판이 된다
 import { describe, expect, it } from 'vitest'
+import { checkAlias } from '../contracts/alias.mjs'
+import aliasCases from '../contracts/alias-cases.json'
+import coffeeSeed from '../contracts/seed/coffee.json'
+import hints from '../contracts/voice-hints.json'
 import type { Catalog, Session } from '../src/generated/schema'
+import { cleanGroup, cleanItem } from '../src/lib/alias'
 import { type CatalogDraft, type Caller, change, changeFails, ifMatch, kiosk, member, openDraft, orderBody, query, staff, start, tablet } from './lib/world'
 
 type Item = Catalog['items'][number]
 type Group = Catalog['groups'][number]
+const coffee = coffeeSeed as unknown as Catalog
 const live = (who: Caller, storeId = 'coffee') => who.call<Catalog>('GET', `/v1/stores/${storeId}/catalog`)
 const itemOf = (d: CatalogDraft, id: string) => d.items.find(e => e.value.itemId === id)!
 const groupOf = (d: CatalogDraft, id: string) => d.groups.find(e => e.value.groupId === id)!
@@ -79,6 +85,54 @@ describe('초안', () => {
     await manager.fails('INVALID_REQUEST', 'PUT', '/v1/stores/coffee/items/a%3Ab', { ...value, itemId: 'a:b' }, ifMatch(0))
     await manager.fails('INVALID_REQUEST', 'PUT', '/v1/stores/coffee/items/ame', { ...value, priceWon: 10_000_001 }, ifMatch(revision))
     await manager.fails('INVALID_REQUEST', 'PUT', '/v1/stores/coffee/option-groups/g1', group('g1', [option('a', '가'), option('a', '나')]), ifMatch(0))
+  })
+})
+
+describe('말로 부르는 다른 이름', () => {
+  it('다듬어 저장하고, 겹친 것은 하나만 남긴다. 다른 메뉴와 같은 이름도 된다', async () => {
+    const manager = await member('MANAGER'), d = await openDraft(manager), cookie = itemOf(d, 'cookie'), size = groupOf(d, 'size')
+    const saved = await saveItem(manager, { ...cookie.value, aliases: ['  초코   과자 ', '초코과자', '케이크'] }, cookie.revision)
+    expect(saved.item.aliases).toEqual(['초코 과자', '케이크'])
+    expect(itemOf(await openDraft(manager), 'cookie').value.aliases).toEqual(['초코 과자', '케이크'])
+    const options = size.value.options.map(o => (o.optionId === 'l' ? { ...o, aliases: [' 벤티 ', '벤티', '왕'] } : o)), { revision } = await saveGroup(manager, { ...size.value, options }, size.revision)
+    expect(groupOf(await openDraft(manager), 'size').value.options.find(o => o.optionId === 'l')!.aliases).toEqual(['벤티', '왕'])
+    await saveItem(manager, cookie.value, saved.revision)
+    await saveGroup(manager, size.value, revision)
+  })
+
+  it('주문할 때 늘 쓰는 말은 어디가 걸렸는지 알리고, 아무것도 저장하지 않는다', async () => {
+    const manager = await member('MANAGER'), d = await openDraft(manager), cookie = itemOf(d, 'cookie'), size = groupOf(d, 'size')
+    const e = await manager.fails('INVALID_REQUEST', 'PUT', '/v1/stores/coffee/items/cookie', { ...cookie.value, note: '바뀌면 안 됨', aliases: ['초코칩', '주세요', '카드', '톡'] }, ifMatch(cookie.revision))
+    expect(e.errors!.map(x => [x.field, x.code])).toEqual([['aliases[1]', 'ALIAS_RESERVED'], ['aliases[2]', 'ALIAS_RESERVED'], ['aliases[3]', 'ALIAS_TOO_SHORT']])
+    const at = size.value.options.findIndex(o => o.optionId === 'l'), options = size.value.options.map((o, n) => (n === at ? { ...o, aliases: ['벤티', '톨', '취소'] } : o))
+    const g = await manager.fails('INVALID_REQUEST', 'PUT', '/v1/stores/coffee/option-groups/size', { ...size.value, options }, ifMatch(size.revision))
+    /* ‘톨’은 중간 컵에 이미 있다. 양쪽을 다 알린다 */
+    const tall = size.value.options.findIndex(o => o.aliases?.includes('톨')), n = size.value.options[tall]!.aliases!.indexOf('톨')
+    expect(g.errors!.map(x => [x.field, x.code])).toEqual([[`options[${tall}].aliases[${n}]`, 'ALIAS_TAKEN'], [`options[${at}].aliases[1]`, 'ALIAS_TAKEN'], [`options[${at}].aliases[2]`, 'ALIAS_RESERVED']])
+    const after = await openDraft(manager)
+    expect([itemOf(after, 'cookie'), groupOf(after, 'size')]).toEqual([cookie, size])
+  })
+
+  it('한 이름은 16자, 한 메뉴에 10개까지다', async () => {
+    const manager = await member('MANAGER'), { value, revision } = itemOf(await openDraft(manager), 'cookie'), put = (aliases: string[]) => manager.fails('INVALID_REQUEST', 'PUT', '/v1/stores/coffee/items/cookie', { ...value, aliases }, ifMatch(revision))
+    expect((await put(['가나다라마바사아자차카타파하거너더'])).errors![0]!.field).toBe('aliases[0]')
+    expect((await put(Array.from({ length: 11 }, (_, n) => `쿠키${'가나다라마바사아자차카'[n]}`))).errors![0]!.field).toBe('aliases')
+  })
+
+  it('체험 매장 세 곳의 지금 이름은 그대로 다시 저장된다', async () => {
+    const manager = await member('MANAGER')
+    for (const storeId of ['coffee', 'burger', 'korean']) {
+      const d = await openDraft(manager, storeId)
+      for (const { value } of d.items) expect(cleanItem(value), value.name).toEqual({ value, errors: [] })
+      for (const { value } of d.groups) expect(cleanGroup(value), value.name).toEqual({ value, errors: [] })
+    }
+  })
+
+  it.each(aliasCases.cases)('$to 에 ‘$word’ → $code', ({ to, word, code }) => {
+    const [id, optionId] = to.split('.'), group = coffee.groups.find(g => g.groupId === id)
+    const target = optionId ? { groupId: id, option: group!.options.find(o => o.optionId === optionId) } : { item: coffee.items.find(i => i.itemId === id) }
+    const r = (checkAlias as unknown as (w: string, t: unknown, c: unknown, h: unknown) => { problem: { code: string } | null; notice: { code: string } | null })(word, target, coffee, hints)
+    expect((r.problem ?? r.notice)?.code ?? null).toBe(code)
   })
 })
 

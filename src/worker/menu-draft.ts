@@ -2,6 +2,7 @@
 import { storeActor, type StoreActor } from '../auth/actor'
 import type { Env } from '../env'
 import type { Alternative, Catalog, Category, Item, Layout, OptionGroup } from '../generated/schema'
+import { cleanGroup, cleanItem } from '../lib/alias'
 import { fail, invalid } from '../lib/errors'
 import { stableJson } from '../lib/ids'
 import { iso } from '../lib/time'
@@ -97,12 +98,14 @@ async function save({ env, actor, params, revision, now }: WorkerRequest, part: 
 export const saveItem: WorkerHandler = async r => {
   const item = r.body as Item
   if (item.itemId !== r.params.itemId) invalid('itemId', '주소와 달라요')
-  return { status: 200, body: { item, revision: await save(r, 'item', item.itemId, item, itemErrors(item)) } }
+  const { value, errors } = cleanItem(item)
+  return { status: 200, body: { item: value, revision: await save(r, 'item', item.itemId, value, [...itemErrors(item), ...errors]) } }
 }
 export const saveOptionGroup: WorkerHandler = async r => {
   const group = r.body as OptionGroup
   if (group.groupId !== r.params.groupId) invalid('groupId', '주소와 달라요')
-  return { status: 200, body: { revision: await save(r, 'group', group.groupId, group, groupErrors(group)) } }
+  const { value, errors } = cleanGroup(group)
+  return { status: 200, body: { revision: await save(r, 'group', group.groupId, value, [...groupErrors(group), ...errors]) } }
 }
 export const saveCategories: WorkerHandler = async r => {
   const { categories } = r.body as { categories: Category[] }
