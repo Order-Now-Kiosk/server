@@ -15,7 +15,7 @@ import { apiDocs } from './worker/docs'
 import docsPage from './worker/docs.html'
 import { guide } from './worker/guide'
 import type { Answer, WorkerHandler } from './worker/handler'
-import { checkPin, commandDevice, createDeviceCode, issueDeviceToken, listDevices, listStaff, registerDevice, revokeDevice, unlockStaff, updateDevice } from './worker/devices'
+import { addStaff, checkPin, commandDevice, createDeviceCode, issueDeviceToken, listDevices, listStaff, registerDevice, revokeDevice, unlockStaff, updateDevice, updateStaff } from './worker/devices'
 import { hubOf } from './worker/hub'
 import { readInput } from './worker/input'
 import { finishPhoneLogin, getMe, refreshTokens, startPhoneLogin } from './worker/login'
@@ -31,7 +31,7 @@ export { StoreHub } from './hub/store-hub'
 /** StoreHub 를 거치지 않는 API. 이름은 openapi.yaml 의 operationId */
 const workerHandlers: Record<string, WorkerHandler> = {
   startPhoneLogin, finishPhoneLogin, refreshTokens, getMe,
-  registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff,
+  registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff, addStaff, updateStaff,
   getSettings, saveSettings, getCatalog, getLayout,
   getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, publishCatalog,
   getLayoutDraft, saveLayoutDraft, publishLayout, listLayouts, restoreLayout,
