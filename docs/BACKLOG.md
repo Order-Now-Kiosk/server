@@ -33,6 +33,7 @@ PDF에 없고 계약에 있는 API는 넷입니다: `updateDevice`(기기 멈추
 - [x] 메뉴와 선택지의 ‘말로 부르는 다른 이름’을 저장할 때 검사하기
 - [x] 여러 메뉴를 CSV 로 한꺼번에 넣기
 - [x] 매장이 넣은 AI 키로 ‘말로 부르는 다른 이름’ 짓기 ([API-CHANGES.md](API-CHANGES.md)). 계약 원본에는 아직 옮기지 않았습니다
+- [x] 쉬운 이름만 모아서 보고 고치기
 - [x] 휴대폰 앱의 회원과 비회원 탈퇴
 - [x] 가족에게 조합 보내기
 - [x] 건넨 주문 환불, 정한 시각에 매장 다시 열기, 날짜별 영업시간 ([API-CHANGES.md](API-CHANGES.md)). 계약 원본에는 아직 옮기지 않았습니다
@@ -40,7 +41,7 @@ PDF에 없고 계약에 있는 API는 넷입니다: `updateDevice`(기기 멈추
 ## 다음에 할 것 (이 순서를 권합니다)
 
 1. 개발 서버에 R2 와 Images 를 연결하고, 가장자리 자르기(`trim`)가 되는지 확인. 내 컴퓨터의 모의 Images 는 자르지 않습니다
-2. 쉬운 이름 도구 (`listEasyNames`, `saveEasyName`, `suggestEasyNames`)
+2. AI가 쉬운 이름 권하기 (`suggestEasyNames`). 어느 AI를 쓸지와 비용을 먼저 정해야 합니다
 3. 지난 주문을 D1 로 옮기기 (Queues). 지금은 StoreHub 에 계속 쌓입니다
 4. 말로 주문 (2차), 앱이 꺼져 있을 때 오는 알림 (3차)
 
