@@ -1,7 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("운영 관리 화면, 매출·알림과 서버에 쓰지 않는 연습", async ({
-  page: p,
-}) => {
+test("운영 관리, 기본정보 저장과 나머지 미리보기", async ({ page: p }) => {
   test.setTimeout(90000);
   p.setDefaultTimeout(5000);
   const errors: string[] = [],
@@ -14,6 +12,54 @@ test("운영 관리 화면, 매출·알림과 서버에 쓰지 않는 연습", a
       !r.url().includes("/auth/")
     )
       writes.push(r.url());
+  });
+  let profile = {
+    name: "모은커피",
+    branch: "시청점",
+    phone: null,
+    businessNo: "111-11-11111",
+    address: null,
+    addressDetail: null,
+    lat: null,
+    lng: null,
+    revision: 7,
+  };
+  const puts: { match: string | undefined; body: typeof profile }[] = [];
+  await p.route("**/accepting", (r) =>
+    r.fulfill({
+      json: {
+        open: false,
+        reason: "CLOSED_DATE",
+        nextOpenAt: "2027-02-02T23:30:00Z",
+      },
+    }),
+  );
+  await p.route("**/profile", (r) => {
+    const req = r.request();
+    if (req.method() === "PUT") {
+      const body = req.postDataJSON();
+      puts.push({ match: req.headers()["if-match"], body });
+      if (puts.length === 1)
+        return r.fulfill({
+          status: 400,
+          json: {
+            code: "INVALID_REQUEST",
+            errors: [
+              { field: "businessNo", message: "번호를 확인하세요" },
+              { field: "phone", message: "전화번호 오류" },
+            ],
+          },
+        });
+      if (puts.length === 2) {
+        profile = { ...profile, revision: 8 };
+        return r.fulfill({
+          status: 409,
+          json: { code: "DRAFT_CHANGED", currentRevision: 8 },
+        });
+      }
+      profile = { ...body, revision: 9 };
+    }
+    return r.fulfill({ json: profile });
   });
   await p.route("**/reports/daily?*", (r) => {
     const day = new URL(r.request().url()).searchParams.get("businessDate")!,
@@ -67,6 +113,8 @@ test("운영 관리 화면, 매출·알림과 서버에 쓰지 않는 연습", a
   await btn("인증번호 받기").click();
   await p.getByLabel("인증번호", { exact: true }).fill("123456");
   await btn("로그인").click();
+  await expect(p.getByText("오늘은 쉬는 날이에요")).toBeVisible();
+  await expect(p.getByText(/다음 접수 예정.*2월 3일.*08:30/)).toBeVisible();
   const open = async (title: string) => {
     await link("운영 관리");
     await p.locator(".hub-links a").filter({ hasText: title }).click();
@@ -96,10 +144,38 @@ test("운영 관리 화면, 매출·알림과 서버에 쓰지 않는 연습", a
   await expect(p.getByLabel("지점명")).toHaveValue("시청점");
   await p.getByLabel("지점명").fill("역삼점");
   await p.getByLabel("사업자등록번호").fill("1");
-  await expect(btn("미리보기에 적용")).toBeDisabled();
+  await expect(btn("기본정보 저장")).toBeDisabled();
   await p.getByLabel("사업자등록번호").fill("123-45-67890");
+  await expect(p.getByText(/지난 주문의 영수증/)).toBeVisible();
   await shot("profile");
-  await btn("미리보기에 적용").click();
+  await btn("기본정보 저장").click();
+  await expect(p.getByText("번호를 확인하세요", { exact: true })).toBeVisible();
+  await expect(p.getByText("전화번호 오류", { exact: true })).toBeVisible();
+  await p.getByLabel("매장 전화번호").fill("1588-1234");
+  await btn("기본정보 저장").click();
+  await expect(btn("최신 정보 불러오기")).toBeVisible();
+  await expect(p.getByLabel("지점명")).toHaveValue("역삼점");
+  p.once("dialog", (d) => d.accept());
+  await btn("최신 정보 불러오기").click();
+  await expect(p.getByLabel("지점명")).toHaveValue("시청점");
+  await p.getByLabel("지점명").fill("역삼점");
+  await p.getByText("위치 좌표 (선택)").click();
+  await p.getByLabel("위도", { exact: true }).fill("0");
+  await expect(btn("기본정보 저장")).toBeDisabled();
+  await p.getByLabel("경도", { exact: true }).fill("127");
+
+  await btn("기본정보 저장").click();
+  await expect(p.getByText("매장 정보를 저장했어요.")).toBeVisible();
+  expect(puts.map((x) => x.match)).toEqual(["7", "7", "8"]);
+  expect(puts[2].body).toEqual({
+    ...profile,
+    revision: 8,
+    lat: 0,
+    lng: 127,
+    branch: "역삼점",
+    address: null,
+    phone: null,
+  });
   await open("비활성 직원");
   await expect(p.getByText(/010-\*+/)).toHaveCount(0);
   await btn("직원 복구").click();
@@ -177,5 +253,5 @@ test("운영 관리 화면, 매출·알림과 서버에 쓰지 않는 연습", a
   await click;
   await expect(p.getByLabel("지점명")).toHaveValue("수정 중");
   expect(errors).toEqual([]);
-  expect(writes).toEqual([]);
+  expect(writes).toEqual(Array(3).fill(expect.stringMatching(/\/profile$/)));
 });

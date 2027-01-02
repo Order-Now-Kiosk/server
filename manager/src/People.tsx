@@ -9,32 +9,109 @@ import {
   ArrowRight,
   ShieldCheck,
 } from "lucide-react";
-import { useShop } from "./api";
+import { useMutation } from "@tanstack/react-query";
+import {
+  type Model,
+  api,
+  session,
+  queries,
+  ProfileError,
+  useData,
+  useShop,
+} from "./api";
 import { Modal, koreaTime } from "./common";
 import { usePreview } from "./previewState";
 import { useDirty, discard } from "./dirty";
 import { Dropdown } from "./Dropdown";
 import { PreviewNote, Empty } from "./PanelParts";
 
+type Info = Model["StoreProfile"];
+function fields(p: Info) {
+  return {
+    name: p.name,
+    branch: p.branch,
+    phone: p.phone ?? "",
+    address: p.address ?? "",
+    addressDetail: p.addressDetail ?? "",
+    businessNo: p.businessNo,
+    lat: String(p.lat ?? ""),
+    lng: String(p.lng ?? ""),
+  };
+}
 export function Profile() {
-  const owner = useShop().role === "OWNER";
-  const { profile, setProfile, log } = usePreview(),
-    [form, set] = useState(profile),
-    [saved, mark] = useState(false);
-  const dirty = JSON.stringify(form) !== JSON.stringify(profile);
+  const q = useData("profile", (a) => a.profile());
+  if (!q.data)
+    return q.error ? (
+      <section role="alert">
+        매장 정보를 불러오지 못했어요.
+        <button onClick={() => q.refetch()}>다시 불러오기</button>
+      </section>
+    ) : (
+      <p role="status">매장 정보를 불러오고 있어요.</p>
+    );
+  return (
+    <ProfileForm
+      profile={q.data}
+      failed={q.isError}
+      reload={() => q.refetch()}
+    />
+  );
+}
+function ProfileForm({
+  profile,
+  failed,
+  reload,
+}: {
+  profile: Info;
+  failed: boolean;
+  reload: () => void;
+}) {
+  const shop = useShop(),
+    owner = shop.role === "OWNER";
+  const [draft, setDraft] = useState<{
+    base: Info;
+    values: ReturnType<typeof fields>;
+  }>();
+  const base = draft?.base ?? profile,
+    form = draft?.values ?? fields(profile);
+  const dirty = !!draft;
   useDirty(dirty);
+  const save = useMutation({
+    mutationFn: (body: Info) => api(shop.storeId).saveProfile(body),
+    onSuccess: async (data) => {
+      const queryKey = [shop.storeId, "profile"];
+      await queries.cancelQueries({ queryKey });
+      if (session.getState().current !== shop) return;
+      queries.setQueryData(queryKey, data);
+      const current = {
+        ...shop,
+        storeLabel: [data.name, data.branch].filter(Boolean).join(" "),
+      };
+      session.setState((s) => ({
+        current,
+        stores: s.stores.map((x) =>
+          x.storeId === current.storeId ? current : x,
+        ),
+      }));
+      setDraft(undefined);
+    },
+    onError: (e) => {
+      if (e instanceof ProfileError && e.conflict) reload();
+    },
+  });
+  const problem = save.error instanceof ProfileError ? save.error : undefined;
+  const stale = base.revision !== profile.revision || !!problem?.conflict;
+  const receipt =
+    form.name.trim() !== base.name ||
+    form.branch.trim() !== base.branch ||
+    form.businessNo.replaceAll("-", "") !== base.businessNo.replaceAll("-", "");
   const geo = (v: string, n: number) =>
     /^-?\d+(\.\d+)?$/.test(v) && Math.abs(Number(v)) <= n;
   const errors = {
     name: !form.name.trim() ? "매장명을 입력해 주세요." : "",
-    business:
-      form.business && !/^\d{3}-?\d{2}-?\d{5}$/.test(form.business)
-        ? "숫자 10자리를 입력해 주세요."
-        : "",
-    phone:
-      form.phone && !/^0[0-9]{8,10}$/.test(form.phone.replace(/[- ]/g, ""))
-        ? "지역번호를 포함해 입력해 주세요."
-        : "",
+    businessNo: !/^\d{3}-?\d{2}-?\d{5}$/.test(form.businessNo.trim())
+      ? "숫자 10자리를 입력해 주세요."
+      : "",
     lat:
       (form.lat || form.lng) && !geo(form.lat, 90)
         ? "위도는 -90에서 90 사이예요."
@@ -50,7 +127,12 @@ export function Profile() {
     placeholder: string,
     max = 60,
   ) {
-    const error = errors[key as keyof typeof errors];
+    const error =
+      errors[key as keyof typeof errors] ||
+      problem?.fields
+        .filter((x) => x.field === key)
+        .map((x) => x.message)
+        .join(" ");
     return (
       <label>
         {label}
@@ -59,10 +141,16 @@ export function Profile() {
           value={form[key]}
           placeholder={placeholder}
           aria-invalid={!!error}
-          disabled={!owner}
+          aria-label={label}
+          disabled={!owner || save.isPending}
           onChange={(e) => {
-            set({ ...form, [key]: e.target.value });
-            mark(false);
+            const values = { ...form, [key]: e.target.value };
+            setDraft(
+              JSON.stringify(values) === JSON.stringify(fields(base))
+                ? undefined
+                : { base, values },
+            );
+            if (!problem?.conflict) save.reset();
           }}
         />
         {error && (
@@ -76,26 +164,30 @@ export function Profile() {
   const title = [form.name, form.branch].filter(Boolean).join(" ");
   return (
     <>
-      <PreviewNote>
-        현재 표시 이름을 바탕으로 채웠어요. 매장명과 지점명을 확인해 주세요.
-      </PreviewNote>
       <form
         className="report-panes"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!owner || !dirty || Object.values(errors).some(Boolean)) return;
-          const cleaned = Object.fromEntries(
-            Object.entries(form).map(([k, v]) => [k, v.trim()]),
-          ) as typeof form;
-          log(
-            "매장",
-            "매장 기본정보 수정",
-            [profile.name, profile.branch].join(" "),
-            [cleaned.name, cleaned.branch].join(" "),
-          );
-          setProfile(cleaned);
-          set(cleaned);
-          mark(true);
+          if (
+            !owner ||
+            !dirty ||
+            stale ||
+            failed ||
+            save.isPending ||
+            Object.values(errors).some(Boolean)
+          )
+            return;
+          save.mutate({
+            revision: base.revision,
+            name: form.name.trim(),
+            branch: form.branch.trim(),
+            phone: form.phone.trim() || null,
+            businessNo: form.businessNo.trim(),
+            address: form.address.trim() || null,
+            addressDetail: form.addressDetail.trim() || null,
+            lat: form.lat ? Number(form.lat) : null,
+            lng: form.lng ? Number(form.lng) : null,
+          });
         }}
       >
         <div className="stack">
@@ -103,9 +195,9 @@ export function Profile() {
             <h2>기본정보</h2>
             <div className="fields">
               {field("name", "매장명", "예) 모은커피", 40)}
-              {field("branch", "지점명", "예) 시청점", 30)}
-              {field("phone", "매장 전화번호", "02-000-0000", 15)}
-              {field("business", "사업자등록번호", "000-00-00000", 12)}
+              {field("branch", "지점명", "예) 시청점", 40)}
+              {field("phone", "매장 전화번호", "02-000-0000", 20)}
+              {field("businessNo", "사업자등록번호", "000-00-00000", 12)}
             </div>
           </section>
           <section>
@@ -114,9 +206,9 @@ export function Profile() {
               "address",
               "도로명 주소",
               "도로명과 건물번호를 입력하세요",
-              120,
+              200,
             )}
-            {field("detail", "상세 주소", "예) 1층 101호")}
+            {field("addressDetail", "상세 주소", "예) 1층 101호", 100)}
             <details>
               <summary>위치 좌표 (선택)</summary>
               <div className="fields">
@@ -134,37 +226,82 @@ export function Profile() {
             <span>
               <MapPin />
               {form.address
-                ? [form.address, form.detail].join(" ")
+                ? [form.address, form.addressDetail].join(" ")
                 : "주소 미입력"}
             </span>
             <small>{form.phone || "전화번호 미입력"}</small>
           </div>
           <small>사업자등록번호와 위치 좌표는 이 카드에 표시하지 않아요.</small>
+          {failed && (
+            <small role="alert">
+              최신 정보를 확인할 수 없어요.{" "}
+              <button type="button" onClick={reload}>
+                다시 조회
+              </button>
+            </small>
+          )}
           {owner ? (
             <>
+              {receipt && (
+                <p className="warning" role="note">
+                  매장명, 지점명 또는 사업자등록번호를 바꾸면 지난 주문의
+                  영수증을 다시 출력할 때도 새 정보가 표시돼요.
+                </p>
+              )}
+              {stale ? (
+                <small role="alert" className="danger">
+                  다른 곳에서 매장 정보를 바꿨어요. 최신 정보를 불러오면 작성
+                  중인 내용이 사라져요.
+                </small>
+              ) : (
+                save.error && (
+                  <small role="alert" className="danger">
+                    {save.error.message}{" "}
+                    {problem?.fields
+                      .filter(
+                        (x) =>
+                          !x.field ||
+                          !(x.field in form) ||
+                          ["lat", "lng"].includes(x.field),
+                      )
+                      .map((x) => x.message)
+                      .join(" ")}
+                  </small>
+                )
+              )}
               <div className="actions">
                 <button
                   type="button"
-                  disabled={!dirty}
+                  disabled={(!dirty && !stale) || save.isPending}
                   onClick={() => {
-                    if (discard(dirty)) set(profile);
+                    if (discard(dirty)) {
+                      if (stale) reload();
+                      setDraft(undefined);
+                      save.reset();
+                    }
                   }}
                 >
-                  변경 취소
+                  {stale ? "최신 정보 불러오기" : "변경 취소"}
                 </button>
                 <button
                   className="primary"
-                  disabled={!dirty || Object.values(errors).some(Boolean)}
+                  disabled={
+                    !dirty ||
+                    failed ||
+                    stale ||
+                    save.isPending ||
+                    Object.values(errors).some(Boolean)
+                  }
                 >
-                  미리보기에 적용
+                  {save.isPending ? "저장 중…" : "기본정보 저장"}
                 </button>
               </div>
               <small role="status">
-                {saved
-                  ? "이 창에만 적용했어요."
+                {save.isSuccess
+                  ? "매장 정보를 저장했어요."
                   : dirty
-                    ? "아직 적용하지 않은 변경이 있어요."
-                    : "매장을 전환하거나 새로고침하면 초기화돼요."}
+                    ? "아직 저장하지 않은 변경이 있어요."
+                    : "점주만 정보를 바꿀 수 있어요."}
               </small>
             </>
           ) : (

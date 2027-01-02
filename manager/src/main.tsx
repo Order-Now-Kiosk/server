@@ -172,6 +172,7 @@ function Login() {
 }
 function Home() {
   const store = useShop(),
+    accepting = useData("accepting", (a) => a.accepting()),
     settings = useData("settings", (a) => a.settings()),
     dev = useData("devices", (a) => a.devices()),
     stock = useData("stock", (a) => a.stock()),
@@ -181,7 +182,21 @@ function Home() {
   if (!settings.data || !dev.data || !stock.data || !catalog.data || !un.data)
     return <Wait list={[settings, dev, stock, catalog, un]} />;
   const s = settings.data,
-    { businessDate, reason } = shopTime(s, now),
+    { businessDate } = shopTime(s, now),
+    status = accepting.isError ? undefined : accepting.data,
+    reason = !status
+      ? accepting.isError
+        ? "접수 상태를 확인할 수 없어요"
+        : "접수 상태 확인 중…"
+      : status.open
+        ? ""
+        : status.reason === "STORE_PAUSED"
+          ? "매장 주문 접수를 멈췄어요"
+          : status.reason === "CLOSED_DATE"
+            ? "오늘은 쉬는 날이에요"
+            : status.reason === "OUT_OF_HOURS"
+              ? "영업시간이 아니에요"
+              : "주문 접수가 중단됐어요",
     devices = dev.data.devices,
     k = devices.filter((d) => d.kind === "KIOSK"),
     count = k.filter((d) => !d.paused && problem(d) !== "연결 끊김").length;
@@ -209,17 +224,33 @@ function Home() {
       )}
       <section className="row">
         <div>
-          <h2>
-            {reason ||
-              (count ? "주문을 받고 있어요" : "주문 가능한 키오스크가 없어요")}
-          </h2>
-          <p>
-            {reason
-              ? "새 주문을 받지 않아요."
-              : k.length
-                ? "키오스크 " + k.length + "대 중 " + count + "대 사용 가능"
-                : "기기 관리에서 새 기기를 등록해 주세요."}
-          </p>
+          <h2 aria-live="polite">{reason || "주문을 받고 있어요"}</h2>
+          {accepting.isError && (
+            <button onClick={() => accepting.refetch()}>
+              접수 상태 다시 확인
+            </button>
+          )}
+          {status && !status.open && (
+            <p>
+              {status.nextOpenAt
+                ? "다음 접수 예정 · " +
+                  new Date(status.nextOpenAt).toLocaleString("ko-KR", {
+                    timeZone: "Asia/Seoul",
+                    month: "long",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: false,
+                  }) +
+                  " (한국 시각)"
+                : "다음 접수 시각이 정해지지 않았어요."}
+            </p>
+          )}
+          <small>
+            {k.length
+              ? "키오스크 " + k.length + "대 중 " + count + "대 연결·가동 중"
+              : "등록된 키오스크가 없어요."}
+          </small>
         </div>
         <div className="actions">
           <Link

@@ -3,17 +3,6 @@ import { useShop } from "./api";
 export type StockRule = { itemId: string; targetKeys: string[] };
 function useWorkspace() {
   const shop = useShop();
-  const parts = shop.storeLabel.trim().match(/^(.+)\s+([^\s]+점)$/);
-  const [profile, setProfile] = useState({
-    name: parts?.[1] ?? shop.storeLabel,
-    branch: parts?.[2] ?? "",
-    address: "",
-    detail: "",
-    phone: "",
-    business: "",
-    lat: "",
-    lng: "",
-  });
   const [seen, setSeen] = useState<string[]>([]);
   const [restored, setRestored] = useState<Record<string, string>>({});
   const [ended, setEnded] = useState<string[]>([]);
@@ -43,8 +32,6 @@ function useWorkspace() {
     ]);
   }
   return {
-    profile,
-    setProfile,
     seen,
     setSeen,
     restored,

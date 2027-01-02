@@ -4,6 +4,11 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   test.setTimeout(90000);
   p.setDefaultTimeout(7000);
   const errors: string[] = [];
+  const mockAccepting = () =>
+    p.route("**/accepting", (r) =>
+      r.fulfill({ json: { open: true, reason: null, nextOpenAt: null } }),
+    );
+  await mockAccepting();
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("response", (r) => {
     if (r.status() >= 400) console.log(r.status(), r.url());
@@ -162,7 +167,9 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await p.getByLabel("가격 (원)").fill("1200");
   await click("초안 저장");
   await expect(p.getByRole("dialog")).toHaveCount(0);
+  await p.unroute("**/accepting");
   await checkPhotos(p);
+  await mockAccepting();
   await go("화면 꾸미기");
   await p.locator(".screen").waitFor();
   await shot("editor");
