@@ -1,5 +1,5 @@
 // ‘말로 부르는 다른 이름’을 넣어도 되는지는 contracts/alias.mjs 하나가 정한다. 매장 편집기도 같은 파일을 쓴다
-import { checkAliases } from '../../contracts/alias.mjs'
+import { checkAlias, checkAliases } from '../../contracts/alias.mjs'
 import hints from '../../contracts/voice-hints.json'
 import type { Item, OptionGroup } from '../generated/schema'
 import type { FieldError } from './validate'
@@ -29,4 +29,16 @@ export function cleanGroup(group: OptionGroup): { value: OptionGroup; errors: Fi
     return { ...option, aliases: r.aliases }
   })
   return { value: { ...group, options }, errors }
+}
+
+type Named = { name: string; easyName: string; aliases: string[] }
+type Draft = { item: Named & { itemId: string; groupIds: string[] } } | { groupId: string; option: Named & { optionId: string } }
+/** AI 가 지은 이름 가운데 넣어도 되는 것만 고른다. 넣을 수는 있지만 다른 메뉴나 선택지와 헷갈리는 이름(notice)도 뺀다 */
+export function usableAliases(words: string[], target: Draft, menu: { items: Item[]; groups: OptionGroup[] }): string[] {
+  const one = checkAlias as unknown as (w: string, t: Draft, c: unknown, h: unknown) => { word: string; problem: unknown; notice: unknown }, own = 'item' in target ? target.item : target.option, out: string[] = []
+  for (const w of words) {
+    const list = { ...own, aliases: [...own.aliases, ...out] }, { word, problem, notice } = one(w, 'item' in target ? { item: { ...target.item, ...list } } : { ...target, option: { ...target.option, ...list } }, menu, hints)
+    if (!problem && !notice) out.push(word)
+  }
+  return out
 }

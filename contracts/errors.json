@@ -268,6 +268,13 @@
       "client": "두 칸을 함께 표시한다."
     },
     {
+      "code": "AI_KEY_REQUIRED",
+      "http": 409,
+      "when": "매장이 AI 키를 넣지 않았거나, 넣은 키를 더는 쓸 수 없다. 까닭은 errors[].message 에 있다.",
+      "screen": "매장 설정에서 AI 키를 넣어 주세요.",
+      "client": "매장 설정의 AI 키 칸으로 가는 단추를 보인다. 이름은 손으로 적을 수 있다."
+    },
+    {
       "code": "PHOTO_REJECTED",
       "http": 422,
       "when": "사진 크기, 형식, 투명 배경이 맞지 않는다.",

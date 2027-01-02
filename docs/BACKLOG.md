@@ -1,7 +1,7 @@
 # 백엔드 작업 목록
 
 원본은 `OrderNow.pdf`(기술 설계 101~134쪽, 요구사항 46~68쪽)와 `contracts/`입니다.
-계약이 PDF보다 조금 새것입니다: API 98개(PDF 94), 자료 모양 52개(46), 실시간 이벤트 21개(20, `accepting.changed` 추가).
+계약이 PDF보다 조금 새것입니다: API 101개(PDF 94), 자료 모양 53개(46), 실시간 이벤트 21개(20, `accepting.changed` 추가).
 PDF에 없고 계약에 있는 API는 넷입니다: `updateDevice`(기기 멈추기와 이름), `createHandoffCode`, `claimHandoffCode`(휴대폰 이어서 주문의 번호), `pickUpOrder`(손님이 누르는 수령). 매장 관리 웹이 보는 계약(97개)에는 `pickUpOrder`만 없고, 웹이 쓰는 28개는 같습니다.
 `contracts/`는 `dummy-api` 저장소의 `eb0178f`(2027-01-01)에서 가져온 사본입니다. 다시 가져오면 이 줄도 고칩니다.
 
@@ -32,6 +32,7 @@ PDF에 없고 계약에 있는 API는 넷입니다: `updateDevice`(기기 멈추
 - [x] 휴대폰에서 담고 키오스크에서 이어서 주문하기 (QR코드와 NFC)
 - [x] 메뉴와 선택지의 ‘말로 부르는 다른 이름’을 저장할 때 검사하기
 - [x] 여러 메뉴를 CSV 로 한꺼번에 넣기
+- [x] 매장이 넣은 AI 키로 ‘말로 부르는 다른 이름’ 짓기 ([API-CHANGES.md](API-CHANGES.md)). 계약 원본에는 아직 옮기지 않았습니다
 - [x] 휴대폰 앱의 회원과 비회원 탈퇴
 - [x] 가족에게 조합 보내기
 - [x] 건넨 주문 환불, 정한 시각에 매장 다시 열기, 날짜별 영업시간 ([API-CHANGES.md](API-CHANGES.md)). 계약 원본에는 아직 옮기지 않았습니다
