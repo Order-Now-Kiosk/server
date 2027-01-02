@@ -1,3 +1,8 @@
+import { Link as RouteLink } from "react-router-dom";
+import { EasyNames } from "./EasyNames";
+import { ImportMenu } from "./ImportMenu";
+import { nameKey, Aliases, validateAliases } from "./Aliases";
+import { useDirty, discard } from "./dirty";
 import { Dropdown } from "./Dropdown";
 import { posterIssue, backgroundIssue } from "./kiosk/poster";
 import { Menu as KioskMenu } from "./kiosk/view";
@@ -59,11 +64,13 @@ function EditItem({
   entry,
   close,
   groups,
+  items,
   categories,
 }: {
   entry: Entry;
   close: () => void;
   groups: Model["OptionGroup"][];
+  items: Item[];
   categories: { revision: number; value: Model["Category"][] };
 }) {
   const [base] = useState(categories);
@@ -80,25 +87,63 @@ function EditItem({
     save = useSave();
   const {
     register,
+    watch,
     handleSubmit,
-    formState: { isValid, errors },
+    formState: { isValid, errors, isDirty },
   } = useForm({
     resolver: zodResolver(schema),
     mode: "onChange",
     defaultValues: { ...value, note: value.note || "" },
   });
+  const [aliases, changeAliases] = useState((value.aliases ?? []).join(", "));
+  const item = {
+    ...value,
+    name: watch("name"),
+    easyName: watch("easyName"),
+    active: watch("active"),
+    groupIds,
+  };
+  const checked = validateAliases(aliases, { item }, { items, groups });
+  const label = item.easyName.trim() || item.name.trim();
+  const conflict =
+    item.active &&
+    label &&
+    items.find(
+      (x) =>
+        x.active &&
+        x.itemId !== item.itemId &&
+        nameKey(x.easyName) === nameKey(label),
+    );
+  const dirty =
+    isDirty ||
+    photoPending ||
+    photoId !== value.photoId ||
+    aliases !== (value.aliases ?? []).join(", ") ||
+    groupIds !== entry.value.groupIds ||
+    base.value.some(
+      (c) =>
+        c.itemIds.includes(value.itemId) !== selected.includes(c.categoryId),
+    );
+  useDirty(dirty);
+  const blocked = !!checked.problems.length || !!conflict;
   return (
-    <Modal title={revision ? "메뉴 고치기" : "메뉴 등록"} close={close}>
+    <Modal
+      title={revision ? "메뉴 고치기" : "메뉴 등록"}
+      close={() => {
+        if (!save.isPending && discard(dirty)) close();
+      }}
+    >
       <form
         className="stack"
         onSubmit={handleSubmit((v) => {
-          if (photoPending || save.isPending) return;
+          if (blocked || photoPending || save.isPending) return;
           save.mutate(
             async (a) => {
               const updated = await a.item(
                 {
                   ...value,
                   ...v,
+                  aliases: checked.aliases,
                   groupIds,
                   photoId,
                   easyName: v.easyName || v.name,
@@ -138,9 +183,15 @@ function EditItem({
           )}
         </label>
         <label>
-          큰 글씨 화면 이름
+          큰 글씨 화면 이름 (쉬운 이름)
           <input {...register("easyName")} maxLength={16} />
         </label>
+        {conflict && (
+          <small role="alert" className="danger">
+            {conflict.name} 메뉴와 쉬운 이름이 겹쳐요.
+          </small>
+        )}
+        <Aliases text={aliases} change={changeAliases} result={checked} />
         <label>
           가격 (원)
           <input
@@ -236,7 +287,11 @@ function EditItem({
         <button
           className="primary"
           disabled={
-            photoPending || !isValid || save.isPending || !selected.length
+            blocked ||
+            photoPending ||
+            !isValid ||
+            save.isPending ||
+            !selected.length
           }
         >
           초안 저장
@@ -254,7 +309,9 @@ export function Menu() {
     [options, setOptions] = useState(false),
     [term, search] = useState(""),
     [category, filter] = useState(""),
-    [review, show] = useState(false);
+    [names, openNames] = useState(false),
+    [importing, openImport] = useState(false),
+    [review, show] = useState<typeof draft.data>();
   if (!draft.data || !live.data || !stock.data)
     return <Wait list={[draft, live, stock]} />;
   const d = draft.data,
@@ -284,10 +341,11 @@ export function Menu() {
           <button aria-pressed={options} onClick={() => setOptions(true)}>
             옵션 관리
           </button>
+          <button onClick={() => openNames(true)}>쉬운 이름</button>
         </div>
       </div>
       <section>
-        <div className="row">
+        <div className="row catalog-tools">
           {!options && (
             <>
               <div className="actions search">
@@ -310,17 +368,25 @@ export function Menu() {
                   ))}
                 </Dropdown>
               </div>
+              <button onClick={() => openImport(true)}>CSV 등록</button>
               <button onClick={() => edit(newItem())}>메뉴 등록</button>
             </>
           )}
           <button
             className="primary"
             disabled={!d.changed || save.isPending}
-            onClick={() => show(true)}
+            onClick={() => show(d)}
           >
             손님 화면에 내보내기
           </button>
         </div>
+        <ErrorBox error={draft.error || live.error || stock.error} />
+        {!options && (
+          <div className="actions">
+            <RouteLink to="/manage/versions">메뉴판 변경 이력 ›</RouteLink>
+            <RouteLink to="/manage/links">연동 품절 관리 ›</RouteLink>
+          </div>
+        )}
         {d.changed && (
           <small>
             저장된 초안이 있어요. 게시 전 메뉴와 가격을 확인해 주세요.
@@ -423,8 +489,16 @@ export function Menu() {
           </>
         )}
       </section>
+      {names && (
+        <EasyNames
+          groups={d.groups.map((x) => x.value)}
+          close={() => openNames(false)}
+        />
+      )}
+      {importing && <ImportMenu draft={d} close={() => openImport(false)} />}
       {entry && (
         <EditItem
+          items={d.items.map((x) => x.value)}
           groups={d.groups.map((r) => r.value)}
           categories={d.categories}
           entry={entry}
@@ -432,7 +506,12 @@ export function Menu() {
         />
       )}
       {review && (
-        <Modal title="메뉴판 내보내기" close={() => show(false)}>
+        <Modal title="메뉴판 내보내기" close={() => show(undefined)}>
+          {review !== d && (
+            <p className="warning" role="alert">
+              메뉴판이 변경됐어요. 닫고 다시 확인해 주세요.
+            </p>
+          )}
           <p>현재 매장의 저장된 메뉴판 전체를 공개해요.</p>
           {d.items
             .filter(
@@ -462,7 +541,7 @@ export function Menu() {
                     prices.find((x) => Math.abs(x.next - x.old) > x.old / 2)
                   }
                   onClick={() => {
-                    show(false);
+                    show(undefined);
                     edit(d.items.find((row) => row.value.itemId === p.id));
                   }}
                 >
@@ -497,11 +576,21 @@ export function Menu() {
           <ErrorBox error={save.error} />
           <button
             className="primary"
-            disabled={save.isPending || !!d.problems.length}
+            disabled={review !== d || save.isPending || !!d.problems.length}
             onClick={() =>
-              save.mutate((a) => a.publish(d.publishedVersion), {
-                onSuccess: () => show(false),
-              })
+              save.mutate(
+                async (a) => {
+                  const latest = await a.draft();
+                  if (JSON.stringify(latest) !== JSON.stringify(review))
+                    throw Error(
+                      "메뉴판이 변경됐어요. 닫고 다시 확인해 주세요.",
+                    );
+                  return a.publish(d.publishedVersion);
+                },
+                {
+                  onSuccess: () => show(undefined),
+                },
+              )
             }
           >
             확인하고 내보내기
@@ -687,7 +776,10 @@ export function Editor() {
     setStep(null);
   }
   const [editing, set] = useState<Model["LayoutDraft"]>();
+  useDirty(!!editing);
   if (!draft.data || !catalog.data) return <Wait list={[draft, catalog]} />;
+  const outdated =
+    editing && editing.draftRevision !== draft.data.draftRevision;
   const data = editing || draft.data,
     l = data.layout,
     items = catalog.data.items.filter((i) => i.active),
@@ -786,9 +878,11 @@ export function Editor() {
         <>
           <div className="row">
             <small>
-              {editing
-                ? "저장하지 않은 변경이 있어요"
-                : "초안 버전 " + data.draftRevision}
+              {outdated
+                ? "다른 곳에서 바뀌었어요. 변경 취소 후 다시 확인해 주세요."
+                : editing
+                  ? "저장하지 않은 변경이 있어요"
+                  : "초안 버전 " + data.draftRevision}
             </small>
             <div className="actions">
               <button
@@ -799,6 +893,7 @@ export function Editor() {
               </button>
               <button
                 disabled={
+                  outdated ||
                   !editing ||
                   save.isPending ||
                   !!issue ||

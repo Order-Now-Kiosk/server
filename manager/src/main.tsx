@@ -1,9 +1,13 @@
+import { PreviewProvider } from "./previewState";
+import { LayoutGrid } from "lucide-react";
+import { useLeaveGuard, discard } from "./dirty";
 import { Dropdown } from "./Dropdown";
 import { Pause } from "./Hours";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  BrowserRouter,
+  createBrowserRouter,
+  RouterProvider,
   NavLink,
   Link,
   Routes,
@@ -34,6 +38,7 @@ import {
   useData,
 } from "./api";
 import { paused, Wait, shopTime, won, problem, useClock } from "./common";
+const Management = lazy(() => import("./Management"));
 const Menu = lazy(() => import("./Catalog").then((m) => ({ default: m.Menu }))),
   Editor = lazy(() => import("./Catalog").then((m) => ({ default: m.Editor })));
 import { Settings, Devices, Payments } from "./Operations";
@@ -191,7 +196,7 @@ function Home() {
     <>
       <h1>{store.storeLabel}</h1>
       {pending > 0 && (
-        <Link aria-live="polite" className="warning row" to="/payments">
+        <Link aria-live="polite" className="warning row" to="/manage/alerts">
           접수 대기 {un.data.unaccepted.length}건 · 결제 확인{" "}
           {pending - un.data.unaccepted.length}건 ›
         </Link>
@@ -287,7 +292,10 @@ function Report({
           </div>
         ))}
       </div>
-      <small>하루는 {start}에 새로 시작해요.</small>
+      <div className="row">
+        <small>하루는 {start}에 새로 시작해요.</small>
+        <Link to="/manage/stats">매출·운영 통계 ›</Link>
+      </div>
       <div className="row line">
         <b>확인할 결제 {pending}건</b>
         <Link className="btn" to="/payments">
@@ -306,6 +314,7 @@ const nav = [
   ["devices", "기기 관리", MonitorSmartphone, Devices],
 ] as const;
 function Shell() {
+  useLeaveGuard();
   const { stores, current, set } = session(),
     now = useClock(),
     loc = useLocation(),
@@ -354,6 +363,10 @@ function Shell() {
             </NavLink>
           ))}
         </nav>
+        <NavLink to="/manage" aria-label="운영 관리" className="more-link">
+          <LayoutGrid />
+          <span>운영 관리</span>
+        </NavLink>
         <div className="account">
           <small>
             <Store size={15} /> {current?.role === "OWNER" ? "점주" : "매니저"}
@@ -379,7 +392,12 @@ function Shell() {
             ))}
           </Dropdown>
         </div>
-        <button onClick={logout} aria-label="로그아웃">
+        <button
+          onClick={() => {
+            if (discard()) logout();
+          }}
+          aria-label="로그아웃"
+        >
           <LogOut />
           <span>로그아웃</span>
         </button>
@@ -399,14 +417,17 @@ function Shell() {
               주문 받기를 멈췄어요 · 홈에서 확인하기 ›
             </Link>
           )}
-        <Suspense fallback={<section>불러오는 중…</section>}>
-          <Routes>
-            {nav.map(([path, , , Page]) => (
-              <Route key={path} path={"/" + path} element={<Page />} />
-            ))}
-            <Route path="*" element={<Navigate to="/home" replace />} />
-          </Routes>
-        </Suspense>
+        <PreviewProvider>
+          <Suspense fallback={<section>불러오는 중…</section>}>
+            <Routes>
+              <Route path="/manage/:page?" element={<Management />} />
+              {nav.map(([path, , , Page]) => (
+                <Route key={path} path={"/" + path} element={<Page />} />
+              ))}
+              <Route path="*" element={<Navigate to="/home" replace />} />
+            </Routes>
+          </Suspense>
+        </PreviewProvider>
       </main>
     </>
   );
@@ -415,10 +436,11 @@ function App() {
   const current = session((s) => s.current);
   return current ? <Shell key={current.storeId} /> : <Login />;
 }
+const router = createBrowserRouter([{ path: "/*", element: <App /> }], {
+  basename: "/manager",
+});
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queries}>
-    <BrowserRouter basename="/manager">
-      <App />
-    </BrowserRouter>
+    <RouterProvider router={router} />
   </QueryClientProvider>,
 );
