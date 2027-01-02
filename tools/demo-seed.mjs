@@ -29,6 +29,12 @@ const STAFF = [
   ['00000000000000000000000002', '박점장', 'MANAGER'],
   ['00000000000000000000000003', '최점주', 'OWNER'],
 ]
+/** 지어낸 자리. 앱이 근처 매장을 찾을 때 쓴다 */
+const PLACES = {
+  coffee: ['서울 중구 세종대로 1길 10', 37.5665, 126.978],
+  burger: ['서울 중구 세종대로 1길 12', 37.5671, 126.9786],
+  korean: ['서울 중구 세종대로 1길 14', 37.5678, 126.9792],
+}
 const STORE_MARK = { coffee: 'C', burger: 'B', korean: 'K' }
 
 /** PIN 과 전화번호는 그대로 적지 않는다. 비밀 값과 섞어 되돌릴 수 없게 바꾼 것만 적는다 (src/auth/hash.ts 와 같은 계산) */
@@ -44,8 +50,8 @@ export async function demoSeed(seeds, pinSecret, now) {
   for (const [storeId, seed] of Object.entries(seeds)) {
     const { layout, ...catalog } = seed
     out.push({
-      sql: 'INSERT INTO stores (store_id, name, branch, business_no, settings, catalog_version, layout_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (store_id) DO UPDATE SET settings = excluded.settings, settings_revision = settings_revision + 1, catalog_version = excluded.catalog_version, layout_version = excluded.layout_version',
-      values: [storeId, seed.name, seed.branch, '000-00-00000', JSON.stringify(SETTINGS), seed.catalogVersion, layout.layoutVersion],
+      sql: 'INSERT INTO stores (store_id, name, branch, business_no, settings, catalog_version, layout_version, address, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (store_id) DO UPDATE SET settings = excluded.settings, settings_revision = settings_revision + 1, catalog_version = excluded.catalog_version, layout_version = excluded.layout_version, address = excluded.address, lat = excluded.lat, lng = excluded.lng',
+      values: [storeId, seed.name, seed.branch, '000-00-00000', JSON.stringify(SETTINGS), seed.catalogVersion, layout.layoutVersion, ...PLACES[storeId]],
     })
     /* 처음 메뉴판으로 돌아가므로 고치던 것도 버린다 */
     out.push({ sql: 'DELETE FROM menu_drafts WHERE store_id = ?', values: [storeId] }, { sql: 'DELETE FROM layout_drafts WHERE store_id = ?', values: [storeId] })

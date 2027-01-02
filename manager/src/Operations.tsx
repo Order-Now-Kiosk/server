@@ -1,3 +1,4 @@
+import { RefundDialog, refundLabel, methods } from "./Refunds";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { type Model, useShop, useData, useSave } from "./api";
@@ -499,6 +500,7 @@ function Details({ day }: { day: string }) {
       "ACTIVE",
     ),
     orders = useData(status + day, (a) => a.orders(status, day));
+  const [detail, show] = useState<{ id: string; refundId?: string }>();
   const [check, setCheck] = useState<Model["PaymentAttempt"]>();
   if (!q.data || !u.data || !orders.data) return <Wait list={[q, u, orders]} />;
   const report = q.data;
@@ -522,9 +524,30 @@ function Details({ day }: { day: string }) {
         <h2>확인할 결제 · 전체 기간</h2>
         <small>
           결과 미확인 {u.data.attempts.length}건 · 충돌{" "}
-          {u.data.conflicts.length}건 · 환불 실패 {u.data.failedRefunds.length}
-          건
+          {u.data.conflicts.length}건 · 환불 실패{" "}
+          {u.data.failedRefunds.filter((r) => r.status === "FAILED").length}건 ·
+          환불 지연{" "}
+          {u.data.failedRefunds.filter((r) => r.status === "PENDING").length}건
         </small>
+        {u.data.failedRefunds.map((r) => (
+          <div key={r.refundId} className="row line">
+            <div>
+              <b className="danger">
+                {r.status === "FAILED" ? "환불 실패" : "환불 지연"}
+              </b>{" "}
+              · {won(r.amountWon)}
+              <br />
+              <small>
+                {new Date(r.createdAt).toLocaleString("ko-KR")} · {r.orderId}
+              </small>
+            </div>
+            <button
+              onClick={() => show({ id: r.orderId, refundId: r.refundId })}
+            >
+              환불 확인
+            </button>
+          </div>
+        ))}
         {u.data.attempts.map((p) => (
           <div className="row line" key={p.attemptId}>
             {new Date(p.createdAt).toLocaleString("ko-KR")} · {won(p.amountWon)}
@@ -557,15 +580,29 @@ function Details({ day }: { day: string }) {
           <div className="line" key={o.orderId}>
             <div className="row">
               <b>
-                {o.ticket?.number}번 ·{" "}
+                {o.ticket ? o.ticket.number + "번 · " : ""}
                 {o.lines.map((l) => l.name + " × " + l.quantity).join(", ")}
               </b>
               {won(o.totalWon)}
             </div>
-            <small>{o.orderId}</small>
+            <div className="row">
+              <div>
+                <small>{o.orderId}</small>
+                <br />
+                {o.payment && methods[o.payment.method]}{" "}
+                {o.refund && (
+                  <b className={o.refund.status === "FAILED" ? "danger" : ""}>
+                    {" "}
+                    · {refundLabel[o.refund.status]}
+                  </b>
+                )}
+              </div>
+              <button onClick={() => show({ id: o.orderId })}>주문 상세</button>
+            </div>
           </div>
         ))}
       </section>
+      {detail && <RefundDialog target={detail} close={() => show(undefined)} />}
       {check && (
         <Modal title="단말기 내역 확인" close={() => setCheck(undefined)}>
           <b>
