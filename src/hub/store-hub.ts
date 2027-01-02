@@ -1,7 +1,7 @@
 // StoreHub: 지점마다 하나씩 있는 작은 서버(Durable Object). 진행 중인 주문의 상태는 여기서만 바꾼다.
 // 요청을 한 번에 하나씩 처리하므로 두 사람이 동시에 눌러도 순서가 생긴다
 import { DurableObject } from 'cloudflare:workers'
-import { authorize, type Actor, type AppActor, type DeviceActor } from '../auth/actor'
+import { authorize, isApp, LEAVING_MS, type Actor, type AppActor, type DeviceActor } from '../auth/actor'
 import { readToken, type DeviceKind } from '../auth/token'
 import { isOn, type Env } from '../env'
 import type { Catalog, Order, Stock } from '../generated/schema'
@@ -13,6 +13,7 @@ import { mockStaffJobs } from '../providers/mock-staff'
 import { planAccepting } from './accepting'
 import { HubContext, NeedCatalog, type HubHandler, type HubRequest, type StoreConfig, type StoreSettings } from './context'
 import type { DeviceStateRow } from './device'
+import { forget, isBusy } from './forget'
 import { hubHandlers } from './handlers'
 import { nextJob } from './jobs'
 import { ordersOf, type MyOrdersQuery } from './mine'
@@ -59,6 +60,8 @@ export class StoreHub extends DurableObject<Env> {
   private alarmAt: number | null = null
   /** 밀린 일에서 오류가 났다. 이때까지 쉰다 */
   private jobsRestUntil = 0
+  /** 탈퇴하는 중인 손님과, 언제까지 막을지. 막기 전에 떠난 요청이 늦게 닿아도 받지 않는다 */
+  private readonly leaving = new Map<string, number>()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -76,6 +79,7 @@ export class StoreHub extends DurableObject<Env> {
     const store = await this.open(c.storeId, c.fresh)
     if (c.fresh) this.closeRevoked(store)
     return this.withCatalogs(() => {
+      if (this.isLeaving(c.actor)) return { error: 'UNAUTHENTICATED', extra: {} }
       this.doOverdueJobs(store)
       try {
         return this.execute(store, c)
@@ -102,6 +106,36 @@ export class StoreHub extends DurableObject<Env> {
       this.afterChange()
       return ordersOf(new HubContext(this.sql, store, this.catalogs, Date.now(), null, ''), owners, query)
     })
+  }
+  /** 손님의 탈퇴. check 는 끝나지 않은 주문이 있으면 false 이고, 없으면 그 손님의 요청을 잠시 막는다. 그 뒤의 forget 은 늘 된다.
+      그사이 키오스크에서 이어서 결제를 시작했어도 주인만 지우고 주문은 그대로 이어 간다 */
+  async forget(storeId: string, owners: string[], step: 'check' | 'forget' | 'release'): Promise<boolean> {
+    if (step === 'release') {
+      for (const id of owners) this.leaving.delete(id)
+      return true
+    }
+    const store = await this.open(storeId)
+    return this.withCatalogs(() => {
+      this.doOverdueJobs(store)
+      const now = Date.now(), x = new HubContext(this.sql, store, this.catalogs, now, null, '')
+      try {
+        if (step === 'check' && isBusy(x, owners)) return false
+        for (const [id, until] of this.leaving) if (until <= now) this.leaving.delete(id)
+        for (const id of owners) this.leaving.set(id, now + LEAVING_MS)
+        if (step === 'check') return true
+        this.ctx.storage.transactionSync(() => forget(x, owners))
+        for (const ws of this.ctx.getWebSockets()) {
+          const note = noteOf(ws)
+          if (ws.readyState === WebSocket.OPEN && 'userId' in note && owners.includes(note.userId)) ws.close(CLOSE_EXPIRED, 'UNAUTHENTICATED')
+        }
+        return true
+      } finally {
+        this.afterChange()
+      }
+    })
+  }
+  private isLeaving(actor: Actor): boolean {
+    return isApp(actor) && (this.leaving.get(actor.id) ?? 0) > Date.now()
   }
   /** 지금 품절인 것 */
   async soldOut(storeId: string): Promise<Stock[]> {
@@ -216,6 +250,7 @@ export class StoreHub extends DurableObject<Env> {
     this.doOverdueJobs(store)
     this.ctx.acceptWebSocket(server)
     welcome(new HubContext(this.sql, store, this.catalogs, Date.now(), actor, ''), server, actor, after)
+    if (this.isLeaving(actor)) server.close(CLOSE_EXPIRED, 'UNAUTHENTICATED')
     this.afterChange()
     return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': 'ordernow.v1' } })
   }
