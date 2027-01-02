@@ -129,6 +129,26 @@ describe('NFC 로 넘기기', () => {
   })
 })
 
+describe('받을 수 없는 키오스크', () => {
+  it('멈춘 매장과 키오스크에는 넘기지 못하고, 끊은 키오스크의 주소는 못 쓴다', async () => {
+    const { app, cart } = await picked(), k = await kiosk(), owner = await member(), r = await refOf(k), send = (code: string) => app.fails(code, 'POST', '/v1/handoffs', sending(k, cart, r))
+    const pause = async (paused: boolean) => {
+      const s = await owner.call<StoreSettings>('GET', '/v1/stores/coffee/settings')
+      await owner.call('PUT', '/v1/stores/coffee/settings', { ...s, paused }, ifMatch(s.revision))
+    }
+    await pause(true)
+    await send('DEVICE_BUSY')
+    await pause(false)
+    await owner.call('PATCH', `/v1/devices/${k.id}`, { paused: true })
+    await send('DEVICE_BUSY')
+    await owner.call('PATCH', `/v1/devices/${k.id}`, { paused: false })
+    const h = await app.call<Handoff>('POST', '/v1/handoffs', sending(k, cart, r)), spare = await refOf(k)
+    await owner.call('DELETE', `/v1/devices/${k.id}`)
+    expect(await see(app, h)).toMatchObject({ status: 'DECLINED', editableBy: 'APP' })
+    await app.fails('HANDOFF_EXPIRED', 'POST', '/v1/handoffs', sending(k, cart, spare))
+  })
+})
+
 describe('QR코드로 넘기기', () => {
   it('키오스크가 읽는 순간 받은 것이 되고, 앱은 알림의 번호로 바로 찾는다', async () => {
     const { app, cart } = await picked(), k = await kiosk(), phone = await hear(app), old = await codeOf(app, cart), c = await codeOf(app, cart, { textLevel: 2 }), at = await start(k)
@@ -179,7 +199,7 @@ describe('QR코드로 넘기기', () => {
 
 describe('휴대폰으로 되돌리기', () => {
   it('카드를 기다리지 않으면 바로, 키오스크에서 고친 것까지 돌아온다', async () => {
-    const { app, k, at, h, cart } = await given()
+    const { app, k, at, h, cart, code } = await given()
     const two = await change(k, h.cart, { op: 'SET_QUANTITY', lineId: cart.lines[0]!.lineId, quantity: 2 }), o = await orderIt(k, at, h, two)
     const back = await app.raw<Handoff>('POST', `/v1/handoffs/${h.handoffId}/release`, { by: 'APP' })
     expect(back).toMatchObject({ status: 200, body: { status: 'RELEASED', editableBy: 'APP', currentOrderId: null, cart: { totalWon: 8000, lockedByHandoffId: null } } })
@@ -187,6 +207,8 @@ describe('휴대폰으로 되돌리기', () => {
     await k.fails('NOT_FOUND', 'GET', `/v1/carts/${cart.cartId}`)
     await app.fails('HANDOFF_CLOSED', 'POST', `/v1/handoffs/${h.handoffId}/release`, { by: 'APP' })
     const three = await change(app, two, { op: 'SET_QUANTITY', lineId: cart.lines[0]!.lineId, quantity: 3 })
+    /* 돌려준 뒤에는 옛 번호로 휴대폰의 장바구니를 볼 수 없다 */
+    await k.fails('HANDOFF_EXPIRED', 'POST', '/v1/handoff-codes/claim', { sessionId: at.sessionId, code })
     /* 같은 키오스크 세션이 새 번호를 또 받을 수 있다 */
     expect(await claimCode(k, at, (await codeOf(app, three)).code)).toMatchObject({ status: 'CLAIMED', cart: { totalWon: 12000 } })
   })

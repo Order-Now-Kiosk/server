@@ -5,6 +5,7 @@ import type { Handoff } from '../generated/schema'
 import { fail, invalid } from '../lib/errors'
 import { toBase64Url } from '../lib/ids'
 import { iso, MINUTE } from '../lib/time'
+import { accepting } from './accepting'
 import { cartTotal, cartView, itemCount, loadCart, myCart, newCart, saveCart, type CartData } from './cart-store'
 import type { HubContext, HubHandler } from './context'
 import { cancelUnpaidOrder, liveAttempt, openOrderOf } from './order-store'
@@ -71,6 +72,12 @@ export function closePending(x: HubContext, h: HandoffRow, event: string, to: 'D
   change(x, h, event, to, { closed_at: x.now })
   touch(x, loadCart(x, h.cart_id)!.sessionId)
   emitChanged(x, h.handoff_id)
+}
+/** 끊은 키오스크의 주소는 더 못 쓰고, 그 키오스크가 받을 것도 없던 일로 한다 */
+export function dropDevices(x: HubContext, deviceIds: string[]): void {
+  const left = JSON.stringify(deviceIds)
+  x.sql.run('UPDATE connect_refs SET used_at = ? WHERE used_at IS NULL AND device_id NOT IN (SELECT value FROM json_each(?))', x.now, left)
+  for (const h of x.sql.all<HandoffRow>("SELECT * FROM handoffs WHERE status = 'PENDING' AND device_id NOT IN (SELECT value FROM json_each(?))", left)) closePending(x, h, 'kiosk.decline', 'DECLINED')
 }
 /** 키오스크에서 고친 내용까지 휴대폰으로 돌려준다. 아직 안 낸 주문은 먼저 닫아야 한다 */
 export function release(x: HubContext, h: HandoffRow, event: 'app.release' | 'terminal.cancelled' | 'session.ended'): void {
@@ -153,7 +160,9 @@ export const handoffHandlers = {
     /* 이 지점에서 만든 주소도 아니고 이 지점의 기기도 아니다 */
     if (!ref && !x.store.devices.some(d => d.deviceId === b.deviceId)) fail('DEVICE_MISMATCH')
     if (ref?.device_id !== b.deviceId || ref.used_at !== null || ref.expires_at <= x.now) return fail('HANDOFF_EXPIRED')
-    if (inUse(x, b.deviceId) || hasPending(x, b.deviceId)) fail('DEVICE_BUSY')
+    /* 매장이나 그 키오스크가 주문을 받지 않는 때에도 넘기지 않는다. 받을 수 없는데 장바구니만 잠긴다 */
+    const open = accepting(x, x.store.devices.find(d => d.deviceId === b.deviceId)).open
+    if (!open || inUse(x, b.deviceId) || hasPending(x, b.deviceId)) fail('DEVICE_BUSY')
 
     x.sql.update('connect_refs', { connect_ref: b.connectRef }, { used_at: x.now })
     const handoffId = x.id('hof')
@@ -169,8 +178,8 @@ export const handoffHandlers = {
   claimHandoff(x, { params, body }) {
     const h = findHandoff(x, params.handoffId!) ?? fail('NOT_FOUND'), { sessionId, connectRef } = body as { sessionId: string; connectRef: string }
     if (h.device_id !== x.kiosk.id || h.connect_ref !== connectRef) fail('DEVICE_MISMATCH')
-    /* 답을 못 받아 다시 보냈다 */
-    if (h.session_id === sessionId) return answer(x, h.handoff_id)
+    /* 답을 못 받아 다시 보냈다. 이미 돌려준 것이면 휴대폰의 장바구니라 보여 주지 않는다 */
+    if (h.session_id === sessionId && h.status !== 'RELEASED') return answer(x, h.handoff_id)
     if (h.status === 'EXPIRED' || (h.status === 'PENDING' && h.expires_at <= x.now)) fail('HANDOFF_EXPIRED')
     if (h.status !== 'PENDING') fail('HANDOFF_CLOSED')
     const session = x.mine(findSession(x, sessionId))
@@ -211,9 +220,9 @@ export const handoffHandlers = {
 
   claimHandoffCode(x, { body }) {
     const { sessionId, code } = body as { sessionId: string; code: string }
-    /* 답을 못 받아 다시 보냈다. 시간이 지났어도 처음 결과를 준다 */
+    /* 답을 못 받아 다시 보냈다. 시간이 지났어도 처음 결과를 준다. 이미 돌려준 것은 빼고 */
     const before = x.sql.one<HandoffRow>('SELECT * FROM handoffs WHERE code = ?', code)
-    if (before?.device_id === x.kiosk.id && before.session_id === sessionId) return answer(x, before.handoff_id)
+    if (before?.device_id === x.kiosk.id && before.session_id === sessionId && before.status !== 'RELEASED') return answer(x, before.handoff_id)
 
     const session = findSession(x, sessionId)
     if (session?.device_id !== x.kiosk.id) return fail('FORBIDDEN')
