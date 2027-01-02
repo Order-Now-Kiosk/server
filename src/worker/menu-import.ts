@@ -46,7 +46,8 @@ function plan(d: Draft, head: Column[], rows: CsvRow[]): Plan {
     const v = Object.fromEntries(head.map((c, n) => [c, cells[n] ?? ''])) as Partial<Record<Column, string>>, itemId = v.itemId!, name = v.name!, was = old.get(itemId)
     if (cells.length > head.length) bad('', '칸이 첫 줄보다 많아요. 쉼표가 든 글은 따옴표(")로 감싸 주세요')
     if (!name) bad('name', '이름이 비었어요')
-    if (!/^\d{1,9}$/.test(v.priceWon!)) bad('priceWon', '숫자만 적어 주세요')
+    const priceWon = /^\d+$/.test(v.priceWon!) ? Number(v.priceWon) : NaN
+    if (Number.isNaN(priceWon)) bad('priceWon', '숫자만 적어 주세요')
     for (const c of ['itemId', 'name'] as const) {
       const first = v[c] && seen[c].get(v[c])
       if (first) bad(c, `${first}번째 줄과 같아요`)
@@ -56,11 +57,12 @@ function plan(d: Draft, head: Column[], rows: CsvRow[]): Plan {
     if (v.category && !category) bad('category', `없는 음식 종류예요 (${v.category})`)
     const split = (text: string) => text.split('|').map(t => t.trim()).filter(Boolean)
     for (const id of split(v.groupIds ?? '')) if (!groups.has(id)) bad('groupIds', `없는 선택 묶음이에요 (${id})`)
+    const aliases = split(v.aliases ?? '')
 
     /* 첫 줄에 없는 칸은 그대로 둔다. 빈칸이면 쉬운 이름, 세는 말, 다른 이름은 그대로 두고 선택 묶음은 비운다 */
     const { value, errors } = cleanItem({
-      ...NEW_ITEM, ...was?.value, itemId, name, easyName: v.easyName || was?.value.easyName || name, priceWon: Number(v.priceWon), unit: v.unit || was?.value.unit || NEW_ITEM.unit,
-      ...(v.groupIds !== undefined && { groupIds: split(v.groupIds) }), ...(v.aliases && { aliases: split(v.aliases) }),
+      ...NEW_ITEM, ...was?.value, itemId, name, easyName: v.easyName || was?.value.easyName || name, priceWon, unit: v.unit || was?.value.unit || NEW_ITEM.unit,
+      ...(v.groupIds !== undefined && { groupIds: split(v.groupIds) }), ...(aliases.length && { aliases }),
     })
     for (const e of [...itemErrors(value), ...errors]) if (!(e.field === 'priceWon' && Number.isNaN(value.priceWon))) bad(e.field, e.message)
     if (problems.length > before) continue
