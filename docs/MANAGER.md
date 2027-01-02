@@ -121,6 +121,8 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
 | 음식 종류와 순서 | `PUT …/categories` |
 | 없는 메뉴 대신 권할 것 | `PUT …/alternatives` |
 | 여러 메뉴를 CSV 로 넣기 | `POST …/items/import?dryRun=true` |
+| 쉬운 이름만 모아서 보기 | `GET …/easy-names` |
+| 쉬운 이름 하나 고치기 | `PUT …/easy-names/{sourceKey}` |
 | 공개 | `POST …/catalog/publish` |
 
 - **버전은 조각마다 따로**입니다. 편집본의 `items[].revision`, `groups[].revision`, `categories.revision`을 그 조각의 `If-Match`에 넣습니다. **새로 만들 때는 `0`** 입니다. 그래서 두 사람이 서로 다른 메뉴를 동시에 고쳐도 부딪히지 않습니다.
@@ -135,7 +137,7 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
 | 걸리는 것 | `code` |
 |---|---|
 | 없는 묶음, 메뉴, 사진을 가리킴. 지운 선택지가 조건(`visibleWhen`, `photoWhen`)이나 기본 선택지에 남음 | `NOT_FOUND` |
-| 쉬운 이름이 같음 (판매하는 메뉴끼리, 한 묶음의 선택지끼리, 종류끼리) | `LABEL_CONFLICT` |
+| 쉬운 이름이 같음. 띄어쓰기만 달라도 같은 이름 (판매하는 메뉴끼리, 한 묶음의 선택지끼리, 종류끼리) | `LABEL_CONFLICT` |
 | 이름이 빔, `min`이 `max`나 선택지 수보다 큼, 보이는 조건이 서로 물림 | `INVALID_REQUEST` |
 
 - **선택지를 지울 때**: 묶음에서 빼고 저장한 다음 편집본을 다시 읽어 `problems`에 나온 곳을 고칩니다. 기본 선택지를 지웠으면 `defaultOptionId`도 `null`이나 다른 것으로 바꿔 보냅니다. 서버가 마음대로 바꾸지 않습니다. 함께 품절되는 목록(`stockLinks`)에서는 공개할 때 저절로 빠집니다.
@@ -152,6 +154,17 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
 - 한 줄이라도 걸리면 아무것도 바꾸지 않습니다. 답은 `200`이고 `problems`에 줄 번호(첫 줄이 1), 칸, 까닭이 있습니다. 파일 안에서 번호나 이름이 같은 줄도 걸립니다.
 - `category`를 적으면 그 종류에 더합니다. 다른 종류에서 빼지는 않습니다.
 - 글자는 UTF-8이어야 합니다. 엑셀에서는 ‘CSV UTF-8’로 저장합니다. 한 번에 64KB까지입니다.
+
+### 쉬운 이름 도구
+
+메뉴, 음식 종류, 선택지의 `easyName`만 모아서 봅니다. 메뉴 편집과 **같은 편집본**을 고치므로 공개해야 손님에게 보입니다.
+
+- `sourceKey`는 `item:latte`, `category:coffee`, `option:size:l` 꼴입니다.
+- `revision`은 그 이름이 든 조각의 것입니다. 종류는 모두가 한 조각, 선택지는 한 묶음이 한 조각이라 하나를 고치면 **같은 조각의 다른 이름도 `revision`이 올라갑니다.** 이어서 고칠 때는 답의 `revision`을 씁니다.
+- `label: null`은 비워 두는 것입니다. 손님에게는 원래 이름이 보이고 `reviewStatus`가 `NEEDS_REVIEW`입니다. 이것만으로 공개가 막히지는 않습니다.
+- `aliases`를 안 보내면 그대로 둡니다. 보내면 메뉴 편집과 같은 검사를 하고, 걸린 칸은 `aliases[0]`입니다. 음식 종류에는 다른 이름이 없어 보내면 `INVALID_REQUEST`입니다.
+- 이미 있는 이름이면 `LABEL_CONFLICT`이고 `errors[].message`에 겹친 메뉴의 이름이 있습니다. 메뉴 편집에서 겹치게 저장한 것은 목록에 `CONFLICT`와 `conflictsWith`로 나옵니다.
+- AI가 이름을 권하는 것(`suggestEasyNames`)은 아직 없습니다. 그래서 `proposedLabel`은 늘 `null`, `origin`은 늘 `MANUAL`입니다.
 
 ## 배치 편집과 공개
 

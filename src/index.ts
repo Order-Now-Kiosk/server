@@ -27,6 +27,7 @@ import { finishPhoneLogin, getMe, refreshTokens, startGuest, startPhoneLogin, up
 import { getLayoutDraft, listLayouts, publishLayout, restoreLayout, saveLayoutDraft } from './worker/layout-draft'
 import { getCatalog, getLayout } from './worker/menu'
 import { getCatalogDraft, publishCatalog, saveAlternatives, saveCategories, saveItem, saveOptionGroup } from './worker/menu-draft'
+import { listEasyNames, saveEasyName } from './worker/easy-names'
 import { importItems } from './worker/menu-import'
 import { listMyOrders } from './worker/my-orders'
 import { once } from './worker/once'
@@ -42,7 +43,7 @@ const workerHandlers: Record<string, WorkerHandler> = {
   startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, deleteMe, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders, createShare, getShare,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff, addStaff, updateStaff,
   findStores, getSettings, saveSettings, getCatalog, getLayout,
-  getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, importItems, publishCatalog,
+  getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, importItems, publishCatalog, listEasyNames, saveEasyName,
   getLayoutDraft, saveLayoutDraft, publishLayout, listLayouts, restoreLayout,
   startPhotoUpload, finishPhotoUpload, getPhoto,
 }

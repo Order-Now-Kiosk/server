@@ -28,7 +28,7 @@ export interface Draft {
   /** 쓸 수 있는 사진. 지금 메뉴판의 것과 다듬기가 끝난 것 */
   photos: Map<string, Catalog['photos'][number]>
 }
-type Part = 'item' | 'group' | 'categories' | 'alternatives'
+export type Part = 'item' | 'group' | 'categories' | 'alternatives'
 
 /* ── 읽기 ── */
 export async function readDraft(env: Env, storeId: string): Promise<Draft> {
@@ -76,10 +76,12 @@ export const getCatalogDraft: WorkerHandler = async ({ env, params }) => {
 const revisionOf = (d: Draft, part: Part, id: string): number =>
   (part === 'item' ? d.items.find(e => e.value.itemId === id) : part === 'group' ? d.groups.find(e => e.value.groupId === id) : d[part])?.revision ?? 0
 
-/** 읽은 뒤에 다른 사람이 먼저 고쳤으면 덮어쓰지 않는다. 새 버전을 돌려준다 */
-async function save({ env, actor, params, revision, now }: WorkerRequest, part: Part, id: string, value: unknown, errors: FieldError[]): Promise<number> {
+/** 이 저장이 됐을 때만 맞는 조건. ?3 부터 쓴다 */
+interface Saved { sql: string; values: (string | number)[] }
+/** 읽은 뒤에 다른 사람이 먼저 고쳤으면 덮어쓰지 않는다. 새 버전을 돌려준다. more 는 저장이 됐을 때만 함께 할 일 */
+export async function save({ env, actor, params, revision, now }: WorkerRequest, part: Part, id: string, value: unknown, errors: FieldError[], more: (saved: Saved) => D1PreparedStatement[] = () => []): Promise<number> {
   if (errors.length) fail('INVALID_REQUEST', { errors: errors.slice(0, 20) })
-  const storeId = params.storeId!, read = async () => revisionOf(await readDraft(env, storeId), part, id)
+  const storeId = params.storeId!, body = JSON.stringify(value), me = storeActor(actor).id, read = async () => revisionOf(await readDraft(env, storeId), part, id)
   const changed = async () => fail('DRAFT_CHANGED', { currentRevision: await read() })
   if (await read() !== revision) await changed()
   /* 둘이 동시에 저장하면 WHERE 에 맞는 것이 하나뿐이라 먼저 온 쪽만 된다 */
@@ -89,7 +91,11 @@ async function save({ env, actor, params, revision, now }: WorkerRequest, part: 
       `INSERT INTO menu_drafts (store_id, part, part_id, revision, body, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4 + 1, ?5, ?6, ?7)
        ON CONFLICT (store_id, part, part_id) DO UPDATE SET revision = excluded.revision, body = excluded.body, updated_at = excluded.updated_at, updated_by = excluded.updated_by
        WHERE menu_drafts.revision = ?4`,
-    ).bind(storeId, part, id, revision, JSON.stringify(value), now, storeActor(actor).id),
+    ).bind(storeId, part, id, revision, body, now, me),
+    ...more({
+      sql: 'EXISTS (SELECT 1 FROM menu_drafts d WHERE d.store_id = ?1 AND d.part = ?3 AND d.part_id = ?4 AND d.revision = ?5 AND d.body = ?6 AND d.updated_at = ?7 AND d.updated_by = ?8)',
+      values: [part, id, revision! + 1, body, now, me],
+    }),
   ])
   if (!saved!.meta.changes) await changed()
   return revision! + 1

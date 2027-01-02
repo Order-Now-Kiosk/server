@@ -28,13 +28,17 @@ export const categoriesErrors = (list: Category[]) => [
 /* ── 공개할 때. 메뉴, 선택지, 사진이 서로 맞는지 ── */
 interface Menu { categories: Category[]; groups: OptionGroup[]; items: Item[]; alternatives: Alternative[] }
 
+/** 띄어쓰기만 다른 이름도 같은 이름으로 본다 */
+const bareName = (name: string) => name.normalize('NFC').replace(/\s/g, '')
+export const sameName = (a: string, b: string) => bareName(a) === bareName(b)
+
 /** 이름이 비었거나 쉬운 이름이 같은 것. 쉬운 이름만 보고 고르는 손님은 둘을 가릴 수 없다 */
 function nameProblems(list: { at: string; name: string; easyName: string }[]): FieldError[] {
   const seen = new Set<string>()
   return list.flatMap(({ at, name, easyName }) => {
     const out = (['name', 'easyName'] as const).filter(k => !{ name, easyName }[k].trim()).map(k => problem(`${at}.${k}`, 'INVALID_REQUEST', '이름이 비었어요'))
-    if (easyName.trim() && seen.has(easyName)) out.push(problem(`${at}.easyName`, 'LABEL_CONFLICT', `‘${easyName}’ 이름이 겹쳐요`))
-    seen.add(easyName)
+    if (easyName.trim() && seen.has(bareName(easyName))) out.push(problem(`${at}.easyName`, 'LABEL_CONFLICT', `‘${easyName}’ 이름이 겹쳐요`))
+    seen.add(bareName(easyName))
     return out
   })
 }
