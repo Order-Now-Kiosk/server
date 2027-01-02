@@ -1,3 +1,4 @@
+import { DevicePanel } from "./DevicePanel";
 import { RefundDialog, refundLabel, methods } from "./Refunds";
 import { Link } from "react-router-dom";
 import { useState } from "react";
@@ -10,7 +11,6 @@ import {
   shopTime,
   days,
   won,
-  problem,
   useClock,
 } from "./common";
 
@@ -255,13 +255,10 @@ export function Devices() {
   const [editing, setEdit] = useState<Device | "new">(),
     [codes, setCodes] = useState<
       { code: string; label: string; expiresAt: string }[]
-    >([]),
-    [msg, say] = useState("");
+    >([]);
   const [kind, setKind] = useState<Device["kind"]>("KIOSK");
   if (!q.data) return <Wait list={[q]} />;
-  const list = [...q.data.devices].sort(
-    (a, b) => Number(!!problem(b)) - Number(!!problem(a)),
-  );
+  const list = q.data.devices;
   const d = editing === "new" ? undefined : editing;
   function edit(x?: Device) {
     setKind(x?.kind || "KIOSK");
@@ -280,7 +277,6 @@ export function Devices() {
         )}
       </div>
       <ErrorBox error={save.error} />
-      {msg && <p role="status">{msg}</p>}
       {codes
         .filter((c) => +new Date(c.expiresAt) > now)
         .map((c) => (
@@ -298,88 +294,22 @@ export function Devices() {
       {!list.length && (
         <section>
           <h2>아직 등록된 기기가 없어요.</h2>
-          <p>기기 넣기에서 번호를 발급하고 새 기기에서 입력해 주세요.</p>
+          <p>
+            {owner
+              ? "기기 넣기에서 번호를 발급하고 새 기기에서 입력해 주세요."
+              : "점주에게 기기 등록을 요청해 주세요."}
+          </p>
         </section>
       )}
-      <div className="grid2">
-        {list.map((x) => (
-          <section key={x.deviceId}>
-            <div className="row">
-              <h2>{x.label}</h2>
-              <small>{types[x.kind]}</small>
-            </div>
-            <p>{[x.place, x.terminalId].filter(Boolean).join(" · ")}</p>
-            <small>
-              {x.lastSeenAt
-                ? "마지막 확인 " +
-                  new Date(x.lastSeenAt).toLocaleString("ko-KR")
-                : "아직 상태 보고가 없어요"}
-            </small>
-            {problem(x) && (
-              <p className="warning">
-                {problem(x)}
-                {x.problem.startsWith("PAPER")
-                  ? " · 프린터 덮개를 열고 표시 방향에 맞춰 용지를 넣은 후 덮개를 닫아 주세요."
-                  : ""}
-              </p>
-            )}
-            {x.kind === "KIOSK" && (
-              <>
-                <div className="row line">
-                  새 주문 받기
-                  <Toggle
-                    disabled={save.isPending}
-                    label={x.label + " 새 주문 받기"}
-                    on={!x.paused}
-                    toggle={() => {
-                      if (
-                        x.paused ||
-                        confirm(
-                          (list.filter(
-                            (k) =>
-                              k.kind === "KIOSK" &&
-                              !k.paused &&
-                              problem(k) !== "연결 끊김",
-                          ).length === 1
-                            ? "마지막 키오스크예요. "
-                            : "") + "진행 중인 주문이 끝나면 멈출까요?",
-                        )
-                      )
-                        save.mutate((a) =>
-                          a.update(x.deviceId, { paused: !x.paused }),
-                        );
-                    }}
-                  />
-                </div>
-                <button
-                  disabled={save.isPending}
-                  onClick={() =>
-                    confirm("화면을 다시 켤까요?") &&
-                    save.mutate((a) => a.command(x.deviceId), {
-                      onSuccess: () => say("화면 재시작 요청을 보냈어요."),
-                    })
-                  }
-                >
-                  화면 다시 켜기
-                </button>
-                <button
-                  disabled={save.isPending}
-                  onClick={() => {
-                    const id = prompt("다시 뽑을 주문 ID를 입력해 주세요.");
-                    if (id)
-                      save.mutate((a) => a.command(x.deviceId, id), {
-                        onSuccess: () => say("재출력 요청을 보냈어요."),
-                      });
-                  }}
-                >
-                  번호표 다시 뽑기
-                </button>
-              </>
-            )}
-            {owner && <button onClick={() => edit(x)}>기기 정보</button>}
-          </section>
-        ))}
-      </div>
+      <DevicePanel
+        list={list}
+        now={now}
+        refresh={() => void q.refetch()}
+        refreshing={q.isFetching}
+        updated={q.dataUpdatedAt}
+        error={q.error}
+        edit={owner ? edit : undefined}
+      />
       {editing && (
         <Modal
           title={d ? "기기 정보" : "기기 넣기"}
