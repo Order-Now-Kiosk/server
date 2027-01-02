@@ -67,18 +67,37 @@ it('저장할 수 없는 이름은 권하지 않는다: 겹침, 너무 긺, 빈 
   const owner = await ready(), ame = await one(owner, 'item:ame')
   await put(owner, 'item:latte', null)
   await put(owner, 'item:cookie', null)
+  const both = { sourceKeys: ['item:latte', 'item:cookie'] }
   for (const bad of [[...ame.label!.replace(/\s/g, '')].join(' '), '가'.repeat(17), '  ', '종\x07이', 3, null]) {
     name = () => bad
-    expect((await suggest(owner)).map(l => l.proposedLabel)).toEqual([null, null])
+    expect((await suggest(owner, both)).map(l => l.proposedLabel)).toEqual([null, null])
   }
+  /* 못 지은 곳은 부탁하기 전에는 다시 짓지 않는다 */
+  const times = asked.length
+  expect(await suggest(owner)).toEqual([])
+  expect(asked).toHaveLength(times)
   /* 둘에 같은 이름을 지으면 하나만 남긴다 */
   name = () => '똑같은 이름'
-  expect((await suggest(owner)).map(l => l.proposedLabel).filter(Boolean)).toEqual(['똑같은 이름'])
+  expect((await suggest(owner, both)).map(l => l.proposedLabel).filter(Boolean)).toEqual(['똑같은 이름'])
   /* 선택지는 같은 묶음의 다른 이름과도 겹치면 안 된다 */
   const size = (await openDraft(owner)).groups.find(g => g.value.groupId === 'size')!.value, has = size.options.find(o => o.aliases?.length)!, me = size.options.find(o => o !== has)!
   await put(owner, `option:size:${me.optionId}`, null)
-  name = () => has.aliases![0]
-  expect(await suggest(owner, { sourceKeys: [`option:size:${me.optionId}`] })).toMatchObject([{ proposedLabel: null }])
+  for (const same of [has.aliases![0], `${has.aliases![0]}!`]) {
+    name = () => same
+    expect(await suggest(owner, { sourceKeys: [`option:size:${me.optionId}`] })).toMatchObject([{ proposedLabel: null }])
+  }
+})
+
+it('따로 불러도 이미 권한 이름을 또 권하지 않고, 다시 지어 못 지으면 전에 권한 이름을 지운다', async () => {
+  const owner = await ready(), ask = async (key: string) => (await suggest(owner, { sourceKeys: [key] }))[0]!.proposedLabel
+  for (const key of ['item:latte', 'item:cookie']) await put(owner, key, null)
+  name = () => '달콤한 메뉴'
+  expect(await ask('item:latte')).toBe('달콤한 메뉴')
+  expect(await ask('item:cookie')).toBe(null)
+  expect(asked[1]![0]!.쓰는이름).toContain('달콤한 메뉴')
+  name = () => ''
+  expect(await ask('item:latte')).toBe(null)
+  expect(await one(owner, 'item:latte')).toMatchObject({ label: null, proposedLabel: null, origin: 'MANUAL' })
 })
 
 it('짓는 사이에 점장이 정했거나 원래 이름이 바뀌었으면 버린다', async () => {
@@ -109,6 +128,7 @@ it('한 번에 40개까지만 짓고, 다시 부르면 남은 것을 짓는다. 
   name = (이름, 종류) => `${이름}`.slice(0, 14) + 종류.length
   expect(await suggest(owner)).toHaveLength(Math.min(40, blank))
   expect(blank).toBeGreaterThan(40)
-  expect((await suggest(owner)).length).toBeGreaterThan(0)
+  expect((await suggest(owner)).length).toBe(blank - 40)
+  expect(await suggest(owner)).toEqual([])
   await (await member('STAFF')).fails('FORBIDDEN', 'POST', `${ROOT}/suggest`, {})
 })

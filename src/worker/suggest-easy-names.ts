@@ -1,4 +1,5 @@
 // AI 가 비워 둔 쉬운 이름을 권한다. 권한 것은 따로 적어 두고 편집본은 바꾸지 않는다. 점장이 saveEasyName 으로 정해야 쓰인다
+import { soundsSame } from '../lib/alias'
 import { invalid } from '../lib/errors'
 import { HOUR } from '../lib/time'
 import { askOpenAi } from '../providers/openai'
@@ -24,17 +25,17 @@ const SCHEMA = {
 }
 
 /** 저장할 수 있는 이름만 고른다. 겹치면 먼저 나온 것을 남긴다 */
-function usable(answer: unknown, targets: Label[]): { key: string; name: string; easy: string }[] {
-  const names = (answer as { names?: unknown } | null)?.names, taken = new Map<Label, string>(), out = []
+function usable(answer: unknown, targets: Label[], offered: (me: Label) => string[]): Map<Label, string> {
+  const names = (answer as { names?: unknown } | null)?.names, taken = new Map<Label, string>()
   for (const n of Array.isArray(names) ? names as { no?: unknown; easy?: unknown }[] : []) {
     const me = typeof n?.no === 'number' ? targets[n.no - 1] : undefined, easy = typeof n?.easy === 'string' ? n.easy.normalize('NFC').replace(/\s+/g, ' ').trim() : ''
     if (!me || taken.has(me) || !easy || [...easy].length > MAX_LENGTH || /\p{Cc}/u.test(easy)) continue
-    if (me.near.some(r => r.key !== me.key && (sameName(r.easyName, easy) || (me.kind === 'option' && r.aliases.some(a => sameName(a, easy)))))) continue
+    if (me.near.some(r => r.key !== me.key && (sameName(r.easyName, easy) || (me.kind === 'option' && r.aliases.some(a => soundsSame(a, easy)))))) continue
+    if (offered(me).some(label => sameName(label, easy))) continue
     if ([...taken].some(([other, label]) => other.shelf === me.shelf && sameName(label, easy))) continue
     taken.set(me, easy)
-    out.push({ key: me.key, name: me.name, easy })
   }
-  return out
+  return taken
 }
 
 export const suggestEasyNames: WorkerHandler = async ({ env, params, body, now }) => {
@@ -43,20 +44,23 @@ export const suggestEasyNames: WorkerHandler = async ({ env, params, body, now }
     const all = await readLabels(env, storeId), known = new Set(all.map(l => l.key)), wrong = sourceKeys?.findIndex(k => !known.has(k)) ?? -1
     if (wrong >= 0) invalid(`sourceKeys[${wrong}]`, '없는 이름이에요')
     /* 점장이 정한 이름은 부탁받아도 건드리지 않는다 */
-    const targets = all.filter(l => l.view.label === null && (sourceKeys ? sourceKeys.includes(l.key) : l.view.proposedLabel === null)).slice(0, AT_ONCE)
+    const targets = all.filter(l => l.view.label === null && (sourceKeys ? sourceKeys.includes(l.key) : !l.tried)).slice(0, AT_ONCE)
     if (!targets.length) return []
     await countOrFail(env, `ai-easy:${storeId}`, PER_HOUR, HOUR, now)
 
+    /* 다른 빈칸에 이미 권한 이름. 아직 정하지 않았어도 같은 이름을 또 권하지 않는다 */
+    const offered = (me: Label) => all.filter(l => l.shelf === me.shelf && !targets.includes(l)).flatMap(l => l.view.proposedLabel ?? [])
     /* 이름과 종류만 보낸다. 매장, 값, 손님에 관한 것은 보내지 않는다 */
     const kinds = [...new Set(targets.map(t => t.shelf))].map(shelf => {
       const list = targets.filter(t => t.shelf === shelf)
-      return { 종류: shelf, 지을것: list.map(t => ({ no: targets.indexOf(t) + 1, 이름: t.name })), 쓰는이름: list[0]!.near.filter(n => !list.some(t => t.key === n.key)).map(n => n.easyName) }
+      return { 종류: shelf, 지을것: list.map(t => ({ no: targets.indexOf(t) + 1, 이름: t.name })), 쓰는이름: [...list[0]!.near.filter(n => !list.some(t => t.key === n.key)).map(n => n.easyName), ...offered(list[0]!)] }
     })
-    const named = usable(await askOpenAi(key, { instructions: INSTRUCTIONS, input: JSON.stringify(kinds), schema: SCHEMA, maxTokens: 6000 }), targets)
-    /* 짓는 사이에 점장이 이름을 정했으면 줄이 없으므로 아무것도 적히지 않는다 */
+    const named = usable(await askOpenAi(key, { instructions: INSTRUCTIONS, input: JSON.stringify(kinds), schema: SCHEMA, maxTokens: 6000 }), targets, offered)
+    /* 못 지은 곳도 해 봤다고 적는다. 그래야 다시 부를 때 그곳에서 맴돌지 않고, 전에 권한 이름이 남지 않는다.
+       짓는 사이에 점장이 이름을 정했으면 줄이 없으므로 아무것도 적히지 않는다 */
     await env.DB.prepare(
       `UPDATE easy_blanks SET proposed = p.value ->> 'easy', proposed_for = p.value ->> 'name' FROM json_each(?2) p
-       WHERE easy_blanks.store_id = ?1 AND easy_blanks.source_key = p.value ->> 'key'`).bind(storeId, JSON.stringify(named)).run()
+       WHERE easy_blanks.store_id = ?1 AND easy_blanks.source_key = p.value ->> 'key'`).bind(storeId, JSON.stringify(targets.map(t => ({ key: t.key, name: t.name, easy: named.get(t) ?? null })))).run()
     const asked = new Set(targets.map(t => t.key))
     return (await readLabels(env, storeId)).filter(l => asked.has(l.key)).map(l => l.view)
   })

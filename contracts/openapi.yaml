@@ -3419,7 +3419,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              properties: {"sourceKeys": {"type": "array", "items": {"type": "string"}, "maxItems": 200, "description": "없으면 아직 권한 이름이 없는 빈칸 전부. 적으면 그 빈칸을 다시 짓는다"}}
+              properties: {"sourceKeys": {"type": "array", "items": {"type": "string"}, "maxItems": 200, "description": "없으면 아직 지어 보지 않은 빈칸 전부. 적으면 그 빈칸을 다시 짓는다"}}
             example: {}
       responses:
         "200":

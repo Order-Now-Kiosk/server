@@ -8332,7 +8332,7 @@ export interface operations {
             content: {
                 /** @example {} */
                 "application/json": {
-                    /** @description 없으면 아직 권한 이름이 없는 빈칸 전부. 적으면 그 빈칸을 다시 짓는다 */
+                    /** @description 없으면 아직 지어 보지 않은 빈칸 전부. 적으면 그 빈칸을 다시 짓는다 */
                     sourceKeys?: string[];
                 };
             };

@@ -39,12 +39,12 @@ function view(near: Named[], n: Named, revision: number, blanks: Map<string, Bla
 }
 
 /** near 는 이름이 겹치면 안 되는 것들이다. 자기도 들어 있다 */
-export interface Label { key: string; name: string; kind: 'item' | 'categories' | 'option'; shelf: string; near: Named[]; view: EasyLabel }
+export interface Label { key: string; name: string; kind: 'item' | 'categories' | 'option'; shelf: string; near: Named[]; /** 지금 이름으로 AI 에 부탁해 봤다. 마땅한 것이 없었으면 권한 이름은 비어 있다 */ tried: boolean; view: EasyLabel }
 export async function readLabels(env: Env, storeId: string): Promise<Label[]> {
   const [d, blanks] = await Promise.all([readDraft(env, storeId), blanksOf(env, storeId)]), all = shelves(d)
   return all.flatMap(s => {
     const near = rivals(all, s)
-    return s.list.map((n): Label => ({ key: n.key, name: n.name, kind: s.part === 'group' ? 'option' : s.part as 'item' | 'categories', shelf: s.part === 'group' ? `${s.kind}#${s.id}` : s.kind, near, view: view(near, n, s.revision, blanks) }))
+    return s.list.map((n): Label => ({ key: n.key, name: n.name, kind: s.part === 'group' ? 'option' : s.part as 'item' | 'categories', shelf: s.part === 'group' ? `${s.kind}#${s.id}` : s.kind, near, tried: blanks.get(n.key)?.proposedFor === n.name, view: view(near, n, s.revision, blanks) }))
   })
 }
 
