@@ -1,9 +1,10 @@
 // 앱 손님 한 사람의 것: 내 주문, 자주 시킨 메뉴, 수령했어요
 import { isApp } from '../auth/actor'
-import type { Options, Order, Usual } from '../generated/schema'
+import type { Options, Order, Selection, Usual } from '../generated/schema'
 import { fail } from '../lib/errors'
 import { optionsKey, priceSelection, visibleGroups } from '../lib/price'
 import { DAY, iso } from '../lib/time'
+import type { FieldError } from '../lib/validate'
 import { labels } from './cart-store'
 import type { HubContext, HubHandler } from './context'
 import { orderPickedUp } from './order'
@@ -23,7 +24,7 @@ export function ordersOf(x: HubContext, owners: string[], { active, before, limi
 }
 
 const USUAL_DAYS = 90 * DAY, MAX_USUALS = 3
-interface PastLine { item_id: string; easy_name: string; easy_option_labels: string; options: string; quantity: number; unit_price_won: number; created_at: number }
+export interface PastLine { item_id: string; easy_name: string; easy_option_labels: string; options: string; quantity: number; unit_price_won: number; created_at: number }
 interface Group { last: PastLine; options: Options; count: number }
 
 /** 전에 시킨 조합의 지금 값과 판매 여부 */
@@ -41,6 +42,23 @@ function usualView(x: HubContext, { last, options, count }: Group): Usual {
     availability: won === null ? 'REMOVED' : soldOut ? 'SOLD_OUT' : won !== last.unit_price_won ? 'PRICE_CHANGED' : 'OK',
   }
 }
+
+/** 보낼 조합. 지금 메뉴판에 있는 것인지 보고, 이름과 값을 함께 적는다. 품절은 곧 풀릴 수 있어 막지 않는다 */
+export function shareLines(x: HubContext, lines: Selection[]): { lines: PastLine[] } | { errors: FieldError[] } {
+  const catalog = x.catalog(), made: PastLine[] = [], errors: FieldError[] = []
+  lines.forEach((l, i) => {
+    const on = catalog.items.some(item => item.itemId === l.itemId && item.active), p = priceSelection(catalog, l)
+    if (!on) errors.push({ field: `lines[${i}].itemId`, code: 'ITEM_NOT_FOUND', message: '메뉴판에 없는 메뉴예요' })
+    else if (!p.ok) errors.push(...p.errors.map(e => ({ field: `lines[${i}].${e.field}`, code: e.code, message: '지금 메뉴판에서 고를 수 없어요' })))
+    else {
+      const names = labels(catalog, l.itemId, p.options)
+      made.push({ item_id: l.itemId, easy_name: names.easyName, easy_option_labels: JSON.stringify(names.easyOptionLabels), options: JSON.stringify(p.options), quantity: l.quantity, unit_price_won: p.unitPriceWon, created_at: x.now })
+    }
+  })
+  return errors.length ? { errors } : { lines: made }
+}
+/** 받은 조합. 값은 보낼 때의 것과 견준다 */
+export const sharedLines = (x: HubContext, lines: PastLine[]): Usual[] => lines.map(last => usualView(x, { last, options: JSON.parse(last.options) as Options, count: 0 }))
 
 export const mineHandlers = {
   listUsuals(x) {

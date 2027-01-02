@@ -31,13 +31,14 @@ import { listMyOrders } from './worker/my-orders'
 import { once } from './worker/once'
 import { finishPhotoUpload, getPhoto, receiveFile, sendFile, startPhotoUpload } from './worker/photos'
 import { getSettings, saveSettings } from './worker/settings'
+import { createShare, getShare } from './worker/shares'
 import { findStores } from './worker/stores'
 
 export { StoreHub } from './hub/store-hub'
 
 /** StoreHub 를 거치지 않는 API. 이름은 openapi.yaml 의 operationId */
 const workerHandlers: Record<string, WorkerHandler> = {
-  startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, deleteMe, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders,
+  startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, deleteMe, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders, createShare, getShare,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff, addStaff, updateStaff,
   findStores, getSettings, saveSettings, getCatalog, getLayout,
   getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, publishCatalog,
