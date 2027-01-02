@@ -1,3 +1,4 @@
+import { Link as RouteLink } from "react-router-dom";
 import { EasyNames } from "./EasyNames";
 import { ImportMenu } from "./ImportMenu";
 import { nameKey, Aliases, validateAliases } from "./Aliases";
@@ -380,6 +381,12 @@ export function Menu() {
           </button>
         </div>
         <ErrorBox error={draft.error || live.error || stock.error} />
+        {!options && (
+          <div className="actions">
+            <RouteLink to="/manage/versions">메뉴판 변경 이력 ›</RouteLink>
+            <RouteLink to="/manage/links">연동 품절 관리 ›</RouteLink>
+          </div>
+        )}
         {d.changed && (
           <small>
             저장된 초안이 있어요. 게시 전 메뉴와 가격을 확인해 주세요.

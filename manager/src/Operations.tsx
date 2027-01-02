@@ -5,7 +5,7 @@ import type { SettingsData } from "./api";
 import { StaffPanel } from "./StaffPanel";
 import { DevicePanel } from "./DevicePanel";
 import { RefundDialog, refundLabel, methods } from "./Refunds";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { type Model, useShop, useData, useSave } from "./api";
 import {
@@ -35,6 +35,11 @@ export function Settings() {
   return (
     <>
       <h1>매장 설정</h1>
+      <div className="actions">
+        <Link to="/manage/profile">매장 기본정보 ›</Link>
+        <Link to="/manage/inactive">비활성 직원 ›</Link>
+        <Link to="/manage/sessions">로그인 기기 ›</Link>
+      </div>
       <div className="row">
         <small>
           {owner
@@ -442,7 +447,13 @@ export function Devices() {
 export function Payments() {
   const settings = useData("settings", (a) => a.settings()),
     now = useClock();
-  const [date, setDate] = useState("");
+  const [params] = useSearchParams();
+  const [date, setDate] = useState(() => {
+    const day = params.get("day") ?? "";
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))
+      ? day
+      : "";
+  });
   if (!settings.data) return <Wait list={[settings]} />;
   const day = date || shopTime(settings.data, now).businessDate;
   return (
