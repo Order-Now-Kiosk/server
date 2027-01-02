@@ -52,10 +52,10 @@ function rewrite(d: Draft, shelf: Shelf, key: string, easyName: string, aliases:
   }
   const group = d.groups.find(e => e.value.groupId === shelf.id)!.value, n = shelf.list.findIndex(o => o.key === key), at = `options[${n}].`
   const { value, errors } = cleanGroup({ ...group, options: group.options.map((o, i) => (i === n ? { ...o, easyName, ...more } : o)) })
-  /* 다른 선택지의 다른 이름과 겹치면 막는다. 그대로 저장하면 그쪽의 이름이 빠진다 */
-  const other = errors.find(e => !e.field.startsWith(at)), whose = other && group.options[Number(/\d+/.exec(other.field)![0])]!
+  /* 보낸 다른 이름이 걸렸으면 그것만 알린다. 그 밖에 걸린 것은 쉬운 이름이 다른 선택지의 다른 이름과 겹친 것이다. 그대로 저장하면 그쪽의 이름이 빠진다 */
+  const mine = errors.filter(e => e.field.startsWith(at)), other = mine.length ? undefined : errors[0], whose = other && group.options[Number(/\d+/.exec(other.field)![0])]!
   if (whose) fail('LABEL_CONFLICT', { errors: [{ field: 'label', code: 'LABEL_CONFLICT', message: `‘${whose.name}’의 다른 이름과 같아요` }] })
-  return { value, aliases: value.options[n]!.aliases ?? [], errors: errors.map(e => ({ ...e, field: e.field.slice(at.length) })) }
+  return { value, aliases: value.options[n]!.aliases ?? [], errors: mine.map(e => ({ ...e, field: e.field.slice(at.length) })) }
 }
 
 export const saveEasyName: WorkerHandler = async r => {

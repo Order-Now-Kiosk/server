@@ -111,6 +111,8 @@ it('다른 선택지의 다른 이름과 같으면 막고, 그쪽의 이름을 �
   const has = value.options.find(o => o.aliases?.length)!, me = value.options.find(o => o !== has)!
   const e = await manager.fails('LABEL_CONFLICT', 'PUT', `${ROOT}/option:size:${me.optionId}`, { label: has.aliases![0] }, ifMatch(revision))
   expect(e.errors![0]!.message).toContain(has.name)
+  const own = await manager.fails('INVALID_REQUEST', 'PUT', `${ROOT}/option:size:${me.optionId}`, { label: '독특한 컵', aliases: [has.aliases![0]] }, ifMatch(revision))
+  expect(own.errors!.map(x => [x.field, x.code])).toEqual([['aliases[0]', 'ALIAS_TAKEN']])
   expect(await openDraft(manager)).toEqual(before)
 })
 
