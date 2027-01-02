@@ -8,7 +8,7 @@ import { editableCart } from './cart'
 import { cartTotal, labels, myCart, saveCart, type CartData, type Fulfillment } from './cart-store'
 import type { HubContext, HubHandler } from './context'
 import {
-  cancelUnpaidOrder, emitPaid, everyone, liveAttempt, moveOrderTo, myOrder, openOrderOf, orderView, paidAttempt, RETRY_SECONDS, ticketOf, type OrderRow,
+  cancelUnpaidOrder, emitPaid, everyone, liveAttempt, moveOrderTo, myOrder, openOrderOf, orderView, ownerOf, paidAttempt, RETRY_SECONDS, ticketOf, type OrderRow,
 } from './order-store'
 import { findSession, type SessionRow } from './session-store'
 import { soldOutList, soldOutPart } from './stock'
@@ -75,10 +75,10 @@ export function orderReady(x: HubContext, o: OrderRow, counter?: string): void {
   const moved = moveOrderTo(x, o, 'staff.ready', 'READY', { ready_at: x.now })
   x.emit('order.ready', o.order_id, moved.revision, everyone(o), { orderId: o.order_id, number: ticketOf(x, o.order_id)!.number, counter: place })
 }
-export function orderPickedUp(x: HubContext, o: OrderRow): void {
+export function orderPickedUp(x: HubContext, o: OrderRow, event: 'staff.picked_up' | 'customer.picked_up' = 'staff.picked_up'): void {
   x.sql.update('tickets', { order_id: o.order_id }, { open: 0 })
-  const moved = moveOrderTo(x, o, 'staff.picked_up', 'PICKED_UP', { picked_up_at: x.now })
-  x.emit('order.picked_up', o.order_id, moved.revision, ['staff', 'display'], { orderId: o.order_id, number: ticketOf(x, o.order_id)!.number })
+  const moved = moveOrderTo(x, o, event, 'PICKED_UP', { picked_up_at: x.now })
+  x.emit('order.picked_up', o.order_id, moved.revision, ['staff', 'display', ownerOf(o)], { orderId: o.order_id, number: ticketOf(x, o.order_id)!.number })
 }
 /** 접수가 늦으면 2·4·8·16·30초, 그 뒤 30초마다 같은 주문을 직원 화면에 다시 보낸다. 30초가 지나면 소리로 알린다 */
 export function nudgeStaff(x: HubContext, o: OrderRow): void {
@@ -209,7 +209,7 @@ export const orderHandlers = {
     const o = myOrder(x, params.orderId!), { expectedRevision } = body as { expectedRevision: number }
     checkRevision(o, expectedRevision, o.status === 'READY')
     const moved = moveOrderTo(x, o, 'staff.recall', 'READY', { recall_count: o.recall_count + 1 }), ticket = ticketOf(x, o.order_id)!
-    x.emit('order.recalled', o.order_id, moved.revision, ['staff', 'display'], { orderId: o.order_id, number: ticket.number, counter: ticket.counter, recallCount: moved.recall_count })
+    x.emit('order.recalled', o.order_id, moved.revision, ['staff', 'display', ownerOf(o)], { orderId: o.order_id, number: ticket.number, counter: ticket.counter, recallCount: moved.recall_count })
     return answer(x, o.order_id)
   },
 

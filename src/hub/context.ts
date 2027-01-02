@@ -33,7 +33,7 @@ export class NeedCatalog extends Error {
 }
 
 /** 알림을 받을 쪽. staff 는 직원 화면 모두, kiosk:dev_… 와 staff:dev_… 는 그 기기 하나 */
-export type Audience = 'staff' | 'display' | 'kiosk' | `kiosk:${string}` | `staff:${string}`
+export type Audience = 'staff' | 'display' | 'kiosk' | `kiosk:${string}` | `staff:${string}` | 'app' | `owner:${string}`
 
 export class HubContext {
   constructor(

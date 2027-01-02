@@ -3,7 +3,7 @@ import type { PaymentConflict } from '../generated/schema'
 import { fail, invalid } from '../lib/errors'
 import { iso, MINUTE, SECOND } from '../lib/time'
 import type { HubContext, HubHandler } from './context'
-import { attemptView, findOrder, everyone, moveOrderTo, myOrder, orderView, refundView, terminalRefund, ticketOf, type AttemptRow, type OrderRow, type RefundRow } from './order-store'
+import { attemptView, findOrder, everyone, moveOrderTo, myOrder, orderView, ownerOf, refundView, terminalRefund, ticketOf, type AttemptRow, type OrderRow, type RefundRow } from './order-store'
 import { failAttempt, findAttempt, myAttempt, succeed } from './payment'
 
 interface ConflictRow {
@@ -23,7 +23,7 @@ const me = (x: HubContext) => x.actor.id
 /* ── 환불의 상태 ── */
 function emitRefund(x: HubContext, o: OrderRow, r: RefundRow): void {
   const data = { refundId: r.refund_id, orderId: o.order_id, status: r.status, amountWon: r.amount_won, terminal: null }
-  x.emit('refund.changed', r.refund_id, r.revision, ['staff'], data)
+  x.emit('refund.changed', r.refund_id, r.revision, ['staff', ownerOf(o)], data)
   /* 단말기에 취소를 보내는 것은 결제한 키오스크 한 대다. 승인 정보도 그 기기에만 간다 */
   if (o.device_id) x.emit('refund.changed', r.refund_id, r.revision, [`kiosk:${o.device_id}`], { ...data, terminal: r.status === 'PENDING' ? terminalRefund(x, r) : null })
 }

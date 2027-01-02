@@ -23,7 +23,7 @@ export function tellFlags(x: HubContext): void {
 
 /** 메뉴판이나 배치가 새로 나왔으면 알린다. 처음이면 적어 두기만 한다 */
 export function tellVersions(x: HubContext): void {
-  for (const [kind, version, audience] of [['catalog', x.store.catalogVersion, ['kiosk', 'staff']], ['layout', x.store.layoutVersion, ['kiosk']]] as const) {
+  for (const [kind, version, audience] of [['catalog', x.store.catalogVersion, ['kiosk', 'staff', 'app']], ['layout', x.store.layoutVersion, ['kiosk']]] as const) {
     const before = x.sql.meta(`${kind}Version`)
     if (before === String(version)) continue
     x.sql.setMeta(`${kind}Version`, String(version))
