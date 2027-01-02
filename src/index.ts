@@ -3,7 +3,7 @@
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
-import { authorize } from './auth/actor'
+import { authorize, isApp } from './auth/actor'
 import { keyedHash } from './auth/hash'
 import { isOn, type Env } from './env'
 import { hubHandlers } from './hub/handlers'
@@ -18,7 +18,7 @@ import type { Answer, WorkerHandler } from './worker/handler'
 import { addStaff, checkPin, commandDevice, createDeviceCode, issueDeviceToken, listDevices, listStaff, registerDevice, revokeDevice, unlockStaff, updateDevice, updateStaff } from './worker/devices'
 import { hubOf } from './worker/hub'
 import { readInput } from './worker/input'
-import { finishPhoneLogin, getMe, refreshTokens, startPhoneLogin } from './worker/login'
+import { finishPhoneLogin, getMe, refreshTokens, startGuest, startPhoneLogin, updateMe } from './worker/login'
 import { getLayoutDraft, listLayouts, publishLayout, restoreLayout, saveLayoutDraft } from './worker/layout-draft'
 import { getCatalog, getLayout } from './worker/menu'
 import { getCatalogDraft, publishCatalog, saveAlternatives, saveCategories, saveItem, saveOptionGroup } from './worker/menu-draft'
@@ -30,7 +30,7 @@ export { StoreHub } from './hub/store-hub'
 
 /** StoreHub 를 거치지 않는 API. 이름은 openapi.yaml 의 operationId */
 const workerHandlers: Record<string, WorkerHandler> = {
-  startPhoneLogin, finishPhoneLogin, refreshTokens, getMe,
+  startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff, addStaff, updateStaff,
   getSettings, saveSettings, getCatalog, getLayout,
   getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, publishCatalog,
@@ -110,7 +110,8 @@ app.get('/openapi.json', c => (isOn(c.env.DEMO) ? c.json(apiDocs(ready), 200, { 
 async function answer(c: Ctx, op: Operation): Promise<Response> {
   const { env } = c, now = Date.now(), params = { ...c.req.param() } as Record<string, string>
   c.set('op', op.id)
-  const actor = await authorize(env, op, c.req.header('authorization')?.replace(/^Bearer /i, ''), params, now)
+  const token = c.req.header('authorization')?.replace(/^Bearer /i, '')
+  const actor = await authorize(env, op, token, params, now)
   const { query, body, key, revision, client } = await readInput(c, op, params)
 
   let result: Answer
@@ -118,11 +119,11 @@ async function answer(c: Ctx, op: Operation): Promise<Response> {
   /* PIN 처럼 몇 자리 안 되는 것도 들어 있으므로 비밀 값과 섞어 줄인다 */
   const mark = key === null ? '' : await keyedHash(env.PIN_SECRET, stableJson([params, query, body, revision]))
   if (handler) {
-    const work = () => handler({ env, actor, params, query, body, key, revision, ip: c.req.header('cf-connecting-ip') ?? '', origin: new URL(c.req.url).origin, later: w => c.executionCtx.waitUntil(w), now })
+    const work = () => handler({ env, actor, params, query, body, token, key, revision, ip: c.req.header('cf-connecting-ip') ?? '', origin: new URL(c.req.url).origin, later: w => c.executionCtx.waitUntil(w), now })
     /* 토큰 없이 부르는 것(로그인, 기기 등록)은 두 번 오는 것을 스스로 가린다 */
     result = key === null || !actor ? await work() : await once(env, { actorId: actor.id, op: op.id, key, mark }, now, work)
   } else {
-    const storeId = params.storeId ?? (actor!.kind === 'MEMBER' ? fail('NOT_FOUND') : actor!.storeId)
+    const storeId = params.storeId ?? (isApp(actor!) ? fail('NOT_FOUND') : actor!.storeId)
     /* 돈을 다루는 일은 PIN 을 다시 받는다. 여기서 확인하고 StoreHub 에는 넘기지 않는다 */
     const { pin, ...rest } = (body ?? {}) as { pin?: string }
     if (pin !== undefined) await checkPin(env, storeId, actor!.id, pin, now)

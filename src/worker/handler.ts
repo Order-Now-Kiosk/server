@@ -7,6 +7,8 @@ export interface WorkerRequest {
   params: Record<string, string>
   query: Record<string, unknown>
   body: unknown
+  /** 함께 온 토큰. 누구나 부를 수 있는 API 가 부른 사람을 알아볼 때만 쓴다 */
+  token: string | undefined
   /** Idempotency-Key. 계약에 없는 API 면 null */
   key: string | null
   /** If-Match. 화면이 읽었을 때의 버전. 새로 만드는 것이면 0. 계약에 없는 API 면 null */
