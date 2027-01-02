@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { authorize, isApp, LEAVING_MS, type Actor, type AppActor, type DeviceActor } from '../auth/actor'
 import { readToken, type DeviceKind } from '../auth/token'
 import { isOn, type Env } from '../env'
-import type { Catalog, Order, Stock } from '../generated/schema'
+import type { Catalog, Order, Selection, Stock, Usual } from '../generated/schema'
 import { contract } from '../lib/contract'
 import { ApiError, httpStatus } from '../lib/errors'
 import { SECOND } from '../lib/time'
@@ -16,7 +16,7 @@ import type { DeviceStateRow } from './device'
 import { forget, isBusy } from './forget'
 import { hubHandlers } from './handlers'
 import { nextJob } from './jobs'
-import { ordersOf, type MyOrdersQuery } from './mine'
+import { ordersOf, sharedLines, shareLines, type MyOrdersQuery, type PastLine } from './mine'
 import { noticeHandlers, tellFlags, tellVersions } from './notice'
 import { recall, remember, type HubReply, type RequestKey } from './receipts'
 import { broadcast, noteOf, welcome } from './sockets'
@@ -100,12 +100,7 @@ export class StoreHub extends DurableObject<Env> {
   }
   /** 이 손님이 여기서 한 주문 */
   async ordersOf(storeId: string, owners: string[], query: MyOrdersQuery): Promise<Order[]> {
-    const store = await this.open(storeId)
-    return this.withCatalogs(() => {
-      this.doOverdueJobs(store)
-      this.afterChange()
-      return ordersOf(new HubContext(this.sql, store, this.catalogs, Date.now(), null, ''), owners, query)
-    })
+    return this.look(storeId, x => ordersOf(x, owners, query))
   }
   /** 손님의 탈퇴. check 는 끝나지 않은 주문이 있으면 false 이고, 없으면 그 손님의 요청을 잠시 막는다. 그 뒤의 forget 은 늘 된다.
       그사이 키오스크에서 이어서 결제를 시작했어도 주인만 지우고 주문은 그대로 이어 간다 */
@@ -136,6 +131,22 @@ export class StoreHub extends DurableObject<Env> {
   }
   private isLeaving(actor: Actor): boolean {
     return isApp(actor) && (this.leaving.get(actor.id) ?? 0) > Date.now()
+  }
+  /** 가족에게 보낼 조합과, 받은 조합의 지금 모습 */
+  shareLines(storeId: string, lines: Selection[]): Promise<ReturnType<typeof shareLines>> {
+    return this.look(storeId, x => shareLines(x, lines))
+  }
+  sharedLines(storeId: string, lines: PastLine[]): Promise<Usual[]> {
+    return this.look(storeId, x => sharedLines(x, lines))
+  }
+  /** 밀린 일부터 하고, 바꾸는 것 없이 보기만 한다 */
+  private async look<T>(storeId: string, see: (x: HubContext) => T): Promise<T> {
+    const store = await this.open(storeId)
+    return this.withCatalogs(() => {
+      this.doOverdueJobs(store)
+      this.afterChange()
+      return see(new HubContext(this.sql, store, this.catalogs, Date.now(), null, ''))
+    })
   }
   /** 지금 품절인 것 */
   async soldOut(storeId: string): Promise<Stock[]> {

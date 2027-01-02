@@ -107,7 +107,7 @@
 
 ## 휴대폰 앱
 
-되는 것: startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, deleteMe, getCatalog, getStock, startSession, endSession, getCart, changeCart, createOrder, getOrder, cancelUnpaidOrder, startPayment, getPayment, getReceipt, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders, pickUpOrder, listUsuals, openMyEvents, createHandoff, createHandoffCode, getHandoff, cancelHandoff, releaseHandoff
+되는 것: startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, deleteMe, getCatalog, getStock, startSession, endSession, getCart, changeCart, createOrder, getOrder, cancelUnpaidOrder, startPayment, getPayment, getReceipt, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders, pickUpOrder, listUsuals, createShare, getShare, openMyEvents, createHandoff, createHandoffCode, getHandoff, cancelHandoff, releaseHandoff
 
 - `POST /v1/auth/guest`에 앱이 만든 `installationId`를 보냅니다. 같은 값으로 다시 부르면 같은 비회원의 새 토큰을 줍니다. 이 값을 아는 사람은 그 비회원이 될 수 있으니 로그나 화면에 남기지 마세요.
 - 로그인(`/v1/auth/phone/verify`)할 때 비회원 토큰을 `Authorization`에 함께 보내면 이력이 회원으로 옮겨지고, 비회원의 토큰은 모두 끝납니다. 비회원 토큰이 끝났으면 `UNAUTHENTICATED`이니 새로 받아 다시 보냅니다. 문자 번호는 그대로 쓸 수 있습니다.
@@ -118,6 +118,9 @@
 - 앱 결제는 회원이 등록한 카드(`APP_CARD`)로만 됩니다. 바로 `PROCESSING`이 되고 4초 뒤 승인되거나 거절됩니다. 거절되면 같은 주문을 다른 카드로 다시 낼 수 있습니다. 비회원은 앱에서 낼 수 없습니다.
 - 앱이 듣는 알림은 `GET /v1/me/events?storeId=…`입니다. 지점마다 하나씩 붙고, 그 지점에서 내가 한 주문의 소식과 품절, 새 메뉴판만 옵니다. 첫 모습(snapshot)과 놓친 알림은 보내지 않으니 붙은 뒤에 `listMyOrders`로 맞춥니다.
 - `listMyOrders`에는 결제하지 않고 그만둔 주문이 나오지 않습니다. 비회원 때 한 주문은 로그인한 뒤에도 나옵니다.
+- 조합 보내기: 회원이 `createShare`로 메뉴와 고른 것을 보내면 24시간 동안 여러 번 볼 수 있는 번호와 주소를 받습니다. 주소의 앞부분은 아직 `https://ordernow.example/s/`입니다.
+  - 받은 사람은 비회원이어도 `getShare`로 봅니다. `currentPriceWon`과 `availability`는 지금의 것이고, `lastPriceWon`과 `lastOrderedAt`은 보낼 때의 값과 시각, `count`는 늘 `0`입니다.
+  - 보기만 해서는 담기지 않습니다. `changeCart`로 담습니다. 누가 보냈는지는 저장하지도 알려 주지도 않습니다.
 - 탈퇴(`DELETE /v1/me`)하면 전화번호, 카드, 자주 시킨 메뉴를 지우고 토큰과 실시간 연결이 모두 끝납니다. 주문과 금액 기록은 누구의 것인지만 지우고 남깁니다.
   - 결제 중이거나, 아직 받지 않았거나, 환불 결과를 기다리는 주문이 있으면 `ORDER_STATE`입니다. 아무것도 지우지 않습니다. 지우는 동안 온 그 손님의 다른 요청은 `UNAUTHENTICATED`입니다.
   - 답을 못 받아 다시 보냈는데 `UNAUTHENTICATED`이면 이미 탈퇴한 것입니다.
