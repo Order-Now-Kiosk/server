@@ -54,7 +54,7 @@ export const startPhoneLogin: WorkerHandler = async ({ env, body, key, ip, now }
 /** 이 사람이 일하는 지점들 */
 async function membershipsOf(env: Env, user: User): Promise<Me['memberships']> {
   const { results } = await env.DB.prepare(
-    `SELECT s.store_id AS storeId, s.name || ' ' || s.branch AS storeLabel, m.staff_id AS staffId, m.role
+    `SELECT s.store_id AS storeId, trim(s.name || ' ' || s.branch) AS storeLabel, m.staff_id AS staffId, m.role
      FROM staff_members m JOIN stores s ON s.store_id = m.store_id WHERE m.phone_hash = ? AND m.active = 1 ORDER BY s.rowid`,
   ).bind(user.phone_hash).all<{ storeId: string; storeLabel: string; staffId: string; role: StaffRole }>()
   return results

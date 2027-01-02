@@ -18,7 +18,7 @@ function newCode(): string {
   return code
 }
 
-const storeLabel = (env: Env, storeId: string) => env.DB.prepare("SELECT name || ' ' || branch AS label FROM stores WHERE store_id = ?").bind(storeId).first<string>('label')
+const storeLabel = (env: Env, storeId: string) => env.DB.prepare("SELECT trim(name || ' ' || branch) AS label FROM stores WHERE store_id = ?").bind(storeId).first<string>('label')
 
 export const createShare: WorkerHandler = async ({ env, body, now }) => {
   const { storeId, lines } = body as { storeId: string; lines: Selection[] }

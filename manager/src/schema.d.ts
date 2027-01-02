@@ -1778,6 +1778,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stores/{storeId}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 매장 정보 */
+        get: operations["getStoreProfile"];
+        /**
+         * 매장 정보 고치기
+         * @description 모든 칸을 보낸다. 빈 글은 null 로 저장한다. 본문의 revision 은 보지 않고 If-Match 를 본다. 영수증과 getCatalog 의 매장 이름이 바로 바뀐다. 이미 메뉴판을 받은 화면은 메뉴판을 새로 받을 때 바뀐다. 위도와 경도는 함께 적거나 함께 비운다. 비우면 앱에서 이름으로만 찾을 수 있다.
+         */
+        put: operations["saveStoreProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/{storeId}/accepting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 매장이 지금 주문을 받는지
+         * @description 매장 전체의 답이라 DEVICE_PAUSED 는 나오지 않는다. 키오스크 하나를 멈춘 것은 listDevices 의 paused 에 있다.
+         */
+        get: operations["getAccepting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stores/{storeId}/settings": {
         parameters: {
             query?: never;
@@ -2881,6 +2922,20 @@ export interface components {
         };
         /** @description 하루에 여는 시간들. 한 칸이 [여는 시각, 닫는 시각]이다. 닫는 시각이 여는 시각보다 이르거나 같으면 다음 날까지 연다. ["18:00", "02:00"]은 저녁 6시부터 다음 날 새벽 2시, ["00:00", "00:00"]은 하루 내내다. 쉬는 시간이 있으면 두 칸으로 적는다 */
         OpenHours: string[][];
+        StoreProfile: {
+            name: string;
+            /** @description 지점이 하나뿐이면 빈 글 */
+            branch: string;
+            address: string | null;
+            addressDetail: string | null;
+            lat: number | null;
+            lng: number | null;
+            /** @description 손님이 매장에 거는 번호 */
+            phone: string | null;
+            /** @description 사업자등록번호. 000-00-00000 으로 돌려준다 */
+            businessNo: string;
+            revision: number;
+        };
         StoreSettings: {
             businessDayStart: string;
             /** @description 요일마다 여는 시간들. 없는 요일은 쉰다. 한국 시각(Asia/Seoul)이고 시간대를 고르는 칸은 없다 */
@@ -8915,6 +8970,138 @@ export interface operations {
                     "application/json": {
                         aliases: string[];
                     };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getStoreProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 부르는 곳과 버전. 예: kiosk/1.0.0, ios/1.2.0. 지원이 끝났으면 UPGRADE_REQUIRED */
+                "X-Client": components["parameters"]["Client"];
+            };
+            path: {
+                storeId: components["schemas"]["StoreId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 매장 정보 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "name": "모은커피",
+                     *       "branch": "시청점",
+                     *       "address": "서울 중구 세종대로 110",
+                     *       "addressDetail": "1층",
+                     *       "lat": 37.5665,
+                     *       "lng": 126.978,
+                     *       "phone": "02-123-4567",
+                     *       "businessNo": "000-00-00000",
+                     *       "revision": 3
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StoreProfile"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveStoreProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 요청마다 하나. 24시간 기억한다. 장바구니 명령은 actionId 와 같은 값을 쓴다 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description 읽었을 때의 버전. 새로 만들 때는 0 */
+                "If-Match": components["parameters"]["IfMatch"];
+                /** @description 부르는 곳과 버전. 예: kiosk/1.0.0, ios/1.2.0. 지원이 끝났으면 UPGRADE_REQUIRED */
+                "X-Client": components["parameters"]["Client"];
+            };
+            path: {
+                storeId: components["schemas"]["StoreId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "모은커피",
+                 *       "branch": "시청점",
+                 *       "address": "서울 중구 세종대로 110",
+                 *       "addressDetail": "1층",
+                 *       "lat": 37.5665,
+                 *       "lng": 126.978,
+                 *       "phone": "02-123-4567",
+                 *       "businessNo": "000-00-00000",
+                 *       "revision": 3
+                 *     }
+                 */
+                "application/json": components["schemas"]["StoreProfile"];
+            };
+        };
+        responses: {
+            /** @description 바꿨다 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "name": "모은커피",
+                     *       "branch": "시청점",
+                     *       "address": "서울 중구 세종대로 110",
+                     *       "addressDetail": "1층",
+                     *       "lat": 37.5665,
+                     *       "lng": 126.978,
+                     *       "phone": "02-123-4567",
+                     *       "businessNo": "000-00-00000",
+                     *       "revision": 4
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StoreProfile"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAccepting: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 부르는 곳과 버전. 예: kiosk/1.0.0, ios/1.2.0. 지원이 끝났으면 UPGRADE_REQUIRED */
+                "X-Client": components["parameters"]["Client"];
+            };
+            path: {
+                storeId: components["schemas"]["StoreId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 지금의 답 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "open": false,
+                     *       "reason": "OUT_OF_HOURS",
+                     *       "nextOpenAt": "2027-01-03T23:00:00.000Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Accepting"];
                 };
             };
             default: components["responses"]["Error"];
