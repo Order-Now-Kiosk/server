@@ -51,3 +51,23 @@ it('멈춘 매장은 닫힌 것으로 나온다', async () => {
   await owner.call('PUT', '/v1/stores/korean/settings', { ...s, paused: true }, ifMatch(s.revision))
   expect((await find(HERE)).find(x => x.storeId === 'korean')).toMatchObject({ open: false })
 })
+
+describe('매장이 많을 때', () => {
+  const put = (id: string, name: string, lat: number | null, lng: number | null) => env.DB.prepare(
+    `INSERT INTO stores (${COLUMNS.join()}) SELECT ${COLUMNS.map(c => ({ store_id: '?1', name: '?2', branch: "''", lat: '?3', lng: '?4' })[c] ?? c).join()} FROM stores WHERE store_id = 'coffee'`).bind(id, name, lat, lng)
+  let COLUMNS: string[] = []
+  const q = (s: string) => `q=${encodeURIComponent(s)}`
+  it('같은 이름이 200곳이 넘어도 가장 가까운 곳이 먼저 나온다', async () => {
+    COLUMNS = (await env.DB.prepare("SELECT name FROM pragma_table_info('stores')").all<{ name: string }>()).results.map(c => c.name)
+    await env.DB.batch([...Array.from({ length: 205 }, (_, i) => put(`chain-${i}`, '체인카페', i % 50 ? 35.1 : null, i % 50 ? 129 : null)), put('chain-near', '체인카페', 37.5665, 126.978)])
+    const stores = await find(`${q('체인카페')}&${HERE}`)
+    expect(stores).toHaveLength(50)
+    expect(stores[0]).toMatchObject({ storeId: 'chain-near', distanceM: 0 })
+  })
+  it('전각 띄어쓰기와 악센트 글자가 든 이름도 찾고, 날짜 변경선 너머도 가깝다', async () => {
+    await env.DB.batch([put('wide', '넓은\u3000찻집', 0, 179.999), put('accent', 'CAFÉ', null, null)])
+    expect(await ids(q('넓은찻집'))).toEqual(['wide'])
+    expect(await ids(q('cafÉ'))).toEqual(['accent'])
+    expect(await find('lat=0&lng=-179.999')).toMatchObject([{ storeId: 'wide', distanceM: 222 }])
+  })
+})
