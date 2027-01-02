@@ -4,10 +4,7 @@ import { create } from "zustand";
 import { QueryClient, useQuery, useMutation } from "@tanstack/react-query";
 
 export type Model = components["schemas"];
-export type SettingsData = Model["StoreSettings"] & {
-  pausedUntil?: string | null;
-  specialHours?: { date: string; hours: string[][] }[];
-};
+export type SettingsData = Model["StoreSettings"];
 export class RefundClosed extends Error {
   constructor() {
     super("영업일이 지나서 여기서는 환불할 수 없어요.");
