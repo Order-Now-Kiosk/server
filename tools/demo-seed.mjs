@@ -19,7 +19,7 @@ const SETTINGS = {
   paused: false,
   flags: { voice: false, handoff: false, camera: false, newLayout: false },
   preorderEnabled: false,
-  appPaymentEnabled: false,
+  appPaymentEnabled: true,
   cashEnabled: true,
 }
 

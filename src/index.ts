@@ -11,10 +11,12 @@ import { SOCKET_HEADER, type SocketRequest } from './hub/store-hub'
 import { contract, type Operation } from './lib/contract'
 import { ApiError, errorBody, fail, httpStatus, invalid } from './lib/errors'
 import { newId, stableJson } from './lib/ids'
+import { MOCK_CARD_PAGE } from './providers/mock-cards'
 import { apiDocs } from './worker/docs'
 import docsPage from './worker/docs.html'
 import { guide } from './worker/guide'
 import type { Answer, WorkerHandler } from './worker/handler'
+import { cardFor, deleteCard, getCardRegistration, listCards, startCardRegistration } from './worker/cards'
 import { addStaff, checkPin, commandDevice, createDeviceCode, issueDeviceToken, listDevices, listStaff, registerDevice, revokeDevice, unlockStaff, updateDevice, updateStaff } from './worker/devices'
 import { keepRefs, locate } from './worker/app-refs'
 import { hubOf } from './worker/hub'
@@ -32,7 +34,7 @@ export { StoreHub } from './hub/store-hub'
 
 /** StoreHub 를 거치지 않는 API. 이름은 openapi.yaml 의 operationId */
 const workerHandlers: Record<string, WorkerHandler> = {
-  startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe,
+  startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, listCards, startCardRegistration, getCardRegistration, deleteCard,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff, addStaff, updateStaff,
   findStores, getSettings, saveSettings, getCatalog, getLayout,
   getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, publishCatalog,
@@ -103,6 +105,9 @@ app.get('/manager/*', c => {
 
 app.get('/ordernow.json', c => (isOn(c.env.DEMO) ? c.json(guide, 200, { 'cache-control': 'no-store' }) : errorAnswer(c, new ApiError('NOT_FOUND'))))
 
+/* 모의 카드 등록에서 결제사 화면 대신 여는 곳 */
+app.get('/mock/card', c => (isOn(c.env.MOCK_PAYMENT) ? c.html(MOCK_CARD_PAGE) : errorAnswer(c, new ApiError('NOT_FOUND'))))
+
 /* API 문서 화면. 체험용 번호로 토큰을 받으므로 운영에서는 없는 주소다 */
 const ready = new Set([...Object.keys(workerHandlers), ...Object.keys(hubHandlers), 'openEvents'])
 app.get('/docs', c => (isOn(c.env.DEMO) ? c.html(docsPage) : errorAnswer(c, new ApiError('NOT_FOUND'))))
@@ -130,7 +135,8 @@ async function answer(c: Ctx, op: Operation): Promise<Response> {
     const { pin, ...rest } = (body ?? {}) as { pin?: string }
     if (pin !== undefined) await checkPin(env, storeId, actor!.id, pin, now)
     const idempotency = key === null ? null : { key, mark }
-    const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: app?.actor ?? actor!, client, params, query, body: pin === undefined ? body : rest, idempotency })
+    const card = app && op.id === 'startPayment' ? await cardFor(env, actor!.id, (body as { paymentMethodId?: string }).paymentMethodId) : null
+    const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: app?.actor ?? actor!, client, params, query, body: pin === undefined ? body : rest, card, idempotency })
     if ('error' in reply) return fail(reply.error, reply.extra)
     if (app) await keepRefs(env, app.actor, op.id, storeId, reply, now)
     result = reply

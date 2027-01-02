@@ -97,7 +97,7 @@ CREATE TABLE order_lines (
 CREATE TABLE payment_attempts (
   attempt_id      TEXT PRIMARY KEY,
   order_id        TEXT NOT NULL,
-  method          TEXT NOT NULL,             -- TERMINAL_CARD, CASH
+  method          TEXT NOT NULL,             -- TERMINAL_CARD, APP_CARD, CASH
   status          TEXT NOT NULL,
   revision        INTEGER NOT NULL,
   amount_won      INTEGER NOT NULL CHECK (amount_won > 0),

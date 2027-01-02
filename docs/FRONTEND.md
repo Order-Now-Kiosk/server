@@ -106,18 +106,21 @@
 
 ## 휴대폰 앱
 
-되는 것: startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, getCatalog, getStock, startSession, endSession, getCart, changeCart, createOrder, getOrder, cancelUnpaidOrder
+되는 것: startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, getCatalog, getStock, startSession, endSession, getCart, changeCart, createOrder, getOrder, cancelUnpaidOrder, startPayment, getPayment, getReceipt, listCards, startCardRegistration, getCardRegistration, deleteCard
 
 - `POST /v1/auth/guest`에 앱이 만든 `installationId`를 보냅니다. 같은 값으로 다시 부르면 같은 비회원의 새 토큰을 줍니다. 이 값을 아는 사람은 그 비회원이 될 수 있으니 로그나 화면에 남기지 마세요.
 - 로그인(`/v1/auth/phone/verify`)할 때 비회원 토큰을 `Authorization`에 함께 보내면 이력이 회원으로 옮겨지고, 비회원의 토큰은 모두 끝납니다. 비회원 토큰이 끝났으면 `UNAUTHENTICATED`이니 새로 받아 다시 보냅니다. 문자 번호는 그대로 쓸 수 있습니다.
 - 매장을 고르면 `channel: APP`으로 `startSession`을 부릅니다. 손님이 지금 매장에 있다고 답했으면 `atStore: true`를 꼭 보냅니다. 없으면 매장 밖으로 보고, 주문을 만들 때 `PREORDER_UNAVAILABLE`입니다. 담는 것은 됩니다.
 - 로그인하면 비회원일 때 담은 장바구니를 회원 토큰으로 그대로 이어서 씁니다.
 - 세션은 30분 동안 담거나 고치지 않으면 끝나고 `SESSION_EXPIRED`입니다.
+- 카드 등록은 진짜 결제사가 아닙니다. `registrationUrl`은 안내 화면이고, 3초 뒤 체험카드가 등록됩니다. 더미처럼 두 번째 카드는 늘 거절되는 카드입니다(`0002`, `declineCode: LIMIT`).
+- 앱 결제는 회원이 등록한 카드(`APP_CARD`)로만 됩니다. 바로 `PROCESSING`이 되고 4초 뒤 승인되거나 거절됩니다. 거절되면 같은 주문을 다른 카드로 다시 낼 수 있습니다. 비회원은 앱에서 낼 수 없습니다.
+- 점주가 매장 설정에서 앱 결제(`appPaymentEnabled`)를 꺼 두었으면 `capabilities.appPayment`가 `false`입니다.
 
 ## 더미와 다른 점
 
-- 말로 주문, 휴대폰 이어서 주문, 새 배치, 앱 결제는 꺼 두었습니다. `capabilities`가 `false`라서 화면에서 단추가 사라집니다.
-- 휴대폰 앱은 담기와 주문 만들기까지 됩니다. 카드 등록과 앱 결제가 아직 없어 `startPayment`는 `PAYMENT_METHOD_UNAVAILABLE`입니다. 앱이 듣는 알림(`/v1/me/events`)도 아직 없습니다.
+- 말로 주문, 휴대폰 이어서 주문, 새 배치는 꺼 두었습니다. `capabilities`가 `false`라서 화면에서 단추가 사라집니다.
+- 앱이 듣는 알림(`/v1/me/events`)이 아직 없습니다. 결제 결과와 주문 상태는 `getPayment`와 `getOrder`로 2초마다 봅니다.
 - `/__dummy/*` 조작 주소가 없습니다.
 - 체험 매장의 메뉴 사진은 더미 서버의 것을 가리킵니다. 매장 관리 웹에서 올린 사진은 이 서버에서 나갑니다.
 
