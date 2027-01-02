@@ -228,6 +228,29 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await expect(banners.last()).toContainText("오늘의 추천");
   await p.getByRole("button", { name: "배너 지우기" }).last().click();
   await expect(banners).toHaveCount(n);
+  await click("추천 메뉴 추가");
+  const cards = screen.locator(".pick .card");
+  await expect(cards).toHaveCount(3);
+  await click("추천 영역 삭제");
+  await expect(cards).toHaveCount(0);
+  await click("추천 메뉴 추가");
+  await p
+    .getByRole("combobox", { name: "직접 고르기" })
+    .selectOption({ index: 1 });
+  await expect(cards).toHaveCount(1);
+  const more = p.getByRole("combobox", { name: "추천에 더하기" });
+  await more.selectOption({ index: 1 });
+  await more.selectOption({ index: 1 });
+  await expect(more).toHaveCount(0);
+  const names = await cards.locator("span b").allTextContents();
+  await click("추천 2 위로");
+  await expect(cards.nth(0)).toContainText(names[1]);
+  await click("추천 3 빼기");
+  await expect(cards).toHaveCount(2);
+  await mode.selectOption("2");
+  await expect(cards).toHaveCount(0);
+  await mode.selectOption("1");
+  await screen.screenshot({ path: ".local/picks.png" });
   await click("안내 문구 추가");
   await p.getByLabel("문구", { exact: true }).last().fill("테스트 안내");
   await click("초안 저장");
@@ -236,6 +259,9 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await expect(p.getByText("서버에 반영했어요.")).toBeVisible();
   await click("대기 화면");
   await expect(poster).toHaveValue("따뜻한 커피");
+  await click("메뉴 화면");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText(names[1]);
   await go("매장 설정");
   await p.getByLabel("음식 받는 곳").fill("1번 창구");
   await click("저장하기");
