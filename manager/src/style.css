@@ -636,3 +636,17 @@ input[aria-invalid="true"] {
 .notice-line input {
   width: 100%;
 }
+
+.refund-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.refund-confirm input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  flex: none;
+  accent-color: var(--blue);
+}

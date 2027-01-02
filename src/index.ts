@@ -29,6 +29,7 @@ import { listMyOrders } from './worker/my-orders'
 import { once } from './worker/once'
 import { finishPhotoUpload, getPhoto, receiveFile, sendFile, startPhotoUpload } from './worker/photos'
 import { getSettings, saveSettings } from './worker/settings'
+import { findStores } from './worker/stores'
 
 export { StoreHub } from './hub/store-hub'
 
@@ -36,7 +37,7 @@ export { StoreHub } from './hub/store-hub'
 const workerHandlers: Record<string, WorkerHandler> = {
   startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff, addStaff, updateStaff,
-  getSettings, saveSettings, getCatalog, getLayout,
+  findStores, getSettings, saveSettings, getCatalog, getLayout,
   getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, publishCatalog,
   getLayoutDraft, saveLayoutDraft, publishLayout, listLayouts, restoreLayout,
   startPhotoUpload, finishPhotoUpload, getPhoto,

@@ -37,6 +37,8 @@ function decide(s: StoreSettings, device: { paused: boolean } | undefined, now: 
   if (device?.paused) return no('DEVICE_PAUSED')
   return { open: true, reason: null, nextOpenAt: null }
 }
+/** 매장 설정만 보고 답한다. StoreHub 밖에서 여러 매장을 한꺼번에 볼 때 쓴다 */
+export const acceptingOf = (settings: StoreSettings, now: number): Accepting => decide(settings, undefined, now)
 /** device 를 주면 그 키오스크가 받는지까지 본다 */
 export const accepting = (x: HubContext, device?: { paused: boolean }): Accepting => decide(x.store.settings, device, x.now)
 
