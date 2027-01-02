@@ -14,6 +14,7 @@ function useWorkspace() {
     lat: "",
     lng: "",
   });
+  const [sampleKey, setSampleKey] = useState("");
   const [seen, setSeen] = useState<string[]>([]);
   const [restored, setRestored] = useState<Record<string, string>>({});
   const [ended, setEnded] = useState<string[]>([]);
@@ -45,6 +46,8 @@ function useWorkspace() {
   return {
     profile,
     setProfile,
+    sampleKey,
+    setSampleKey,
     seen,
     setSeen,
     restored,

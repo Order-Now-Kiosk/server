@@ -1113,3 +1113,38 @@ button.staff-remove {
     gap: 5px;
   }
 }
+
+.alias-editor > input {
+  width: 100%;
+  margin-top: 6px;
+}
+.alias-editor .ai-open {
+  color: var(--blue);
+  background: var(--pale);
+  min-height: 40px;
+  padding: 8px 12px;
+}
+.ai-examples,
+.ai-key-status {
+  padding: 14px;
+  border-radius: 12px;
+  background: #f4f6fc;
+  margin-top: 8px;
+}
+.ai-examples .actions {
+  margin-top: 8px;
+}
+.ai-examples button {
+  background: white;
+  color: var(--blue);
+  border: 1px solid #d6ddff;
+}
+.ai-key-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ai-key-status span {
+  color: var(--muted);
+}

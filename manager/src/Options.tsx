@@ -205,6 +205,9 @@ function Editor({
               />
             </label>
             <Aliases
+              name={o.name}
+              easy={o.easyName}
+              option
               text={text(o)}
               change={(value) => write({ ...texts, [o.optionId]: value })}
               result={checks[i]}
