@@ -1,7 +1,7 @@
 // 환불과 확인이 필요한 결제. 한 번 받은 돈은 한 번만 돌려준다
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Order, PaymentAttempt, PaymentConflict, Refund } from '../src/generated/schema'
-import { accept, approval, Caller, DeviceCaller, kiosk, member, move, ordered, paid, pass, pay, query, report, staff, tablet } from './lib/world'
+import type { Order, PaymentAttempt, PaymentConflict, Refund, StoreSettings } from '../src/generated/schema'
+import { accept, approval, Caller, DeviceCaller, ifMatch, kiosk, member, move, ordered, paid, pass, pay, query, report, staff, tablet } from './lib/world'
 
 const SECOND = 1000, MINUTE = 60 * SECOND, PIN = '000000'
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
@@ -102,6 +102,19 @@ describe('환불', () => {
     await manager.fails('REFUND_CLOSED', 'POST', `/v1/orders/${late.order.orderId}/refunds`, body(late.order))
     expect((await read(manager, late.order)).status).toBe('PICKED_UP')
     expect(await refund(manager, failed.order)).toMatchObject({ status: 'PENDING' })
+  })
+
+  it('영업일이 바뀌는 시각을 늦춰도 방금 건넨 주문은 돌려준다', async () => {
+    at('2027-04-02T05:30:00')
+    const t = await tablet(), manager = await member('MANAGER'), owner = await member(), { order } = await paid(await kiosk())
+    const done = await move(manager, await move(manager, await accept(t, order), 'READY'), 'PICKED_UP')
+    const begin = async (businessDayStart: string) => {
+      const s = await owner.call<StoreSettings>('GET', '/v1/stores/coffee/settings')
+      await owner.call('PUT', '/v1/stores/coffee/settings', { ...s, businessDayStart }, ifMatch(s.revision))
+    }
+    await begin('06:00')
+    expect(await refund(manager, done)).toMatchObject({ status: 'PENDING' })
+    await begin('05:00')
   })
 
   it('아직 건네지 않은 주문은 영업일이 지나도 돌려준다', async () => {

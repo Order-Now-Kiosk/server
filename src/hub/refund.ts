@@ -59,7 +59,8 @@ export const refundHandlers = {
     /* 하고 있거나 끝난 환불이 있으면 또 하지 않는다. 데이터베이스(one_refund_per_attempt)도 막는다 */
     if (x.sql.one("SELECT 1 FROM refunds WHERE attempt_id = ? AND conflict_id IS NULL AND status <> 'FAILED'", a.attempt_id)) fail('REFUND_IN_PROGRESS')
     if (a.status !== 'SUCCEEDED' || !REFUNDABLE.includes(o.status)) fail('ORDER_STATE', { currentRevision: o.revision })
-    if (o.status === 'PICKED_UP' && o.business_date !== x.businessDate) fail('REFUND_CLOSED')
+    /* 영업일이 바뀌는 시각을 늦추면 오늘 주문의 영업일이 지금보다 뒤일 수 있다. 그것은 지난 것이 아니다 */
+    if (o.status === 'PICKED_UP' && o.business_date < x.businessDate) fail('REFUND_CLOSED')
     if (b.amountWon !== a.amount_won) invalid('amountWon', '전액만 돌려줄 수 있어요')
 
     /* 앞선 환불이 거절돼 다시 하는 것이면 주문은 이미 취소돼 있다. 취소를 또 알리지 않는다 */
