@@ -9,6 +9,8 @@ export interface Env {
   TOKEN_SECRET: string
   /** PIN 을 바꿔 적을 때 섞는 비밀 값 */
   PIN_SECRET: string
+  /** 매장이 넣은 바깥 서비스의 키를 잠그는 비밀 값 */
+  KEYS_SECRET: string
   /** on 이면 체험용: 안내 파일(/ordernow.json)을 주고 체험용 등록 번호를 받는다 */
   DEMO: string
   /** on 이면 직원 화면이 없어도 서버가 접수, 나왔어요, 현금 받기를 대신한다 */

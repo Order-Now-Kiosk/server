@@ -87,6 +87,7 @@ npx wrangler d1 create ordernow-dev                  # 나온 database_id 를 wr
 npm run db:migrate:dev
 npx wrangler secret put TOKEN_SECRET --env dev       # 아무도 모르는 긴 글자
 npx wrangler secret put PIN_SECRET --env dev         # .dev.vars 의 PIN_SECRET 과 같은 값 (체험 PIN 을 그 값으로 바꿔 적기 때문)
+npx wrangler secret put KEYS_SECRET --env dev        # 아무도 모르는 긴 글자. 바꾸면 매장이 AI 키를 다시 넣어야 한다
 npm run db:seed:dev
 npm run deploy:dev
 ```

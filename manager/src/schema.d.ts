@@ -1734,6 +1734,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stores/{storeId}/ai-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI 키를 넣었는지 보기
+         * @description 키는 돌려주지 않는다. 끝 네 자리만 준다.
+         */
+        get: operations["getAiKey"];
+        /**
+         * AI 키 넣기·지우기
+         * @description 매장이 쓸 OpenAI 키를 넣는다. null 이면 지운다. 서버가 그 키로 한 번 불러 보고 되면 저장한다. 안 되면 저장하지 않고 INVALID_REQUEST 와 errors[] 에 field key 와 까닭을 적는다. OpenAI 가 답하지 않으면 PROVIDER_ERROR 다. 쓴 만큼의 돈은 그 키의 주인이 낸다.
+         */
+        put: operations["saveAiKey"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/{storeId}/aliases/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 말로 부르는 다른 이름을 AI 로 짓기
+         * @description 메뉴나 선택지의 이름으로 손님이 말로 부를 만한 이름을 여러 개 짓는다. 저장하지 않는다. 점장이 고른 것을 saveItem 이나 saveOptionGroup 으로 저장한다. 아직 저장하지 않은 메뉴도 된다. 넣을 수 없는 이름, 이미 있는 이름, 다른 메뉴나 선택지와 헷갈리는 이름은 빼고 준다. 마땅한 것이 없으면 빈 목록이다. 매장이 넣은 키로 OpenAI 의 gpt-6-luna 를 부르고, 이름과 종류만 보낸다.
+         */
+        post: operations["suggestAliases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stores/{storeId}/settings": {
         parameters: {
             query?: never;
@@ -2813,6 +2857,13 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             updatedByName: string | null;
+        };
+        AiKey: {
+            registered: boolean;
+            /** @description 키의 끝 네 자리 */
+            last4: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
         };
         EasyLabel: {
             /** @description item:latte, category:latte, option:size:l */
@@ -8725,6 +8776,145 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Photo"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 부르는 곳과 버전. 예: kiosk/1.0.0, ios/1.2.0. 지원이 끝났으면 UPGRADE_REQUIRED */
+                "X-Client": components["parameters"]["Client"];
+            };
+            path: {
+                storeId: components["schemas"]["StoreId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 키의 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "registered": true,
+                     *       "last4": "x7Qa",
+                     *       "updatedAt": "2027-01-03T02:10:00.000Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AiKey"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveAiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 요청마다 하나. 24시간 기억한다. 장바구니 명령은 actionId 와 같은 값을 쓴다 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description 부르는 곳과 버전. 예: kiosk/1.0.0, ios/1.2.0. 지원이 끝났으면 UPGRADE_REQUIRED */
+                "X-Client": components["parameters"]["Client"];
+            };
+            path: {
+                storeId: components["schemas"]["StoreId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "key": null
+                 *     }
+                 */
+                "application/json": {
+                    key: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 저장했다 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "registered": false,
+                     *       "last4": null,
+                     *       "updatedAt": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AiKey"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    suggestAliases: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 요청마다 하나. 24시간 기억한다. 장바구니 명령은 actionId 와 같은 값을 쓴다 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description 부르는 곳과 버전. 예: kiosk/1.0.0, ios/1.2.0. 지원이 끝났으면 UPGRADE_REQUIRED */
+                "X-Client": components["parameters"]["Client"];
+            };
+            path: {
+                storeId: components["schemas"]["StoreId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "아이스 아메리카노",
+                 *       "aliases": []
+                 *     }
+                 */
+                "application/json": {
+                    name: string;
+                    easyName?: string;
+                    /** @description 화면에 지금 있는 이름. 이것은 빼고 짓는다 */
+                    aliases?: string[];
+                    /** @description 이미 있는 메뉴면 적는다. 자기 이름과 겹친다고 보지 않게 한다 */
+                    itemId?: string;
+                    /** @description 선택지의 이름을 지을 때 적는다. 없으면 메뉴다 */
+                    groupId?: string;
+                    /** @description 이미 있는 선택지면 적는다 */
+                    optionId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 지은 이름. 많이 쓰는 것부터 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "aliases": [
+                     *         "아아",
+                     *         "아이스 아메",
+                     *         "차가운 아메리카노"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        aliases: string[];
+                    };
                 };
             };
             default: components["responses"]["Error"];

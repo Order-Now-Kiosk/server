@@ -13,6 +13,7 @@ import { contract, type Operation } from './lib/contract'
 import { ApiError, errorBody, fail, httpStatus, invalid } from './lib/errors'
 import { newId, stableJson } from './lib/ids'
 import { MOCK_CARD_PAGE } from './providers/mock-cards'
+import { getAiKey, saveAiKey } from './worker/ai-key'
 import { apiDocs } from './worker/docs'
 import docsPage from './worker/docs.html'
 import { guide } from './worker/guide'
@@ -35,6 +36,7 @@ import { finishPhotoUpload, getPhoto, receiveFile, sendFile, startPhotoUpload } 
 import { getSettings, saveSettings } from './worker/settings'
 import { createShare, getShare } from './worker/shares'
 import { findStores } from './worker/stores'
+import { suggestAliases } from './worker/suggest-aliases'
 
 export { StoreHub } from './hub/store-hub'
 
@@ -43,7 +45,7 @@ const workerHandlers: Record<string, WorkerHandler> = {
   startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, deleteMe, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders, createShare, getShare,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff, addStaff, updateStaff,
   findStores, getSettings, saveSettings, getCatalog, getLayout,
-  getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, importItems, publishCatalog, listEasyNames, saveEasyName,
+  getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, importItems, publishCatalog, listEasyNames, saveEasyName, getAiKey, saveAiKey, suggestAliases,
   getLayoutDraft, saveLayoutDraft, publishLayout, listLayouts, restoreLayout,
   startPhotoUpload, finishPhotoUpload, getPhoto,
 }

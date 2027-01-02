@@ -2,6 +2,7 @@
 # .dev.vars 는 깃에 올리지 않는다.
 TOKEN_SECRET=임의의_긴_글자
 PIN_SECRET=임의의_긴_글자
+KEYS_SECRET=임의의_긴_글자
 DEMO=on
 MOCK_STAFF=on
 MOCK_PAYMENT=on

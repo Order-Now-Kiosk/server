@@ -1,6 +1,6 @@
 # 계약 변경안 (2027-01-02)
 
-세 가지 모두 이 저장소의 사본(`contracts/`)과 서버에 들어갔습니다. `dummy-api`와 PRD 저장소의 계약 원본에도 똑같이 옮겨야 합니다.
+아래 세 가지는 이 저장소의 사본(`contracts/`)과 서버에 들어갔습니다. `dummy-api`와 PRD 저장소의 계약 원본에도 똑같이 옮겨야 합니다.
 새 주소는 없습니다. 있던 API 세 개(`refundOrder`, `getSettings`, `saveSettings`)의 규칙과 칸만 늘어납니다.
 
 | | 바뀌는 것 | 고칠 화면 |
@@ -114,3 +114,11 @@ specialHours:
 - 환불: 건넨 직후, 영업일이 끝나기 1초 전과 끝난 때, 자정을 넘긴 주문, 두 번 누르기, 카드와 현금, 하루 정리 금액
 - 다시 열기: 그 시각의 알림, 영업시간 밖, 쉬는 날, 먼저 직접 켰을 때, 시각을 바꿨을 때
 - 날짜별 시간: 쉬는 요일, 새벽 영업, 쉬는 날과 겹침, 옛 웹이 새 칸 없이 저장
+
+# 계약 변경안 (2027-01-03)
+
+AI로 ‘말로 부르는 다른 이름’ 짓기입니다. **새 주소 세 개, 새 모양 하나, 새 오류 하나**입니다. 있던 API는 바뀌지 않습니다. 고칠 화면은 매장 관리 웹뿐입니다.
+
+- `getAiKey`, `saveAiKey` (`/v1/stores/{storeId}/ai-key`), `suggestAliases` (`/v1/stores/{storeId}/aliases/suggest`), `AiKey`: 이 저장소의 `contracts/openapi.yaml`에 있는 그대로 옮깁니다.
+- `AI_KEY_REQUIRED`(409): `contracts/errors.json`에 있는 그대로 옮깁니다.
+- 쓰는 법은 [MANAGER.md](MANAGER.md)의 ‘AI로 다른 이름 짓기’에 있습니다.

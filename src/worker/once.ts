@@ -10,7 +10,8 @@ type Saved = Answer | { error: ErrorCode; extra: ErrorExtra }
 
 /** 이만큼 지나도 답이 없으면 하다가 멈춘 것으로 보고 다시 한다 */
 const GIVE_UP_MS = 30 * SECOND
-const WAIT_TRIES = 20, WAIT_MS = 250
+/** 먼저 온 것이 끝나기를 25초까지 기다린다. AI 를 부르는 일은 20초까지 걸린다. 처음에는 자주, 나중에는 가끔 본다 */
+const WAITS = [...Array<number>(12).fill(250), ...Array<number>(22).fill(SECOND)]
 
 export async function once(env: Env, { actorId, op, key, mark }: RequestKey, now: number, work: () => Promise<Answer>): Promise<Answer> {
   const where = 'actor_id = ?1 AND op = ?2 AND key = ?3'
@@ -23,7 +24,7 @@ export async function once(env: Env, { actorId, op, key, mark }: RequestKey, now
     ).bind(actorId, op, key, mark, now, now - GIVE_UP_MS),
   ])
   if (!claimed!.meta.changes) {
-    for (let i = 0; i < WAIT_TRIES; i++) {
+    for (const wait of WAITS) {
       const old = await env.DB.prepare(`SELECT mark, reply FROM write_receipts WHERE ${where}`).bind(actorId, op, key).first<{ mark: string; reply: string | null }>()
       if (!old) break
       if (old.mark !== mark) fail('KEY_REUSED')
@@ -31,7 +32,7 @@ export async function once(env: Env, { actorId, op, key, mark }: RequestKey, now
         const saved = JSON.parse(old.reply) as Saved
         return 'error' in saved ? fail(saved.error, saved.extra) : saved
       }
-      await new Promise(done => setTimeout(done, WAIT_MS))
+      await new Promise(done => setTimeout(done, wait))
     }
     return fail('INTERNAL')
   }

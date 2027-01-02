@@ -7,6 +7,6 @@ if (existsSync(file)) {
   console.log('.dev.vars 가 이미 있어서 그대로 둡니다.')
 } else {
   const secret = () => randomBytes(32).toString('base64url')
-  writeFileSync(file, `# 내 컴퓨터에서만 쓰는 비밀 값. 깃에 올리지 않습니다.\nTOKEN_SECRET=${secret()}\nPIN_SECRET=${secret()}\nDEMO=on\nMOCK_STAFF=on\nMOCK_PAYMENT=on\n`)
+  writeFileSync(file, `# 내 컴퓨터에서만 쓰는 비밀 값. 깃에 올리지 않습니다.\nTOKEN_SECRET=${secret()}\nPIN_SECRET=${secret()}\nKEYS_SECRET=${secret()}\nDEMO=on\nMOCK_STAFF=on\nMOCK_PAYMENT=on\n`)
   console.log('.dev.vars 를 만들었습니다.')
 }

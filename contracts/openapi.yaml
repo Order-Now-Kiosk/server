@@ -3708,6 +3708,97 @@ paths:
               schema: {"$ref": "#/components/schemas/Photo"}
               example: {"photoId": "pho_01KDT4QZ8M0000000000000001", "status": "READY", "url400": "https://img.ordernow.example/…/400.webp", "url1200": "https://img.ordernow.example/…/1200.webp", "cupHeightMm": 128, "rejectReason": null}
         default: {"$ref": "#/components/responses/Error"}
+  "/v1/stores/{storeId}/ai-key":
+    get:
+      tags: ["편집기"]
+      operationId: getAiKey
+      summary: AI 키를 넣었는지 보기
+      description: 키는 돌려주지 않는다. 끝 네 자리만 준다.
+      x-roles: ["MANAGER"]
+      x-req: ["PR-15"]
+      x-errors: ["UNAUTHENTICATED", "FORBIDDEN"]
+      parameters:
+        - {"name": "storeId", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/StoreId"}}
+        - {"$ref": "#/components/parameters/Client"}
+      responses:
+        "200":
+          description: 키의 상태
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/AiKey"}
+              example: {"registered": true, "last4": "x7Qa", "updatedAt": "2027-01-03T02:10:00.000Z"}
+        default: {"$ref": "#/components/responses/Error"}
+    put:
+      tags: ["편집기"]
+      operationId: saveAiKey
+      summary: AI 키 넣기·지우기
+      description: "매장이 쓸 OpenAI 키를 넣는다. null 이면 지운다. 서버가 그 키로 한 번 불러 보고 되면 저장한다. 안 되면 저장하지 않고 INVALID_REQUEST 와 errors[] 에 field key 와 까닭을 적는다. OpenAI 가 답하지 않으면 PROVIDER_ERROR 다. 쓴 만큼의 돈은 그 키의 주인이 낸다."
+      x-roles: ["OWNER"]
+      x-req: ["PR-15"]
+      x-errors: ["RATE_LIMITED", "PROVIDER_ERROR", "KEY_REUSED", "UNAUTHENTICATED", "FORBIDDEN", "INVALID_REQUEST"]
+      parameters:
+        - {"name": "storeId", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/StoreId"}}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+        - {"$ref": "#/components/parameters/Client"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: ["key"]
+              properties: {"key": {"type": ["string", "null"], "minLength": 20, "maxLength": 300, "pattern": "^[A-Za-z0-9_-]+$"}}
+            example: {"key": null}
+      responses:
+        "200":
+          description: 저장했다
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/AiKey"}
+              example: {"registered": false, "last4": null, "updatedAt": null}
+        default: {"$ref": "#/components/responses/Error"}
+  "/v1/stores/{storeId}/aliases/suggest":
+    post:
+      tags: ["편집기"]
+      operationId: suggestAliases
+      summary: 말로 부르는 다른 이름을 AI 로 짓기
+      description: "메뉴나 선택지의 이름으로 손님이 말로 부를 만한 이름을 여러 개 짓는다. 저장하지 않는다. 점장이 고른 것을 saveItem 이나 saveOptionGroup 으로 저장한다. 아직 저장하지 않은 메뉴도 된다. 넣을 수 없는 이름, 이미 있는 이름, 다른 메뉴나 선택지와 헷갈리는 이름은 빼고 준다. 마땅한 것이 없으면 빈 목록이다. 매장이 넣은 키로 OpenAI 의 gpt-6-luna 를 부르고, 이름과 종류만 보낸다."
+      x-roles: ["MANAGER"]
+      x-req: ["PR-15"]
+      x-errors: ["AI_KEY_REQUIRED", "RATE_LIMITED", "PROVIDER_ERROR", "KEY_REUSED", "UNAUTHENTICATED", "FORBIDDEN", "INVALID_REQUEST"]
+      parameters:
+        - {"name": "storeId", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/StoreId"}}
+        - {"$ref": "#/components/parameters/IdempotencyKey"}
+        - {"$ref": "#/components/parameters/Client"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: ["name"]
+              properties:
+                name: {"type": "string", "minLength": 1, "maxLength": 60}
+                easyName: {"type": "string", "maxLength": 60}
+                aliases: {"type": "array", "items": {"type": "string", "maxLength": 16}, "maxItems": 10, "description": "화면에 지금 있는 이름. 이것은 빼고 짓는다"}
+                itemId: {"type": "string", "maxLength": 64, "description": "이미 있는 메뉴면 적는다. 자기 이름과 겹친다고 보지 않게 한다"}
+                groupId: {"type": "string", "maxLength": 64, "description": "선택지의 이름을 지을 때 적는다. 없으면 메뉴다"}
+                optionId: {"type": "string", "maxLength": 64, "description": "이미 있는 선택지면 적는다"}
+            example: {"name": "아이스 아메리카노", "aliases": []}
+      responses:
+        "200":
+          description: 지은 이름. 많이 쓰는 것부터
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: ["aliases"]
+                properties: {"aliases": {"type": "array", "items": {"type": "string", "maxLength": 16}, "maxItems": 10}}
+              example: {"aliases": ["아아", "아이스 아메", "차가운 아메리카노"]}
+        default: {"$ref": "#/components/responses/Error"}
   "/v1/stores/{storeId}/settings":
     get:
       tags: ["편집기"]
@@ -4769,6 +4860,14 @@ components:
             properties: {"field": {"type": "string"}, "code": {"type": "string"}, "message": {"type": "string"}}
         updatedAt: {"type": "string", "format": "date-time"}
         updatedByName: {"type": ["string", "null"]}
+    AiKey:
+      type: object
+      additionalProperties: false
+      required: ["registered", "last4", "updatedAt"]
+      properties:
+        registered: {"type": "boolean"}
+        last4: {"type": ["string", "null"], "description": "키의 끝 네 자리"}
+        updatedAt: {"type": ["string", "null"], "format": "date-time"}
     EasyLabel:
       type: object
       additionalProperties: false
