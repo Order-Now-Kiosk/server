@@ -191,7 +191,14 @@ function EditItem({
             {conflict.name} 메뉴와 쉬운 이름이 겹쳐요.
           </small>
         )}
-        <Aliases text={aliases} change={changeAliases} result={checked} />
+        <Aliases
+          itemId={(saved ?? revision) ? value.itemId : undefined}
+          name={item.name}
+          easy={item.easyName}
+          text={aliases}
+          change={changeAliases}
+          result={checked}
+        />
         <label>
           가격 (원)
           <input

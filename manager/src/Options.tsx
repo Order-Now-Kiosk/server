@@ -205,6 +205,15 @@ function Editor({
               />
             </label>
             <Aliases
+              name={o.name}
+              easy={o.easyName}
+              groupId={g.groupId}
+              optionId={
+                row.revision &&
+                row.value.options.some((x) => x.optionId === o.optionId)
+                  ? o.optionId
+                  : undefined
+              }
               text={text(o)}
               change={(value) => write({ ...texts, [o.optionId]: value })}
               result={checks[i]}
