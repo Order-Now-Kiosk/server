@@ -1,3 +1,4 @@
+import { Dropdown } from "./Dropdown";
 import { posterIssue, backgroundIssue } from "./kiosk/poster";
 import { Menu as KioskMenu } from "./kiosk/view";
 import { screens, type Step } from "./kiosk/Checkout";
@@ -296,7 +297,7 @@ export function Menu() {
                   value={term}
                   onChange={(e) => search(e.target.value)}
                 />
-                <select
+                <Dropdown
                   aria-label="카테고리"
                   value={category}
                   onChange={(e) => filter(e.target.value)}
@@ -307,7 +308,7 @@ export function Menu() {
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </div>
               <button onClick={() => edit(newItem())}>메뉴 등록</button>
             </>
@@ -600,7 +601,7 @@ function Picks({
           <div className="pick-choice" key={index}>
             <label>
               추천 메뉴 {index + 1}
-              <select
+              <Dropdown
                 value={id}
                 onChange={(e) =>
                   set(ids.map((old, n) => (n === index ? e.target.value : old)))
@@ -620,7 +621,7 @@ function Picks({
                     {x.name} · {won(x.priceWon)}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             </label>
             <div className="actions">
               <button
@@ -650,7 +651,7 @@ function Picks({
       {ids.length < 3 && (
         <label>
           {ids.length ? "추천에 더하기" : "직접 고르기"}
-          <select value="" onChange={(e) => set([...ids, e.target.value])}>
+          <Dropdown value="" onChange={(e) => set([...ids, e.target.value])}>
             <option value="" disabled>
               메뉴 선택 ({ids.length}/3)
             </option>
@@ -661,7 +662,7 @@ function Picks({
                   {x.name} · {won(x.priceWon)}
                 </option>
               ))}
-          </select>
+          </Dropdown>
         </label>
       )}
       <div className="actions">
@@ -1032,7 +1033,7 @@ export function Editor() {
               </label>
               <label>
                 포스터 연결 메뉴
-                <select
+                <Dropdown
                   value={poster.itemId}
                   onChange={(e) =>
                     editPoster({ itemId: e.target.value, options: undefined })
@@ -1048,7 +1049,7 @@ export function Editor() {
                       {i.name} · {won(i.priceWon)}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
               <small>
                 연결 메뉴의 사진을 사용해요. 설명에 적은 가격은 자동으로 바뀌지
@@ -1068,7 +1069,7 @@ export function Editor() {
               </label>
               <label>
                 메뉴 배치
-                <select
+                <Dropdown
                   value={l.tpl}
                   onChange={(e) =>
                     change({ tpl: e.target.value as Layout["tpl"] })
@@ -1077,7 +1078,7 @@ export function Editor() {
                   <option value="top">위쪽 탭</option>
                   <option value="side">옆쪽 탭</option>
                   <option value="list">목록</option>
-                </select>
+                </Dropdown>
               </label>
               <DndContext
                 onDragEnd={({ active, over }) => {
@@ -1148,7 +1149,7 @@ export function Editor() {
                           <div className="grid2">
                             <label>
                               배너 크기
-                              <select
+                              <Dropdown
                                 value={b.size}
                                 onChange={(e) =>
                                   update(i, {
@@ -1159,7 +1160,7 @@ export function Editor() {
                               >
                                 <option value="m">기본</option>
                                 <option value="s">작게</option>
-                              </select>
+                              </Dropdown>
                             </label>
                             <label>
                               배너 배경색
@@ -1174,7 +1175,7 @@ export function Editor() {
                           </div>
                           <label>
                             연결 메뉴
-                            <select
+                            <Dropdown
                               value={b.itemId}
                               onChange={(e) =>
                                 update(i, {
@@ -1194,7 +1195,7 @@ export function Editor() {
                                   {x.name} · {won(x.priceWon)}
                                 </option>
                               ))}
-                            </select>
+                            </Dropdown>
                           </label>
                           <small>
                             연결 메뉴의 사진을 사용해요. 문구에 적은 가격은 직접

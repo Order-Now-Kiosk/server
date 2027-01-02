@@ -1,3 +1,4 @@
+import { choose } from "./choose";
 import { test, expect } from "@playwright/test";
 test("전액 환불, PIN 오류, 현금 반환과 처리 상태 확인", async ({ page: p }) => {
   test.setTimeout(60000);
@@ -104,7 +105,7 @@ test("전액 환불, PIN 오류, 현금 반환과 처리 상태 확인", async (
   const dialog = p.getByRole("dialog"),
     pin = dialog.getByLabel("직원 PIN");
   const check = dialog.getByRole("checkbox");
-  await dialog.getByLabel("환불 사유").selectOption("CUSTOMER_REQUEST");
+  await choose(dialog.getByLabel("환불 사유"), "CUSTOMER_REQUEST");
   await pin.fill("123456");
   await click("4,500원 전액 환불 요청");
   expect(calls).toBe(0);
@@ -133,7 +134,7 @@ test("전액 환불, PIN 오류, 현금 반환과 처리 상태 확인", async (
   o.payment.method = "TERMINAL_CARD";
   o.refund!.status = "FAILED";
   await click("주문 상세");
-  await dialog.getByLabel("환불 사유").selectOption("CUSTOMER_REQUEST");
+  await choose(dialog.getByLabel("환불 사유"), "CUSTOMER_REQUEST");
   await pin.fill("654321");
   await check.check();
   await click("4,500원 환불 재요청");
@@ -146,9 +147,10 @@ test("전액 환불, PIN 오류, 현금 반환과 처리 상태 확인", async (
   o.status = "ACCEPTED";
   o.revision++;
   await click("주문 상세");
-  await dialog.getByLabel("환불 사유").selectOption("CUSTOMER_REQUEST");
+  await choose(dialog.getByLabel("환불 사유"), "CUSTOMER_REQUEST");
   await pin.fill("654321");
   await check.check();
+  o.createdAt = "2020-01-01T00:00:00Z";
   o.status = "PICKED_UP";
   o.revision++;
   await click("4,500원 전액 환불 요청");
@@ -156,10 +158,10 @@ test("전액 환불, PIN 오류, 현금 반환과 처리 상태 확인", async (
   await expect(dialog.locator("form")).toHaveCount(0);
   expect(calls).toBe(3);
   await click("닫기");
-  o.status = "ACCEPTED";
+  o.createdAt = new Date().toISOString();
   o.revision++;
   await click("주문 상세");
-  await dialog.getByLabel("환불 사유").selectOption("CUSTOMER_REQUEST");
+  await choose(dialog.getByLabel("환불 사유"), "CUSTOMER_REQUEST");
   await pin.fill("654321");
   await check.check();
   await click("4,500원 전액 환불 요청");

@@ -1,4 +1,5 @@
 // 비회원으로 시작하거나 휴대폰 번호로 로그인하고, 토큰을 새로 받는다
+import { LEAVING_MS } from '../auth/actor'
 import { hashCode, hashInstallation, hashPhone, keyedHash, sameText } from '../auth/hash'
 import { readToken, signToken } from '../auth/token'
 import { isOn, type Env } from '../env'
@@ -109,8 +110,10 @@ export const finishPhoneLogin: WorkerHandler = async ({ env, body, token, key, n
     .bind(challengeId, key, now, CODE_TRIES).first<{ phone_hash: string; code_hash: string }>()
   if (!c || !sameText(c.code_hash, await hashCode(env.PIN_SECRET, challengeId, code))) return fail('CODE_REJECTED')
 
+  /* 이 번호의 회원이 탈퇴하는 중이면 받지 않는다. 번호를 쓴 것으로 치지 않고, 비회원도 옮기지 않는다 */
+  const staying = now - LEAVING_MS, leaving = 'SELECT 1 FROM users u WHERE u.phone_hash = auth_challenges.phone_hash AND u.leaving_at > ?4'
   const [used] = await env.DB.batch([
-    env.DB.prepare(`UPDATE auth_challenges SET used_at = ?3, verify_key = ?2 WHERE ${mine}`).bind(challengeId, key, now),
+    env.DB.prepare(`UPDATE auth_challenges SET used_at = ?3, verify_key = ?2 WHERE ${mine} AND NOT EXISTS (${leaving})`).bind(challengeId, key, now, staying),
     env.DB.prepare('INSERT INTO users (user_id, phone_hash, created_at) VALUES (?, ?, ?) ON CONFLICT (phone_hash) DO NOTHING').bind(newId('usr', now), c.phone_hash, now),
   ])
   /* 두 곳에서 같은 번호를 동시에 눌렀다. 먼저 온 하나만 된다 */
@@ -119,16 +122,20 @@ export const finishPhoneLogin: WorkerHandler = async ({ env, body, token, key, n
   /* 비회원일 때의 이력을 회원으로 옮긴다. 비회원의 토큰은 모두 끝난다. 화면 단계는 회원이 정해 둔 것이 먼저다 */
   if (guest) {
     await env.DB.batch([
-      env.DB.prepare('UPDATE users SET merged_into = (SELECT user_id FROM users WHERE phone_hash = ?), login_epoch = login_epoch + 1 WHERE user_id = ? AND merged_into IS NULL').bind(c.phone_hash, guest.user_id),
+      env.DB.prepare(
+        `UPDATE users SET merged_into = m.user_id, login_epoch = users.login_epoch + 1 FROM (SELECT user_id FROM users WHERE phone_hash = ?1 AND (leaving_at IS NULL OR leaving_at <= ?3)) m
+         WHERE users.user_id = ?2 AND users.merged_into IS NULL`,
+      ).bind(c.phone_hash, guest.user_id, staying),
       /* 한 비회원으로 두 번호에 동시에 로그인해도, 이어진 회원 한 명에게만 옮긴다 */
       env.DB.prepare(
         `UPDATE users SET screen_level = COALESCE(screen_level, (SELECT screen_level FROM users WHERE user_id = ?1))
          WHERE phone_hash = ?2 AND user_id = (SELECT merged_into FROM users WHERE user_id = ?1)`,
       ).bind(guest.user_id, c.phone_hash),
-      env.DB.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').bind(guest.user_id),
+      env.DB.prepare('DELETE FROM refresh_tokens WHERE user_id = (SELECT user_id FROM users WHERE user_id = ? AND merged_into IS NOT NULL)').bind(guest.user_id),
     ])
   }
-  const user = (await env.DB.prepare('SELECT * FROM users WHERE phone_hash = ?').bind(c.phone_hash).first<User>())!
+  /* 번호를 확인하는 사이에 탈퇴를 시작했다 */
+  const user = await env.DB.prepare('SELECT * FROM users WHERE phone_hash = ? AND (leaving_at IS NULL OR leaving_at <= ?)').bind(c.phone_hash, staying).first<User>() ?? fail('CODE_REJECTED')
   const memberships = await membershipsOf(env, user), refreshToken = newRefreshToken()
   await env.DB.batch([
     /* 받지 못한 답에 들어 있던 토큰은 버린다 */

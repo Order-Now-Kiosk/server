@@ -1,3 +1,4 @@
+import { Dropdown } from "../Dropdown";
 import {
   useMemo,
   useState,
@@ -206,7 +207,7 @@ export function Preview({
           <div className="preview-fields">
             <label>
               글자 크기
-              <select
+              <Dropdown
                 value={level}
                 onChange={(e) => change(Number(e.target.value))}
               >
@@ -215,12 +216,12 @@ export function Preview({
                     {t}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             </label>
             {!step && (
               <label>
                 메뉴 종류
-                <select
+                <Dropdown
                   value={cats[category]?.categoryId ?? ""}
                   onChange={(e) => select(e.target.value)}
                 >
@@ -229,7 +230,7 @@ export function Preview({
                       {level > 2 ? c.easyName : c.name}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
             )}
           </div>
@@ -322,7 +323,7 @@ export function Preview({
             {samples.length > 0 && (
               <label>
                 예시 메뉴
-                <select
+                <Dropdown
                   value={lines[0]?.itemId}
                   onChange={(e) => {
                     pickExample(e.target.value);
@@ -334,7 +335,7 @@ export function Preview({
                       {l.item.name} · {won(l.price)}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
             )}
             {lines.map((l) => (

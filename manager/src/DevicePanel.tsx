@@ -1,4 +1,5 @@
-import { useState, useRef } from "react";
+import { Dropdown } from "./Dropdown";
+import { useEffect, useState, useRef } from "react";
 import {
   MonitorSmartphone,
   Tablet,
@@ -74,6 +75,11 @@ export function DevicePanel({
   const [filter, choose] = useState("all");
   const [target, select] = useState<{ device: Device; op: Operation }>();
   const [receipt, report] = useState("");
+  useEffect(() => {
+    if (!receipt) return;
+    const timer = setTimeout(() => report(""), 5500);
+    return () => clearTimeout(timer);
+  }, [receipt]);
   const issues = list.filter(problem);
   const paused = list.filter((d) => d.paused);
   const active = list.filter(available);
@@ -451,7 +457,7 @@ function Tickets({
           </label>
           <label>
             주문 상태
-            <select
+            <Dropdown
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value as typeof status);
@@ -461,7 +467,7 @@ function Tickets({
               <option value="ACTIVE">진행 중</option>
               <option value="PICKED_UP">수령 완료</option>
               <option value="CANCELLED">취소</option>
-            </select>
+            </Dropdown>
           </label>
         </div>
         <label>

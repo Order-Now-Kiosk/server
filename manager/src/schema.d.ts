@@ -1992,7 +1992,7 @@ export interface components {
             reason: ("STORE_PAUSED" | "CLOSED_DATE" | "OUT_OF_HOURS" | "DEVICE_PAUSED") | null;
             /**
              * Format: date-time
-             * @description CLOSED_DATE 와 OUT_OF_HOURS 일 때 다음에 여는 시각. 사람이 멈춘 것이면 null
+             * @description 다음에 여는 시각. 사람이 멈췄고 다시 열 시각(settings.pausedUntil)을 정하지 않았으면 null
              */
             nextOpenAt: string | null;
         };
@@ -2842,8 +2842,13 @@ export interface components {
                 sat?: components["schemas"]["OpenHours"];
                 sun?: components["schemas"]["OpenHours"];
             };
-            /** @description 따로 쉬는 날. 한국 날짜. 그날 0시부터 24시까지 쉬고, 그날 저녁에 열어 다음 날 새벽까지 하는 영업도 쉰다. 지난 날짜는 저장할 때 지운다 */
+            /** @description 따로 쉬는 날. 한국 날짜. 그날 0시부터 24시까지 쉬고, 그날 저녁에 열어 다음 날 새벽까지 하는 영업도 쉰다. 어제보다 앞선 날짜는 저장할 때 지운다 */
             closedDates: string[];
+            /** @description 그날만 다르게 여는 시간. 한국 날짜. 요일의 시간(hours) 대신 쓰므로 쉬는 요일이어도 연다. closedDates 에도 있으면 쉰다. 같은 날짜는 한 번만 적는다. 어제보다 앞선 날짜는 저장할 때 지운다. 요청에서 빼면 지금 값을 그대로 둔다. 답에는 늘 있다 */
+            specialHours?: {
+                date: string;
+                hours: components["schemas"]["OpenHours"];
+            }[];
             /** @description ‘2번 창구’ */
             pickupLabel: string | null;
             flags: {
@@ -2861,6 +2866,11 @@ export interface components {
             baseLevel: number;
             /** @description 매장 전체가 주문을 잠깐 받지 않는다. 키오스크 한 대만이면 updateDevice */
             paused: boolean;
+            /**
+             * Format: date-time
+             * @description 멈춘 매장을 저절로 다시 여는 시각. 7일 안이어야 한다. null 이면 직접 켤 때까지 멈춘다. 그 시각이 지나면 paused 는 false, 이 값은 null 로 답하고 revision 은 그대로다. 요청에서 빼면 지금 값을 그대로 둔다. 답에는 늘 있다
+             */
+            pausedUntil?: string | null;
             revision: number;
         };
         Photo: {

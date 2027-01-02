@@ -1,3 +1,5 @@
+import { Dropdown } from "./Dropdown";
+import { Pause } from "./Hours";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -30,9 +32,8 @@ import {
   logout,
   useShop,
   useData,
-  useSave,
 } from "./api";
-import { ErrorBox, Wait, shopTime, won, problem, useClock } from "./common";
+import { paused, Wait, shopTime, won, problem, useClock } from "./common";
 const Menu = lazy(() => import("./Catalog").then((m) => ({ default: m.Menu }))),
   Editor = lazy(() => import("./Catalog").then((m) => ({ default: m.Editor })));
 import { Settings, Devices, Payments } from "./Operations";
@@ -171,7 +172,6 @@ function Home() {
     stock = useData("stock", (a) => a.stock()),
     catalog = useData("catalog", (a) => a.catalog()),
     un = useData("unresolved", (a) => a.unresolved()),
-    save = useSave(),
     now = useClock();
   if (!settings.data || !dev.data || !stock.data || !catalog.data || !un.data)
     return <Wait list={[settings, dev, stock, catalog, un]} />;
@@ -183,12 +183,19 @@ function Home() {
   const bad = devices.filter(problem),
     sold = stock.data.stock.filter((x) => x.soldOut),
     pending =
+      un.data.unaccepted.length +
       un.data.attempts.length +
       un.data.conflicts.length +
       un.data.failedRefunds.length;
   return (
     <>
       <h1>{store.storeLabel}</h1>
+      {pending > 0 && (
+        <Link aria-live="polite" className="warning row" to="/payments">
+          접수 대기 {un.data.unaccepted.length}건 · 결제 확인{" "}
+          {pending - un.data.unaccepted.length}건 ›
+        </Link>
+      )}
       {bad.length > 0 && (
         <Link className="warning row" to="/devices">
           <strong>확인할 기기 {bad.length}대</strong>
@@ -216,29 +223,13 @@ function Home() {
           >
             {reason ? "매장 설정" : count ? "화면 미리보기" : "기기 관리"}
           </Link>
-          {store.role === "OWNER" && (
-            <button
-              disabled={save.isPending}
-              onClick={() => {
-                if (
-                  s.paused ||
-                  confirm("이미 받은 주문은 유지하고 새 주문을 멈출까요?")
-                )
-                  save.mutate((a) =>
-                    a.saveSettings({ ...s, paused: !s.paused }),
-                  );
-              }}
-            >
-              {s.paused ? "다시 받기" : "잠시 멈추기"}
-            </button>
-          )}
+          {store.role === "OWNER" && <Pause key={s.revision} s={s} now={now} />}
         </div>
-        <ErrorBox error={save.error} />
       </section>
       <Report
         date={businessDate}
         start={s.businessDayStart}
-        pending={pending}
+        pending={pending - un.data.unaccepted.length}
       />
       <div className="grid2">
         <section>
@@ -316,7 +307,9 @@ const nav = [
 ] as const;
 function Shell() {
   const { stores, current, set } = session(),
+    now = useClock(),
     loc = useLocation(),
+    issues = useData("unresolved", (a) => a.unresolved()),
     settings = useData("settings", (a) => a.settings()),
     devices = useData("devices", (a) => a.devices());
   useEffect(() => {
@@ -347,6 +340,14 @@ function Shell() {
                       : ""}
                 </i>
               </span>
+              {path === "payments" &&
+                issues.data &&
+                !!(
+                  issues.data.attempts.length +
+                  issues.data.conflicts.length +
+                  issues.data.failedRefunds.length +
+                  issues.data.unaccepted.length
+                ) && <em aria-label="확인 필요" />}
               {path === "devices" && devices.data?.devices.some(problem) && (
                 <em />
               )}
@@ -357,7 +358,7 @@ function Shell() {
           <small>
             <Store size={15} /> {current?.role === "OWNER" ? "점주" : "매니저"}
           </small>
-          <select
+          <Dropdown
             aria-label="매장 선택"
             value={current?.storeId}
             onChange={(e) => {
@@ -376,7 +377,7 @@ function Shell() {
                 {s.storeLabel}
               </option>
             ))}
-          </select>
+          </Dropdown>
         </div>
         <button onClick={logout} aria-label="로그아웃">
           <LogOut />
@@ -391,11 +392,13 @@ function Shell() {
         >
           <RefreshCw />
         </button>
-        {settings.data?.paused && loc.pathname !== "/home" && (
-          <Link className="warning" to="/home">
-            주문 받기를 멈췄어요 · 홈에서 확인하기 ›
-          </Link>
-        )}
+        {settings.data &&
+          paused(settings.data, now) &&
+          loc.pathname !== "/home" && (
+            <Link className="warning" to="/home">
+              주문 받기를 멈췄어요 · 홈에서 확인하기 ›
+            </Link>
+          )}
         <Suspense fallback={<section>불러오는 중…</section>}>
           <Routes>
             {nav.map(([path, , , Page]) => (
