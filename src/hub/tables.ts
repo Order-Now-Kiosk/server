@@ -241,4 +241,9 @@ ALTER TABLE payment_conflicts ADD COLUMN closed_at INTEGER;
 CREATE INDEX orders_by_day ON orders (business_date);
 CREATE INDEX refunds_by_finish ON refunds (finished_at);
 CREATE INDEX help_by_time ON help_requests (created_at);
+`, `
+-- 휴대폰 앱의 세션과 주문. 만들 때의 비회원이나 회원 (D1 의 users). 키오스크 것이면 NULL
+ALTER TABLE sessions ADD COLUMN owner_id TEXT;
+ALTER TABLE sessions ADD COLUMN at_store INTEGER; -- 1 이면 손님이 지금 매장에 있다고 답했다
+ALTER TABLE orders ADD COLUMN owner_id TEXT;
 `]

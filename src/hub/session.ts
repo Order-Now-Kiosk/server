@@ -1,4 +1,5 @@
 // 세션: 손님 한 명이 첫 화면을 누른 때부터 떠날 때까지
+import { isApp } from '../auth/actor'
 import type { Session } from '../generated/schema'
 import { fail } from '../lib/errors'
 import { iso, MINUTE } from '../lib/time'
@@ -50,18 +51,19 @@ export function closeSession(x: HubContext, s: SessionRow, status: 'ENDED' | 'EX
 
 export const sessionHandlers = {
   startSession(x, { body }) {
-    const { storeId, channel, fulfillment } = body as { storeId: string; channel: 'KIOSK' | 'APP'; fulfillment?: Fulfillment }, kiosk = x.kiosk
+    const { storeId, channel, fulfillment, atStore } = body as { storeId: string; channel: 'KIOSK' | 'APP'; fulfillment?: Fulfillment; atStore?: boolean }
+    const owner = isApp(x.actor) ? x.actor : null, kiosk = owner ? null : x.kiosk
     checkVersion(x.client)
-    if (channel !== 'KIOSK' || storeId !== x.store.storeId) fail('FORBIDDEN')
-    if (!accepting(x, kiosk).open) fail('STORE_CLOSED')
+    if (channel !== (owner ? 'APP' : 'KIOSK') || storeId !== x.store.storeId) fail('FORBIDDEN')
+    if (!accepting(x, kiosk ?? undefined).open) fail('STORE_CLOSED')
 
     /* 이 키오스크에 끝나지 않은 세션이 있으면 닫고 새로 만든다 */
-    const old = x.sql.one<SessionRow>("SELECT * FROM sessions WHERE device_id = ? AND status = 'ACTIVE'", kiosk.id)
+    const old = kiosk && x.sql.one<SessionRow>("SELECT * FROM sessions WHERE device_id = ? AND status = 'ACTIVE'", kiosk.id)
     if (old) closeSession(x, old, 'ENDED', 'RESTART')
 
     const sessionId = x.id('ses'), cartId = newCart(x, sessionId, fulfillment ?? null)
     x.sql.insert('sessions', {
-      session_id: sessionId, cart_id: cartId, channel, device_id: kiosk.id, catalog_version: x.store.catalogVersion, layout_version: x.store.layoutVersion,
+      session_id: sessionId, cart_id: cartId, channel, device_id: kiosk?.id ?? null, owner_id: owner?.id ?? null, at_store: owner && Number(atStore ?? false), catalog_version: x.store.catalogVersion, layout_version: x.store.layoutVersion,
       status: 'ACTIVE', created_at: x.now, last_active_at: x.now,
     })
     return [201, sessionView(x, sessionOf(x, sessionId))]

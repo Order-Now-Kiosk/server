@@ -10,6 +10,7 @@ export interface CartData {
   cartId: string
   sessionId: string
   deviceId: string | null
+  ownerId: string | null
   catalogVersion: number
   fulfillment: Fulfillment | null
   revision: number
@@ -19,23 +20,23 @@ export interface CartData {
   lines: Line[]
 }
 
-interface CartRow { cart_id: string; session_id: string; device_id: string | null; catalog_version: number; fulfillment: Fulfillment | null; revision: number; status: CartData['status']; last_change: string | null }
+interface CartRow { cart_id: string; session_id: string; device_id: string | null; owner_id: string | null; catalog_version: number; fulfillment: Fulfillment | null; revision: number; status: CartData['status']; last_change: string | null }
 interface LineRow { line_id: string; item_id: string; options: string; quantity: number; unit_price_won: number }
 
 export function loadCart(x: HubContext, cartId: string): CartData | null {
-  const c = x.sql.one<CartRow>('SELECT c.*, s.device_id FROM carts c JOIN sessions s ON s.session_id = c.session_id WHERE c.cart_id = ?', cartId)
+  const c = x.sql.one<CartRow>('SELECT c.*, s.device_id, s.owner_id FROM carts c JOIN sessions s ON s.session_id = c.session_id WHERE c.cart_id = ?', cartId)
   if (!c) return null
   const lines = x.sql.all<LineRow>('SELECT * FROM cart_lines WHERE cart_id = ? ORDER BY position', cartId)
   return {
-    cartId: c.cart_id, sessionId: c.session_id, deviceId: c.device_id, catalogVersion: c.catalog_version, fulfillment: c.fulfillment,
+    cartId: c.cart_id, sessionId: c.session_id, deviceId: c.device_id, ownerId: c.owner_id, catalogVersion: c.catalog_version, fulfillment: c.fulfillment,
     revision: c.revision, status: c.status, lastChange: c.last_change ? JSON.parse(c.last_change) as LastChange : null,
     lines: lines.map(l => ({ lineId: l.line_id, itemId: l.item_id, options: JSON.parse(l.options) as Options, quantity: l.quantity, unitPriceWon: l.unit_price_won })),
   }
 }
-/** 이 키오스크의 장바구니. 남의 것이면 NOT_FOUND */
+/** 이 키오스크나 이 손님의 장바구니. 남의 것이면 NOT_FOUND */
 export function myCart(x: HubContext, cartId: string): CartData {
   const c = loadCart(x, cartId)
-  x.mine(c && { device_id: c.deviceId })
+  x.mine(c && { device_id: c.deviceId, owner_id: c.ownerId })
   return c!
 }
 

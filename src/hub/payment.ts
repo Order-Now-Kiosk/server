@@ -1,4 +1,5 @@
 // 결제 시도. 한 주문에 살아 있거나 성공한 시도는 하나뿐이다
+import { isApp } from '../auth/actor'
 import type { PaymentConflict, PaymentStatus } from '../generated/schema'
 import { fail, invalid } from '../lib/errors'
 import { SECOND } from '../lib/time'
@@ -122,7 +123,10 @@ const answer = (x: HubContext, a: AttemptRow, status = 200): [number, unknown] =
 
 export const paymentHandlers = {
   startPayment(x, { params, body }) {
-    const o = myOrder(x, params.orderId!), kiosk = x.kiosk
+    const o = myOrder(x, params.orderId!)
+    /* 앱은 등록한 카드로만 낸다. 카드 등록은 다음 단계에서 만든다 */
+    if (isApp(x.actor)) fail('PAYMENT_METHOD_UNAVAILABLE')
+    const kiosk = x.kiosk
     const { method, expectedAmountWon, terminalId } = body as { method: 'TERMINAL_CARD' | 'APP_CARD' | 'CASH'; expectedAmountWon: number; terminalId?: string }
     if (isPaid(o)) fail('ALREADY_PAID')
     if (o.status !== 'PAYMENT_PENDING') fail('ORDER_STATE')

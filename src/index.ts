@@ -3,7 +3,7 @@
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
-import { authorize, isApp } from './auth/actor'
+import { authorize, isApp, type StoreActor } from './auth/actor'
 import { keyedHash } from './auth/hash'
 import { isOn, type Env } from './env'
 import { hubHandlers } from './hub/handlers'
@@ -16,6 +16,7 @@ import docsPage from './worker/docs.html'
 import { guide } from './worker/guide'
 import type { Answer, WorkerHandler } from './worker/handler'
 import { addStaff, checkPin, commandDevice, createDeviceCode, issueDeviceToken, listDevices, listStaff, registerDevice, revokeDevice, unlockStaff, updateDevice, updateStaff } from './worker/devices'
+import { keepRefs, locate } from './worker/app-refs'
 import { hubOf } from './worker/hub'
 import { readInput } from './worker/input'
 import { finishPhoneLogin, getMe, refreshTokens, startGuest, startPhoneLogin, updateMe } from './worker/login'
@@ -123,13 +124,14 @@ async function answer(c: Ctx, op: Operation): Promise<Response> {
     /* 토큰 없이 부르는 것(로그인, 기기 등록)은 두 번 오는 것을 스스로 가린다 */
     result = key === null || !actor ? await work() : await once(env, { actorId: actor.id, op: op.id, key, mark }, now, work)
   } else {
-    const storeId = params.storeId ?? (isApp(actor!) ? fail('NOT_FOUND') : actor!.storeId)
+    const app = isApp(actor!) ? await locate(env, actor, op.id, params, body) : null, storeId = app?.storeId ?? params.storeId ?? (actor as StoreActor).storeId
     /* 돈을 다루는 일은 PIN 을 다시 받는다. 여기서 확인하고 StoreHub 에는 넘기지 않는다 */
     const { pin, ...rest } = (body ?? {}) as { pin?: string }
     if (pin !== undefined) await checkPin(env, storeId, actor!.id, pin, now)
     const idempotency = key === null ? null : { key, mark }
-    const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: actor!, client, params, query, body: pin === undefined ? body : rest, idempotency })
+    const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: app?.actor ?? actor!, client, params, query, body: pin === undefined ? body : rest, idempotency })
     if ('error' in reply) return fail(reply.error, reply.extra)
+    if (app) await keepRefs(env, app.actor, op.id, storeId, reply, now)
     result = reply
   }
 

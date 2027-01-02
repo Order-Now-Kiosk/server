@@ -5,7 +5,7 @@ import type { Fulfillment } from './cart-store'
 import type { Audience, HubContext } from './context'
 
 export interface OrderRow {
-  order_id: string; session_id: string; cart_id: string; cart_revision: number; channel: 'KIOSK' | 'APP'; device_id: string | null; device_label: string | null
+  order_id: string; session_id: string; cart_id: string; cart_revision: number; channel: 'KIOSK' | 'APP'; device_id: string | null; device_label: string | null; owner_id: string | null
   fulfillment: Fulfillment; status: OrderStatus; revision: number; total_won: number; business_date: string; bring_to: string | null; recall_count: number
   nudges: number; nudge_at: number | null; created_at: number; paid_at: number | null; accepted_at: number | null; ready_at: number | null
 }
