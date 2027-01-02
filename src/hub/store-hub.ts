@@ -13,6 +13,7 @@ import { mockStaffJobs } from '../providers/mock-staff'
 import { planAccepting } from './accepting'
 import { HubContext, NeedCatalog, type HubHandler, type HubRequest, type StoreConfig, type StoreSettings } from './context'
 import type { DeviceStateRow } from './device'
+import { forget, isBusy } from './forget'
 import { hubHandlers } from './handlers'
 import { nextJob } from './jobs'
 import { ordersOf, type MyOrdersQuery } from './mine'
@@ -101,6 +102,27 @@ export class StoreHub extends DurableObject<Env> {
       this.doOverdueJobs(store)
       this.afterChange()
       return ordersOf(new HubContext(this.sql, store, this.catalogs, Date.now(), null, ''), owners, query)
+    })
+  }
+  /** 탈퇴한 손님을 잊는다. 끝나지 않은 주문이 있으면 아무것도 하지 않고 false. check 는 되는지만 본다 */
+  async forget(storeId: string, owners: string[], step: 'check' | 'forget'): Promise<boolean> {
+    const store = await this.open(storeId)
+    return this.withCatalogs(() => {
+      this.doOverdueJobs(store)
+      const x = new HubContext(this.sql, store, this.catalogs, Date.now(), null, '')
+      const ok = this.ctx.storage.transactionSync(() => {
+        if (isBusy(x, owners)) return false
+        if (step === 'forget') forget(x, owners)
+        return true
+      })
+      if (ok && step === 'forget') {
+        for (const ws of this.ctx.getWebSockets()) {
+          const note = noteOf(ws)
+          if (ws.readyState === WebSocket.OPEN && 'userId' in note && owners.includes(note.userId)) ws.close(CLOSE_EXPIRED, 'UNAUTHENTICATED')
+        }
+      }
+      this.afterChange()
+      return ok
     })
   }
   /** 지금 품절인 것 */
