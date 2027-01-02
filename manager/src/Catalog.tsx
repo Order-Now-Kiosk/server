@@ -1,4 +1,5 @@
 import { posterIssue, backgroundIssue } from "./kiosk/poster";
+import { Menu as KioskMenu } from "./kiosk/view";
 import { Preview } from "./kiosk/Preview";
 import { Thumb, PhotoEditor } from "./PhotoEditor";
 import { Options } from "./Options";
@@ -566,6 +567,111 @@ function SortRow({
     </div>
   );
 }
+type PickBlock = Extract<Block, { type: "pick" }>;
+function Picks({
+  block,
+  items,
+  automatic,
+  update,
+  remove,
+}: {
+  block: PickBlock;
+  items: Item[];
+  automatic: Item[];
+  update: (b: PickBlock) => void;
+  remove: () => void;
+}) {
+  const ids = block.itemIds ?? [];
+  const set = (itemIds: string[]) => update({ ...block, itemIds });
+  return (
+    <div className="stack">
+      <small>기본 글자 크기에서만 보여요. 화면을 낮추면 숨겨져요.</small>
+      {!ids.length && (
+        <small>
+          자동 추천 · 첫 카테고리에서 최대 3개를 보여요.
+          <br />
+          {automatic.map((x) => x.name).join(" · ") || "표시할 메뉴가 없어요."}
+        </small>
+      )}
+      {ids.map((id, index) => {
+        const item = items.find((x) => x.itemId === id);
+        return (
+          <div className="pick-choice" key={index}>
+            <label>
+              추천 메뉴 {index + 1}
+              <select
+                value={id}
+                onChange={(e) =>
+                  set(ids.map((old, n) => (n === index ? e.target.value : old)))
+                }
+              >
+                {!item && (
+                  <option value={id} disabled>
+                    다시 선택해 주세요
+                  </option>
+                )}
+                {items.map((x) => (
+                  <option
+                    key={x.itemId}
+                    value={x.itemId}
+                    disabled={id !== x.itemId && ids.includes(x.itemId)}
+                  >
+                    {x.name} · {won(x.priceWon)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="actions">
+              <button
+                disabled={!index}
+                aria-label={`추천 ${index + 1} 위로`}
+                onClick={() => set(arrayMove(ids, index, index - 1))}
+              >
+                <ArrowUp />
+              </button>
+              <button
+                disabled={index === ids.length - 1}
+                aria-label={`추천 ${index + 1} 아래로`}
+                onClick={() => set(arrayMove(ids, index, index + 1))}
+              >
+                <ArrowDown />
+              </button>
+              <button
+                aria-label={`추천 ${index + 1} 빼기`}
+                onClick={() => set(ids.filter((_, n) => n !== index))}
+              >
+                빼기
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      {ids.length < 3 && (
+        <label>
+          {ids.length ? "추천에 더하기" : "직접 고르기"}
+          <select value="" onChange={(e) => set([...ids, e.target.value])}>
+            <option value="" disabled>
+              메뉴 선택 ({ids.length}/3)
+            </option>
+            {items
+              .filter((x) => !ids.includes(x.itemId))
+              .map((x) => (
+                <option key={x.itemId} value={x.itemId}>
+                  {x.name} · {won(x.priceWon)}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      <div className="actions">
+        {!!ids.length && (
+          <button onClick={() => set([])}>자동 추천으로 변경</button>
+        )}
+        <button onClick={remove}>추천 영역 삭제</button>
+      </div>
+    </div>
+  );
+}
 export function Editor() {
   const draft = useData("layout", (a) => a.layout()),
     catalog = useData("catalog", (a) => a.catalog()),
@@ -598,6 +704,16 @@ export function Editor() {
       return backgroundIssue(b.bg, name);
     })
     .find(Boolean);
+  const automatic =
+    new KioskMenu(catalog.data).categories[0]?.items.slice(0, 3) ?? [];
+  const picks = l.blocks.filter((b) => b.type === "pick");
+  const invalidPick = picks.some((b) => {
+    const ids = b.itemIds ?? [];
+    return ids.length
+      ? new Set(ids).size !== ids.length ||
+          ids.some((id) => !items.some((x) => x.itemId === id))
+      : !automatic.length;
+  });
   function reviewLayout() {
     const lines = banners.map((b) => {
       const item = items.find((i) => i.itemId === b.itemId)!;
@@ -615,6 +731,14 @@ export function Editor() {
           won(product?.priceWon ?? 0) +
           "부터",
         ...lines,
+        ...picks.map((b) =>
+          [
+            b.title || "추천 메뉴",
+            ...(b.itemIds?.length
+              ? b.itemIds.map((id) => items.find((x) => x.itemId === id)?.name)
+              : automatic.map((x) => x.name)),
+          ].join(" · "),
+        ),
         "",
         "연결한 메뉴와 표시 가격이 맞나요? 이 배치를 손님 화면에 내보낼까요?",
       ].join("\n"),
@@ -646,7 +770,13 @@ export function Editor() {
             변경 취소
           </button>
           <button
-            disabled={!editing || save.isPending || !!issue || !!bannerProblem}
+            disabled={
+              !editing ||
+              save.isPending ||
+              !!issue ||
+              !!bannerProblem ||
+              invalidPick
+            }
             onClick={() =>
               save.mutate((a) => a.saveLayout(l, data.draftRevision), {
                 onSuccess: () => set(undefined),
@@ -662,7 +792,8 @@ export function Editor() {
               save.isPending ||
               !!data.problems.length ||
               !!issue ||
-              !!bannerProblem
+              !!bannerProblem ||
+              invalidPick
             }
             onClick={() =>
               reviewLayout() &&
@@ -686,6 +817,12 @@ export function Editor() {
       {issue && (
         <p className="danger" role="alert">
           대기 화면 · {issue}
+        </p>
+      )}
+      {invalidPick && (
+        <p role="alert" className="danger">
+          추천 메뉴를 확인해 주세요. 서로 다른 판매 메뉴를 선택하거나 추천
+          영역을 삭제해 주세요.
         </p>
       )}
       {bannerProblem && (
@@ -836,6 +973,19 @@ export function Editor() {
                           />
                         </label>
                       )}
+                      {b.type === "pick" && (
+                        <Picks
+                          block={b}
+                          items={items}
+                          automatic={automatic}
+                          update={(next) => update(i, next)}
+                          remove={() =>
+                            change({
+                              blocks: l.blocks.filter((x) => x.id !== b.id),
+                            })
+                          }
+                        />
+                      )}
                       {b.type === "notice" && (
                         <button
                           onClick={() =>
@@ -929,6 +1079,24 @@ export function Editor() {
                   ))}
                 </SortableContext>
               </DndContext>
+              <button
+                disabled={l.blocks.length >= 5 || !items.length}
+                onClick={() => {
+                  const blocks = l.blocks.slice();
+                  blocks.splice(
+                    blocks.findIndex((x) => x.type === "menu"),
+                    0,
+                    {
+                      id: crypto.randomUUID(),
+                      type: "pick",
+                      title: "오늘의 추천",
+                    },
+                  );
+                  change({ blocks });
+                }}
+              >
+                추천 메뉴 추가
+              </button>
               <button
                 disabled={l.blocks.length >= 5 || !items.length}
                 onClick={() => {
