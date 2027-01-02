@@ -1,6 +1,6 @@
 // 기기 등록, 기기 토큰, 직원 PIN. 데이터베이스(D1)만 쓰고 StoreHub 는 부르지 않는다
 import { storeActor } from '../auth/actor'
-import { hashPin, keyedHash, sameText } from '../auth/hash'
+import { hashPhone, hashPin, keyedHash, sameText } from '../auth/hash'
 import { signToken, type DeviceKind } from '../auth/token'
 import { isOn, type Env } from '../env'
 import { OFFLINE_MS, type DeviceStateRow } from '../hub/device'
@@ -218,4 +218,53 @@ export const unlockStaff: WorkerHandler = async ({ env, actor, body, now }) => {
   const s = await checkPin(env, storeId, staffId, pin, now)
   const tokens = await signToken(env.TOKEN_SECRET, { kind: 'STAFF', sub: staffId, storeId, role: s.role, deviceId: tablet.id }, now)
   return { status: 200, body: { tokens, displayName: s.display_name, role: s.role } }
+}
+
+/** 20자까지. 직원 화면에서 이 이름을 고르고 PIN 을 누른다 */
+function staffName(text: string): string {
+  const name = text.trim() || invalid('displayName', '이름을 적어 주세요')
+  return name.length <= 20 ? name : invalid('displayName', '이름은 20자까지예요')
+}
+
+/** 직원을 더한다. 전화번호를 적은 사람만 매장 관리 웹에 로그인할 수 있다 */
+export const addStaff: WorkerHandler = async ({ env, actor, body, now }) => {
+  const { storeId } = storeActor(actor), b = body as { displayName: string; role: StaffRole; pin: string; phone?: string }
+  const name = staffName(b.displayName), phone = b.phone?.replace(/[\s-]/g, '') || null
+  if (phone && !/^01[0-9]{8,9}$/.test(phone)) invalid('phone', '휴대폰 번호를 다시 봐 주세요')
+  const phoneHash = phone && await hashPhone(env.PIN_SECRET, phone), staffId = newId('stf', now)
+  const [, made] = await env.DB.batch([
+    /* 그만둔 사람이 쓰던 번호는 다시 쓸 수 있게 뗀다 */
+    env.DB.prepare('UPDATE staff_members SET phone_hash = NULL WHERE store_id = ? AND phone_hash = ? AND active = 0').bind(storeId, phoneHash),
+    env.DB.prepare('INSERT INTO staff_members (staff_id, store_id, display_name, role, pin_hash, phone_hash) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+      .bind(staffId, storeId, name, b.role, await hashPin(env.PIN_SECRET, staffId, b.pin), phoneHash),
+  ])
+  if (!made!.meta.changes) invalid('phone', '이미 등록된 번호예요')
+  return { status: 201, body: { staffId } }
+}
+
+/** 보낸 칸만 바꾼다. active 를 끄면 내보낸 것이고, 남은 토큰도 바로 막힌다 (src/auth/actor.ts) */
+export const updateStaff: WorkerHandler = async ({ env, actor, params, body }) => {
+  const { storeId } = storeActor(actor), staffId = params.staffId!, b = body as { displayName?: string; role?: StaffRole; pin?: string; active?: boolean }
+  const found = await env.DB.prepare('SELECT 1 FROM staff_members WHERE staff_id = ? AND store_id = ?').bind(staffId, storeId).first()
+  if (!found) fail('NOT_FOUND')
+
+  const change: Record<string, string | number> = {}
+  if (b.displayName !== undefined) change.display_name = staffName(b.displayName)
+  if (b.role !== undefined) change.role = b.role
+  if (b.active !== undefined) change.active = Number(b.active)
+  /* PIN 을 새로 정하면 틀려서 막힌 것도 푼다 */
+  if (b.pin !== undefined) Object.assign(change, { pin_hash: await hashPin(env.PIN_SECRET, staffId, b.pin), pin_fails: 0, locked_until: 0 })
+  const columns = Object.keys(change)
+  if (!columns.length) return { status: 204 }
+
+  /* 로그인할 수 있는 점주가 한 명은 남아야 한다. 확인과 바꾸기를 한 번에 해서, 점주 둘이 서로를 동시에 내보내도 한 명은 남는다 */
+  const leaves = (b.role !== undefined && b.role !== 'OWNER') || b.active === false
+  const keepOwner = leaves
+    ? ` AND (role <> 'OWNER' OR active = 0 OR phone_hash IS NULL OR EXISTS (
+         SELECT 1 FROM staff_members o WHERE o.store_id = staff_members.store_id AND o.staff_id <> staff_members.staff_id AND o.role = 'OWNER' AND o.active = 1 AND o.phone_hash IS NOT NULL))`
+    : ''
+  const done = await env.DB.prepare(`UPDATE staff_members SET ${columns.map(c => `${c} = ?`).join(', ')} WHERE staff_id = ? AND store_id = ?${keepOwner}`)
+    .bind(...Object.values(change), staffId, storeId).run()
+  if (!done.meta.changes) invalid(b.active === false ? 'active' : 'role', '로그인할 수 있는 점주가 한 명은 있어야 해요')
+  return { status: 204 }
 }

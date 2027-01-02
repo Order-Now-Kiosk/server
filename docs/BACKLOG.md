@@ -22,11 +22,12 @@ PDF에 없고 계약에 있는 API는 넷입니다: `updateDevice`(기기 멈추
 - [x] 메뉴 사진 올리기: 형식, 크기, 투명 배경을 보고 400px 과 1,200px WebP 로 다듬어 R2 에 둡니다. **개발 서버에는 아직 R2 를 연결하지 않았습니다**
 - [x] 매장 관리 웹이 쓰는 28개 모두. 웹의 브라우저 시험을 내 컴퓨터의 서버에 붙여 통과했습니다 (2027-01-02)
 - [x] 기기 관리: 등록 번호, 상태, 멈추기, 끊기, 번호표 다시 뽑기와 다시 켜기. 등록 번호는 한 곳에서 10분에 20번까지 틀릴 수 있습니다
+- [x] 직원 추가, 이름·역할·PIN 바꾸기, 내보내기
 
 ## 다음에 할 것 (이 순서를 권합니다)
 
 1. 개발 서버에 R2 와 Images 를 연결하고, 가장자리 자르기(`trim`)가 되는지 확인. 내 컴퓨터의 모의 Images 는 자르지 않습니다
-2. 직원 등록과 역할 바꾸기 (`addStaff`, `updateStaff`), 쉬운 이름 도구와 CSV (`listEasyNames`, `saveEasyName`, `suggestEasyNames`, `importItems`)
+2. 쉬운 이름 도구와 CSV (`listEasyNames`, `saveEasyName`, `suggestEasyNames`, `importItems`)
 3. 지난 주문을 D1 로 옮기기 (Queues). 지금은 StoreHub 에 계속 쌓입니다
 4. 말로 주문 (2차), 휴대폰 이어서 주문, 휴대폰 앱과 알림 (3차). 손님이 앱에서 누르는 "수령했어요"(`pickUpOrder`)도 여기서 만듭니다
 
