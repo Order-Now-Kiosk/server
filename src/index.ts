@@ -38,6 +38,7 @@ import { createShare, getShare } from './worker/shares'
 import { getAccepting, getStoreProfile, saveStoreProfile } from './worker/store-profile'
 import { findStores } from './worker/stores'
 import { suggestAliases } from './worker/suggest-aliases'
+import { suggestEasyNames } from './worker/suggest-easy-names'
 
 export { StoreHub } from './hub/store-hub'
 
@@ -46,7 +47,7 @@ const workerHandlers: Record<string, WorkerHandler> = {
   startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, deleteMe, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders, createShare, getShare,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff, addStaff, updateStaff,
   findStores, getSettings, saveSettings, getStoreProfile, saveStoreProfile, getAccepting, getCatalog, getLayout,
-  getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, importItems, publishCatalog, listEasyNames, saveEasyName, getAiKey, saveAiKey, suggestAliases,
+  getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, importItems, publishCatalog, listEasyNames, saveEasyName, suggestEasyNames, getAiKey, saveAiKey, suggestAliases,
   getLayoutDraft, saveLayoutDraft, publishLayout, listLayouts, restoreLayout,
   startPhotoUpload, finishPhotoUpload, getPhoto,
 }

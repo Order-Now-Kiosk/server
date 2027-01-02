@@ -126,3 +126,7 @@ AI로 ‘말로 부르는 다른 이름’ 짓기입니다. **새 주소 세 개
 ## 매장 정보와 접수 여부
 
 새 주소 세 개(`getStoreProfile`, `saveStoreProfile`, `getAccepting`)와 새 모양 `StoreProfile`입니다. `contracts/openapi.yaml`에 있는 그대로 옮깁니다. 쓰는 법은 [MANAGER.md](MANAGER.md)의 ‘매장 정보’에 있습니다.
+
+## AI가 쉬운 이름 권하기
+
+`suggestEasyNames`의 `x-errors`에 `AI_KEY_REQUIRED`, `RATE_LIMITED`를 더하고, 한 번에 40개까지만 짓는다는 설명과 `sourceKeys`의 `maxItems: 200`을 더했습니다.
