@@ -104,10 +104,17 @@
 
 매장 관리 웹이 쓰는 것은 [MANAGER.md](MANAGER.md)에 따로 있습니다. 나머지 계약의 API는 `404 NOT_FOUND`이고 답에 `x-ordernow-note: not-implemented-yet` 머리글이 붙습니다.
 
+## 휴대폰 앱
+
+되는 것: startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, getCatalog, getStock
+
+- `POST /v1/auth/guest`에 앱이 만든 `installationId`를 보냅니다. 같은 값으로 다시 부르면 같은 비회원의 새 토큰을 줍니다. 이 값을 아는 사람은 그 비회원이 될 수 있으니 로그나 화면에 남기지 마세요.
+- 로그인(`/v1/auth/phone/verify`)할 때 비회원 토큰을 `Authorization`에 함께 보내면 이력이 회원으로 옮겨지고, 비회원의 토큰은 모두 끝납니다. 비회원 토큰이 끝났으면 `UNAUTHENTICATED`이니 새로 받아 다시 보냅니다. 문자 번호는 그대로 쓸 수 있습니다.
+
 ## 더미와 다른 점
 
 - 말로 주문, 휴대폰 이어서 주문, 새 배치, 앱 결제는 꺼 두었습니다. `capabilities`가 `false`라서 화면에서 단추가 사라집니다.
-- 휴대폰 앱은 아직 붙을 수 없습니다. 비회원(`/v1/auth/guest`)과 앱 주문이 없습니다.
+- 휴대폰 앱은 아직 주문할 수 없습니다. 앱 주문(`channel: APP`)이 없습니다.
 - `/__dummy/*` 조작 주소가 없습니다.
 - 체험 매장의 메뉴 사진은 더미 서버의 것을 가리킵니다. 매장 관리 웹에서 올린 사진은 이 서버에서 나갑니다.
 

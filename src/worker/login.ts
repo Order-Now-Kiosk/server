@@ -1,6 +1,6 @@
-// 휴대폰 번호로 로그인하고 토큰을 새로 받는다
-import { hashCode, hashPhone, keyedHash, sameText } from '../auth/hash'
-import { signToken } from '../auth/token'
+// 비회원으로 시작하거나 휴대폰 번호로 로그인하고, 토큰을 새로 받는다
+import { hashCode, hashInstallation, hashPhone, keyedHash, sameText } from '../auth/hash'
+import { readToken, signToken } from '../auth/token'
 import { isOn, type Env } from '../env'
 import type { Me, StaffRole, Tokens } from '../generated/schema'
 import { fail } from '../lib/errors'
@@ -14,7 +14,7 @@ const CODE_MS = 3 * MINUTE, CODE_TRIES = 5
 /** 답을 못 받은 화면이 같은 refreshToken 을 다시 보낼 수 있는 시간 */
 const REUSE_MS = 60 * SECOND
 
-interface User { user_id: string; phone_hash: string | null; screen_level: number | null; login_epoch: number }
+interface User { user_id: string; phone_hash: string | null; /** 있으면 비회원이다 */ installation_hash: string | null; /** 회원이 된 비회원이면 그 회원 */ merged_into: string | null; screen_level: number | null; login_epoch: number }
 
 /* ── 문자로 번호 받기 ── */
 export const startPhoneLogin: WorkerHandler = async ({ env, body, key, ip, now }) => {
@@ -58,19 +58,51 @@ async function membershipsOf(env: Env, user: User): Promise<Me['memberships']> {
   ).bind(user.phone_hash).all<{ storeId: string; storeLabel: string; staffId: string; role: StaffRole }>()
   return results
 }
+const isGuest = (user: User) => user.installation_hash !== null
 const meView = (user: User, memberships: Me['memberships']): Me =>
-  ({ userId: user.user_id, guest: false, screenLevel: user.screen_level, memberships })
+  ({ userId: isGuest(user) ? null : user.user_id, guest: isGuest(user), screenLevel: user.screen_level, memberships })
 
 /** 점주와 직원의 로그인은 30일, 손님은 90일. 쓸 때마다 다시 센다 */
 const daysFor = (memberships: Me['memberships']) => (memberships.length ? 30 : 90)
 const newRefreshToken = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)))
-const accessToken = (env: Env, u: User, now: number): Promise<Tokens> => signToken(env.TOKEN_SECRET, { kind: 'MEMBER', sub: u.user_id, epoch: u.login_epoch }, now)
+const accessToken = (env: Env, u: User, now: number): Promise<Tokens> => signToken(env.TOKEN_SECRET, { kind: isGuest(u) ? 'GUEST' : 'MEMBER', sub: u.user_id, epoch: u.login_epoch }, now)
 
 const userById = (env: Env, userId: string) => env.DB.prepare('SELECT * FROM users WHERE user_id = ?').bind(userId).first<User>()
 
+/* ── 비회원으로 시작 ── */
+/** 같은 앱이 다시 부르면 그 비회원을 준다. 토큰을 잃어버려도 하던 주문을 다시 본다. 로그인한 뒤에는 새 비회원이 된다 */
+export const startGuest: WorkerHandler = async ({ env, body, key, ip, now }) => {
+  await countOrFail(env, `guest-ip:${await keyedHash(env.PIN_SECRET, `ip:${ip}`)}`, isOn(env.DEMO) ? 300 : 60, HOUR, now)
+  const installation = await hashInstallation(env.PIN_SECRET, (body as { installationId: string }).installationId)
+  const refreshToken = newRefreshToken(), family = `guest:${await sha256(key!)}`, guest = 'installation_hash = ?1 AND merged_into IS NULL'
+  /* 한 묶음으로 한다. 사이에 로그인이 끼어들어 이미 회원이 된 비회원에게 새 토큰을 주는 일이 없다 */
+  const [, , made, found] = await env.DB.batch<User>([
+    env.DB.prepare('INSERT INTO users (user_id, installation_hash, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(newId('gst', now), installation, now),
+    /* 답을 못 받아 같은 요청을 다시 보냈다. 받지 못한 토큰은 버린다 */
+    env.DB.prepare(`DELETE FROM refresh_tokens WHERE family = ?2 AND user_id = (SELECT user_id FROM users WHERE ${guest})`).bind(installation, family),
+    env.DB.prepare(
+      `INSERT INTO refresh_tokens (token_hash, user_id, family, expires_at)
+       SELECT ?2, user_id, ?3, ?4 FROM users WHERE ${guest} AND NOT EXISTS (SELECT 1 FROM refresh_tokens WHERE family = ?3)`,
+    ).bind(installation, await sha256(refreshToken), family, now + daysFor([]) * DAY),
+    env.DB.prepare(`SELECT * FROM users WHERE ${guest}`).bind(installation),
+  ])
+  /* 같은 키로 다른 앱의 것을 보냈다 */
+  if (!made!.meta.changes) fail('KEY_REUSED')
+  return { status: 201, body: { ...await accessToken(env, found!.results[0]!, now), refreshToken } }
+}
+/** 로그인하면서 함께 보낸 비회원 토큰의 주인. 비회원이 아니거나 이미 회원으로 옮겼으면 null */
+async function guestOf(env: Env, token: string | undefined, now: number): Promise<User | null> {
+  /* 끝난 토큰도 읽어 본다. 모른 척 로그인시키면 하던 주문이 회원에게 넘어가지 않으므로, 새로 받아 다시 보내게 한다 */
+  const claims = await readToken(env.TOKEN_SECRET, token, 0)
+  if (!claims || !('epoch' in claims) || claims.kind !== 'GUEST') return null
+  const guest = await userById(env, claims.sub)
+  if (!guest || guest.merged_into) return null
+  return guest.login_epoch === claims.epoch && claims.exp * 1000 > now ? guest : fail('UNAUTHENTICATED')
+}
+
 /* ── 번호 확인하고 로그인 ── */
-export const finishPhoneLogin: WorkerHandler = async ({ env, body, key, now }) => {
-  const { challengeId, code } = body as { challengeId: string; code: string }
+export const finishPhoneLogin: WorkerHandler = async ({ env, body, token, key, now }) => {
+  const { challengeId, code } = body as { challengeId: string; code: string }, guest = await guestOf(env, token, now)
   /* 맞는지 보기 전에 시도 횟수부터 올린다. 답을 못 받아 같은 요청을 다시 보낸 화면(verify_key)은 이미 쓴 번호라도 받는다 */
   const mine = 'challenge_id = ?1 AND (used_at IS NULL OR verify_key = ?2)'
   const c = await env.DB.prepare(`UPDATE auth_challenges SET tries = tries + 1 WHERE ${mine} AND expires_at > ?3 AND tries < ?4 RETURNING phone_hash, code_hash`)
@@ -84,6 +116,18 @@ export const finishPhoneLogin: WorkerHandler = async ({ env, body, key, now }) =
   /* 두 곳에서 같은 번호를 동시에 눌렀다. 먼저 온 하나만 된다 */
   if (!used!.meta.changes) fail('CODE_REJECTED')
 
+  /* 비회원일 때의 이력을 회원으로 옮긴다. 비회원의 토큰은 모두 끝난다. 화면 단계는 회원이 정해 둔 것이 먼저다 */
+  if (guest) {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET merged_into = (SELECT user_id FROM users WHERE phone_hash = ?), login_epoch = login_epoch + 1 WHERE user_id = ? AND merged_into IS NULL').bind(c.phone_hash, guest.user_id),
+      /* 한 비회원으로 두 번호에 동시에 로그인해도, 이어진 회원 한 명에게만 옮긴다 */
+      env.DB.prepare(
+        `UPDATE users SET screen_level = COALESCE(screen_level, (SELECT screen_level FROM users WHERE user_id = ?1))
+         WHERE phone_hash = ?2 AND user_id = (SELECT merged_into FROM users WHERE user_id = ?1)`,
+      ).bind(guest.user_id, c.phone_hash),
+      env.DB.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').bind(guest.user_id),
+    ])
+  }
   const user = (await env.DB.prepare('SELECT * FROM users WHERE phone_hash = ?').bind(c.phone_hash).first<User>())!
   const memberships = await membershipsOf(env, user), refreshToken = newRefreshToken()
   await env.DB.batch([
@@ -101,7 +145,7 @@ export const refreshTokens: WorkerHandler = async ({ env, body, now }) => {
   const old = await env.DB.prepare('SELECT user_id, family FROM refresh_tokens WHERE token_hash = ? AND expires_at > ?').bind(hash, now)
     .first<{ user_id: string; family: string }>()
   const user = old && await userById(env, old.user_id)
-  if (!old || !user) return fail('UNAUTHENTICATED')
+  if (!old || !user || user.merged_into) return fail('UNAUTHENTICATED')
 
   const refreshToken = newRefreshToken(), nextHash = await sha256(refreshToken), expiresAt = now + daysFor(await membershipsOf(env, user)) * DAY
   /* 처음 쓰는 토큰이거나, 쓴 지 60초 안이고 그때 준 새 토큰을 아직 쓰지 않았을 때만 바꿔 준다.
@@ -130,6 +174,13 @@ export const refreshTokens: WorkerHandler = async ({ env, body, now }) => {
 }
 
 export const getMe: WorkerHandler = async ({ env, actor }) => {
+  const user = await userById(env, actor!.id) ?? fail('UNAUTHENTICATED')
+  return { status: 200, body: meView(user, await membershipsOf(env, user)) }
+}
+
+/** 글자 크기 단계를 저장한다. null 이면 매장이 정한 단계를 쓴다 */
+export const updateMe: WorkerHandler = async ({ env, actor, body }) => {
+  await env.DB.prepare('UPDATE users SET screen_level = ? WHERE user_id = ?').bind((body as { screenLevel: number | null }).screenLevel, actor!.id).run()
   const user = await userById(env, actor!.id) ?? fail('UNAUTHENTICATED')
   return { status: 200, body: meView(user, await membershipsOf(env, user)) }
 }

@@ -26,17 +26,18 @@ export interface StaffActor {
   name: string
   exp: number
 }
-/** 휴대폰 번호로 로그인한 사람. 지점의 일을 할 때는 그 지점의 StaffActor 가 된다 */
-export interface MemberActor {
-  kind: 'MEMBER'
+/** 지점에 매이지 않은 사람. 휴대폰 번호로 로그인했거나(MEMBER) 앱을 로그인 없이 쓴다(GUEST). 직원이면 지점의 일을 할 때 그 지점의 StaffActor 가 된다 */
+export interface AppActor {
+  kind: 'MEMBER' | 'GUEST'
   id: string
   exp: number
 }
 /** 지점이 정해진 사람과 기기 */
 export type StoreActor = DeviceActor | StaffActor
-export type Actor = StoreActor | MemberActor
+export type Actor = StoreActor | AppActor
 
-export const storeActor = (a: Actor | null): StoreActor => (a && a.kind !== 'MEMBER' ? a : fail('FORBIDDEN'))
+export const isApp = (a: Actor): a is AppActor => a.kind === 'MEMBER' || a.kind === 'GUEST'
+export const storeActor = (a: Actor | null): StoreActor => (a && !isApp(a) ? a : fail('FORBIDDEN'))
 
 interface DeviceRow { store_id: string; kind: DeviceKind; label: string; terminal_id: string | null; paused: number; revoked_at: number | null }
 
@@ -45,7 +46,7 @@ async function actorOf(env: Env, op: Operation, token: string | undefined, param
   const claims = await readToken(env.TOKEN_SECRET, token, now)
   if (!claims) return null
   const exp = claims.exp * 1000
-  if (claims.kind === 'MEMBER') return memberOf(env, op, claims, params)
+  if ('epoch' in claims) return memberOf(env, op, claims, params)
 
   if (claims.kind === 'DEVICE') {
     const d = await env.DB.prepare('SELECT store_id, kind, label, terminal_id, paused, revoked_at FROM devices WHERE device_id = ?').bind(claims.sub).first<DeviceRow>()
@@ -61,7 +62,7 @@ async function actorOf(env: Env, op: Operation, token: string | undefined, param
   return s && { kind: 'STAFF', id: claims.sub, storeId: s.store_id, role: s.role, name: s.display_name, exp }
 }
 
-/* ── 휴대폰 번호로 로그인한 사람 ── */
+/* ── 휴대폰 번호로 로그인한 사람과 비회원 ── */
 /** 이 요청이 어느 지점의 일인지. 주소에 지점이 없으면 가리키는 것에서 찾는다 */
 async function storeOf(env: Env, params: Record<string, string>, mine: string[]): Promise<string | null> {
   if (params.storeId) return params.storeId
@@ -76,14 +77,14 @@ async function storeOf(env: Env, params: Record<string, string>, mine: string[])
 }
 
 /** 로그인은 한 번 하고 여러 지점을 오간다. 그 지점의 직원이면 그 지점에서의 역할로 바꿔 준다 */
-async function memberOf(env: Env, op: Operation, claims: Extract<Claims, { kind: 'MEMBER' }>, params: Record<string, string>): Promise<Actor | null> {
+async function memberOf(env: Env, op: Operation, claims: Extract<Claims, { epoch: number }>, params: Record<string, string>): Promise<Actor | null> {
   const { results } = await env.DB.prepare(
     `SELECT u.login_epoch, m.store_id, m.staff_id, m.role, m.display_name FROM users u
-     LEFT JOIN staff_members m ON m.phone_hash = u.phone_hash AND m.active = 1 WHERE u.user_id = ?`,
+     LEFT JOIN staff_members m ON m.phone_hash = u.phone_hash AND m.active = 1 WHERE u.user_id = ? AND u.merged_into IS NULL`,
   ).bind(claims.sub).all<{ login_epoch: number; store_id: string | null; staff_id: string; role: StaffActor['role']; display_name: string }>()
   if (results[0]?.login_epoch !== claims.epoch) return null
 
-  const member: MemberActor = { kind: 'MEMBER', id: claims.sub, exp: claims.exp * 1000 }
+  const member: AppActor = { kind: claims.kind, id: claims.sub, exp: claims.exp * 1000 }
   if (!op.roles.some(role => role in RANK)) return member
   const jobs = results.flatMap(r => (r.store_id === null ? [] : [{ ...r, store_id: r.store_id }]))
   const storeId = await storeOf(env, params, jobs.map(j => j.store_id)), job = jobs.find(j => j.store_id === storeId)
@@ -98,7 +99,7 @@ const DEVICE_ROLE = { KIOSK: 'DEVICE_KIOSK', STAFF_TABLET: 'DEVICE_STAFF', DISPL
 /** 이 일을 해도 되는 역할인지. 점장은 직원이 하는 일도 할 수 있다 */
 function hasRole(actor: Actor, role: string): boolean {
   if (actor.kind === 'DEVICE') return DEVICE_ROLE[actor.deviceKind] === role
-  if (actor.kind === 'MEMBER') return role === 'MEMBER'
+  if (isApp(actor)) return role === actor.kind
   return role in RANK && RANK[actor.role] >= RANK[role as keyof typeof RANK]
 }
 
@@ -115,7 +116,7 @@ export async function authorize(env: Env, op: Operation, token: string | undefin
   if (!actor) throw new ApiError('UNAUTHENTICATED')
   if (!op.roles.some(role => hasRole(actor, role))) throw new ApiError('FORBIDDEN')
   if (params.storeId === undefined) return actor
-  if (actor.kind !== 'MEMBER') return params.storeId === actor.storeId ? actor : fail('FORBIDDEN')
+  if (!isApp(actor)) return params.storeId === actor.storeId ? actor : fail('FORBIDDEN')
   /* 손님은 어느 지점이든 볼 수 있다. 없는 지점만 막는다 */
   if (!await env.DB.prepare('SELECT 1 FROM stores WHERE store_id = ?').bind(params.storeId).first()) throw new ApiError('NOT_FOUND')
   return actor

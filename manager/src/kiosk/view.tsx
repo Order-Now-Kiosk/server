@@ -19,7 +19,8 @@ export type State = {
   voice: boolean;
   help: null;
   sold: Set<string>;
-  cart: { lines: { itemId: string; quantity: number }[] };
+  cart: ReturnType<typeof import("./trial").totals>;
+  takeout: boolean;
 };
 export class Menu {
   readonly catalog: Catalog;
@@ -146,6 +147,12 @@ export function Btn({
 }: ComponentProps<"button"> & { a: string; v?: string }) {
   const { act } = useView();
   const enabled = [
+    "item",
+    "review",
+    "clear",
+    "inc",
+    "dec",
+    "del",
     "start",
     "startbig",
     "cat",

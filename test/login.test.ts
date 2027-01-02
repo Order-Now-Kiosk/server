@@ -66,7 +66,7 @@ describe('문자 번호', () => {
 
   it('운영 서버는 문자 회사를 정하기 전까지 로그인을 받지 않고, 한 시간에 다섯 번까지만 보낸다', async () => {
     const send = (now = Date.now()) => startPhoneLogin({
-      env: { ...env, DEMO: 'off' }, actor: null, params: {}, query: {}, body: { phone: '01011112222' }, key: crypto.randomUUID(), revision: null, ip: '203.0.113.7', origin: '', later: () => {}, now,
+      env: { ...env, DEMO: 'off' }, actor: null, params: {}, query: {}, token: undefined, body: { phone: '01011112222' }, key: crypto.randomUUID(), revision: null, ip: '203.0.113.7', origin: '', later: () => {}, now,
     }).catch((e: ApiError) => e)
     const before = await env.DB.prepare('SELECT COUNT(*) AS n FROM auth_challenges').first('n')
     for (let i = 0; i < 5; i++) expect(await send()).toMatchObject({ code: 'PROVIDER_ERROR' })
