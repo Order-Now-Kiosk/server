@@ -46,8 +46,11 @@ export const loseResult = (x: HubContext, o: OrderRow, a: AttemptRow) => move(x,
 
 export function failAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: string, declineCode: string | null = null): void {
   move(x, o, a, event, 'FAILED', { decline_code: declineCode, finished_at: x.now })
-  /* 결과를 기다리는 사이 손님이 떠났으면 주문도 닫는다 */
-  if (sessionOf(x, o.session_id).status !== 'ACTIVE') cancelUnpaidOrder(x, o, 'session.ended', 'LEFT')
+  /* 결과를 기다리는 사이 손님이 떠났으면 주문과 장바구니도 닫는다 */
+  if (sessionOf(x, o.session_id).status === 'ACTIVE') return
+  cancelUnpaidOrder(x, o, 'session.ended', 'LEFT')
+  const cart = loadCart(x, o.cart_id)!
+  if (cart.status === 'OPEN') saveCart(x, { ...cart, status: 'CLOSED', lines: [] })
 }
 
 interface Approval { terminal_id: string; terminal_tx_id: string | null; approval_no: string | null; approved_at: number; card_name: string | null; masked_pan: string | null }
