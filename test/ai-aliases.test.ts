@@ -49,6 +49,8 @@ it('안 되는 키는 까닭을 알리고 저장하지 않는다. 있던 키는 
     const e = await owner.fails('INVALID_REQUEST', 'PUT', AT, { key: KEY.replace('x7Qa', 'zzzz') })
     expect(e.errors).toEqual([{ field: 'key', code: 'INVALID_REQUEST', message: expect.stringContaining(why) }])
   }
+  answer = () => new Response('null', { status: 401 })
+  await owner.fails('INVALID_REQUEST', 'PUT', AT, { key: KEY })
   /* OpenAI 쪽 문제는 키 탓이 아니다 */
   for (const reply of [refuses(429, 'rate_limit_exceeded'), refuses(500, 'server_error'), refuses(403, 'unsupported_country_region_territory'), () => Promise.reject(new TypeError('network'))]) {
     answer = reply
@@ -125,3 +127,11 @@ it('한 시간에 정한 만큼만 부른다. 같은 요청을 다시 보내면 
   await owner.fails('RATE_LIMITED', 'POST', SUGGEST, { name: '유자차' })
   expect(sent).toHaveLength(1)
 })
+
+it('AI 가 오래 걸려도 겹쳐 온 같은 요청은 기다렸다가 같은 답을 받는다', async () => {
+  const owner = await ready(), slow = says({ aliases: ['유자티'] })
+  answer = async () => { await new Promise(done => setTimeout(done, 6500)); return slow() }
+  const ask = () => owner.call('POST', SUGGEST, { name: '유자차' }, { key: 'slow-key-000000000001' })
+  expect(await Promise.all([ask(), ask()])).toEqual([{ aliases: ['유자티'] }, { aliases: ['유자티'] }])
+  expect(sent).toHaveLength(1)
+}, 20_000)

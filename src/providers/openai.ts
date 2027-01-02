@@ -33,7 +33,7 @@ export async function askOpenAi(key: string, { instructions, input, schema, maxT
 }
 
 async function problemOf(r: Response): Promise<Error> {
-  const { error } = await r.json<{ error?: { code?: string | null; type?: string | null } }>().catch(() => ({ error: undefined })), code = `${error?.code} ${error?.type}`
+  const body = await r.json<{ error?: { code?: string | null; type?: string | null } } | null>().catch(() => null), error = body?.error, code = `${error?.code} ${error?.type}`
   if (r.status === 401) return new BadKey('키가 맞지 않아요. OpenAI 에서 다시 복사해 주세요')
   if (r.status === 429 && /insufficient_quota|credit_balance|(spend|usage)_limit/.test(code)) return new BadKey('이 키로 쓸 수 있는 돈이 없어요. OpenAI 의 결제 화면을 봐 주세요')
   /* 나라가 막힌 것은 키 탓이 아니다 */
