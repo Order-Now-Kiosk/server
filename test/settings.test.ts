@@ -67,9 +67,9 @@ describe('화면에 바로 전하기', () => {
     const owner = await member(), k = await kiosk(), heard = await k.listen('coffee'), s = await read(owner)
     const saved = await save(owner, s, { flags: { voice: true, handoff: true, camera: true, newLayout: true }, cashEnabled: false, preorderEnabled: true })
     expect(saved.body.flags.voice).toBe(true)
-    expect((await heard.waitFor('flags.changed')).data).toEqual({ voice: false, handoff: false, camera: true, newLayout: true })
+    expect((await heard.waitFor('flags.changed')).data).toEqual({ voice: false, handoff: true, camera: true, newLayout: true })
     const session = await k.call<Session>('POST', '/v1/sessions', { storeId: 'coffee', channel: 'KIOSK' })
-    expect(session.capabilities).toMatchObject({ voice: false, handoff: false, camera: true, newLayout: true, preorder: false, appPayment: false, cash: false })
+    expect(session.capabilities).toMatchObject({ voice: false, handoff: true, camera: true, newLayout: true, preorder: false, appPayment: false, cash: false })
   })
 
   it('여는 때와 닫는 때가 되면 저절로 알린다', async () => {

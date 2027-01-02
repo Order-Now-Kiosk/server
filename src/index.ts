@@ -7,6 +7,7 @@ import { authorize, isApp, type StoreActor } from './auth/actor'
 import { keyedHash } from './auth/hash'
 import { isOn, type Env } from './env'
 import { hubHandlers } from './hub/handlers'
+import type { HubReply } from './hub/receipts'
 import { SOCKET_HEADER, type SocketRequest } from './hub/store-hub'
 import { contract, type Operation } from './lib/contract'
 import { ApiError, errorBody, fail, httpStatus, invalid } from './lib/errors'
@@ -151,10 +152,10 @@ async function answer(c: Ctx, op: Operation): Promise<Response> {
     if (pin !== undefined) await checkPin(env, storeId, actor!.id, pin, now)
     const idempotency = key === null ? null : { key, mark }
     const card = app && op.id === 'startPayment' ? await cardFor(env, actor!.id, (body as { paymentMethodId?: string }).paymentMethodId) : null
-    const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: app?.actor ?? actor!, client, params, query, body: pin === undefined ? body : rest, card, idempotency })
+    const reply = await hubOf(env, storeId).run({ storeId, op: op.id, actor: app?.actor ?? actor!, client, params, query, body: pin === undefined ? body : rest, card, idempotency }) as HubReply
     if ('error' in reply) return fail(reply.error, reply.extra)
-    if (app) await keepRefs(env, app.actor, op.id, storeId, reply, now)
-    result = reply
+    if (reply.refs) await keepRefs(env, storeId, reply.refs, now)
+    result = { status: reply.status, body: reply.body }
   }
 
   const headers = { 'cache-control': 'no-store', ...result.headers }

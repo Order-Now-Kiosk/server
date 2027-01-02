@@ -101,12 +101,13 @@
 - 주문·결제: createOrder, getOrder, getReceipt, cancelUnpaidOrder, startPayment, getPayment, reportPaymentResult, cancelPayment, confirmCash, reportRefundResult
 - 매장: listStoreOrders, acceptOrder, moveOrder, recallOrder, getBoard, openEvents
 - 도움: callStaff, listHelp, claimHelp, completeHelp, cancelHelp
+- 휴대폰에서 이어서 주문: createConnectRef, claimHandoff, declineHandoff, claimHandoffCode, getHandoff, releaseHandoff
 
 매장 관리 웹이 쓰는 것은 [MANAGER.md](MANAGER.md)에 따로 있습니다. 나머지 계약의 API는 `404 NOT_FOUND`이고 답에 `x-ordernow-note: not-implemented-yet` 머리글이 붙습니다.
 
 ## 휴대폰 앱
 
-되는 것: startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, getCatalog, getStock, startSession, endSession, getCart, changeCart, createOrder, getOrder, cancelUnpaidOrder, startPayment, getPayment, getReceipt, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders, pickUpOrder, listUsuals, openMyEvents
+되는 것: startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, getCatalog, getStock, startSession, endSession, getCart, changeCart, createOrder, getOrder, cancelUnpaidOrder, startPayment, getPayment, getReceipt, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders, pickUpOrder, listUsuals, openMyEvents, createHandoff, createHandoffCode, getHandoff, cancelHandoff, releaseHandoff
 
 - `POST /v1/auth/guest`에 앱이 만든 `installationId`를 보냅니다. 같은 값으로 다시 부르면 같은 비회원의 새 토큰을 줍니다. 이 값을 아는 사람은 그 비회원이 될 수 있으니 로그나 화면에 남기지 마세요.
 - 로그인(`/v1/auth/phone/verify`)할 때 비회원 토큰을 `Authorization`에 함께 보내면 이력이 회원으로 옮겨지고, 비회원의 토큰은 모두 끝납니다. 비회원 토큰이 끝났으면 `UNAUTHENTICATED`이니 새로 받아 다시 보냅니다. 문자 번호는 그대로 쓸 수 있습니다.
@@ -119,9 +120,25 @@
 - `listMyOrders`에는 결제하지 않고 그만둔 주문이 나오지 않습니다. 비회원 때 한 주문은 로그인한 뒤에도 나옵니다.
 - 점주가 매장 설정에서 앱 결제(`appPaymentEnabled`)를 꺼 두었으면 `capabilities.appPayment`가 `false`입니다.
 
+## 휴대폰에서 담고 키오스크에서 이어서 주문하기
+
+점주가 매장 설정에서 `flags.handoff`를 켠 매장에서만 됩니다. 체험 매장은 꺼져 있습니다. 꺼져 있으면 새로 넘기는 요청은 `FORBIDDEN`입니다.
+
+| | QR코드 | NFC |
+|---|---|---|
+| 준비 | 앱이 `createHandoffCode`를 부르고 `qrText`를 QR코드로 그립니다 | 키오스크가 50초마다 `createConnectRef`를 부르고 `url`을 태그에 싣습니다 |
+| 넘기기 | 키오스크가 읽고 `claimHandoffCode`. 바로 `CLAIMED`입니다 | 앱이 태그를 읽고 `createHandoff`(`PENDING`). 키오스크는 `handoff.pending`을 받고 `claimHandoff`나 `declineHandoff` |
+| 그다음 | 키오스크가 `createOrder`(`handoffId`)와 `startPayment` | 같습니다 |
+
+- 번호와 주소는 60초 동안 한 번만 쓸 수 있습니다. 번호를 만든 뒤 장바구니를 고쳤으면 `HANDOFF_EXPIRED`입니다.
+- 넘긴 동안 앱에서 고치거나 주문하면 `CART_LOCKED`입니다. 키오스크 세션은 앱의 장바구니(`cart.cartId`)를 그대로 씁니다.
+- 되돌릴 때 카드를 기다리는 중이면 `202`가 오고 키오스크에 `handoff.release_requested`가 갑니다. 키오스크가 `cancelPayment`를 `HANDOFF_RELEASED`로 부르면 `RELEASED`가 됩니다. 그사이 카드를 읽었으면 `CLAIMED`로 `handoff.changed`가 다시 옵니다.
+- 키오스크에서 낸 주문은 앱의 `listMyOrders`에도 나오고, 번호와 나왔어요 알림도 앱에 갑니다.
+- 태그에 싣는 주소의 앞부분은 아직 `https://ordernow.example/k/`입니다. 진짜 주소가 정해지면 앱의 `appDomain`과 함께 바꿉니다.
+
 ## 더미와 다른 점
 
-- 말로 주문, 휴대폰 이어서 주문, 새 배치는 꺼 두었습니다. `capabilities`가 `false`라서 화면에서 단추가 사라집니다.
+- 말로 주문은 아직 없고, 휴대폰 이어서 주문과 새 배치는 매장 설정에서 꺼 두었습니다. `capabilities`가 `false`라서 화면에서 단추가 사라집니다.
 - `/__dummy/*` 조작 주소가 없습니다.
 - 체험 매장의 메뉴 사진은 더미 서버의 것을 가리킵니다. 매장 관리 웹에서 올린 사진은 이 서버에서 나갑니다.
 

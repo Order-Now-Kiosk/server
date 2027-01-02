@@ -1,4 +1,5 @@
 // 장바구니 명령: 담기, 고치기, 빼기, 되돌리기. 값과 판매 여부는 price.mjs 가 정한다
+import { isApp } from '../auth/actor'
 import type { CartCommand, CartStep, Selection } from '../generated/schema'
 import { fail, invalid } from '../lib/errors'
 import { optionsKey, priceSelection } from '../lib/price'
@@ -135,8 +136,9 @@ function undo(x: HubContext, cart: CartData, actionId: string): void {
 /** 지금 고쳐도 되는 장바구니 */
 export function editableCart(x: HubContext, cartId: string): CartData {
   const cart = myCart(x, cartId)
-  if (cart.status !== 'OPEN' || sessionOf(x, cart.sessionId).status !== 'ACTIVE') fail('SESSION_EXPIRED')
-  touch(x, cart.sessionId)
+  if (cart.lockedBy && isApp(x.actor)) fail('CART_LOCKED')
+  if (cart.status !== 'OPEN' || sessionOf(x, cart.heldBy).status !== 'ACTIVE') fail('SESSION_EXPIRED')
+  touch(x, cart.heldBy)
   return cart
 }
 

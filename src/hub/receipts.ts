@@ -3,11 +3,11 @@
 import { isApp } from '../auth/actor'
 import type { ErrorCode } from '../generated/schema'
 import { fail, type ErrorExtra } from '../lib/errors'
-import type { HubContext } from './context'
+import type { AppRefs, HubContext } from './context'
 import { findHelp } from './help'
 
 /** StoreHub 의 답. 오류도 값으로 돌려준다 */
-export type HubReply = { status: number; body?: unknown } | { error: ErrorCode; extra: ErrorExtra }
+export type HubReply = { status: number; body?: unknown; refs?: AppRefs[] } | { error: ErrorCode; extra: ErrorExtra }
 export interface RequestKey { op: string; key: string; /** 요청 내용을 줄인 값 */ mark: string }
 
 type WithHelp = { helpId: string; askedText: string | null }

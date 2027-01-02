@@ -1,5 +1,5 @@
 // 품절. 이 지점에만 적용된다
-import type { Options, Stock } from '../generated/schema'
+import type { LineDiff, Options, Stock } from '../generated/schema'
 import { fail, invalid } from '../lib/errors'
 import { businessDayEnd, iso } from '../lib/time'
 import type { HubContext, HubHandler } from './context'
@@ -18,6 +18,15 @@ export function soldOutPart(stock: Stock[], line: { itemId: string; options: Opt
     for (const optionId of ids) if (sold.has(`option:${groupId}:${optionId}`)) return { groupId, optionId }
   }
   return null
+}
+
+/** 담은 줄 가운데 품절인 것 */
+export function soldOutDiffs(x: HubContext, lines: { lineId: string; itemId: string; options: Options; quantity: number; unitPriceWon: number }[]): LineDiff[] {
+  const stock = soldOutList(x.sql)
+  return lines.flatMap((l): LineDiff[] => {
+    const sold = soldOutPart(stock, l)
+    return sold ? [{ lineId: l.lineId, itemId: l.itemId, reason: sold.optionId ? 'OPTION_UNAVAILABLE' : 'SOLD_OUT', beforeWon: l.unitPriceWon * l.quantity, afterWon: null, ...sold }] : []
+  })
 }
 
 /** 하나를 바꾸고 모든 화면에 알린다 */

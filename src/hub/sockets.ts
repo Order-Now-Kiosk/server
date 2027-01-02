@@ -3,6 +3,7 @@ import { isApp, type AppActor, type DeviceActor } from '../auth/actor'
 import type { DeviceKind } from '../auth/token'
 import { iso, MINUTE } from '../lib/time'
 import type { HubContext } from './context'
+import { pendingOf } from './handoff'
 import { helpView, type HelpRow } from './help'
 import { board } from './order'
 import { refundsToSend } from './order-store'
@@ -34,7 +35,7 @@ function snapshot(x: HubContext, device: DeviceActor): unknown {
   const help = x.sql.one<HelpRow>("SELECT * FROM help_requests WHERE device_id = ? AND status <> 'DONE' ORDER BY created_at LIMIT 1", device.id)
   return {
     role: 'KIOSK',
-    snapshot: { handoff: null, helpRequest: help && helpView(help, false), refunds: refundsToSend(x, device.id), soldOut: soldOutList(x.sql).map(s => s.targetKey) },
+    snapshot: { handoff: pendingOf(x, device.id), helpRequest: help && helpView(help, false), refunds: refundsToSend(x, device.id), soldOut: soldOutList(x.sql).map(s => s.targetKey) },
   }
 }
 

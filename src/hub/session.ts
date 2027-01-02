@@ -6,6 +6,7 @@ import { iso, MINUTE } from '../lib/time'
 import { accepting } from './accepting'
 import { loadCart, newCart, saveCart, type Fulfillment } from './cart-store'
 import type { HubContext, HubHandler } from './context'
+import { closePending, liveHandoff, release } from './handoff'
 import { finishHelp, markCustomerLeft, type HelpRow } from './help'
 import { cancelUnpaidOrder, liveAttempt, openOrderOf } from './order-store'
 import { cancelAttempt } from './payment'
@@ -35,6 +36,13 @@ function sessionView(x: HubContext, s: SessionRow): Session {
 export function closeSession(x: HubContext, s: SessionRow, status: 'ENDED' | 'EXPIRED', reason: string): void {
   x.sql.update('sessions', { session_id: s.session_id }, { status, end_reason: reason, ended_at: x.now })
 
+  const handoff = liveHandoff(x, s.cart_id)
+  if (handoff && !s.device_id) {
+    /* 키오스크에서 쓰고 있는 장바구니는 그대로 둔다. 되돌아올 때 닫힌다 */
+    if (handoff.status === 'CLAIMED') return
+    closePending(x, handoff, 'app.cancel', 'CANCELLED')
+  }
+
   const order = openOrderOf(x, s.cart_id)
   if (order) {
     const attempt = liveAttempt(x, order.order_id)
@@ -45,8 +53,10 @@ export function closeSession(x: HubContext, s: SessionRow, status: 'ENDED' | 'EX
     if (help.kind === 'CASH') finishHelp(x, help, 'auto_resolved')
     else markCustomerLeft(x, help)
   }
+  if (openOrderOf(x, s.cart_id)) return
+  if (handoff?.status === 'CLAIMED') return release(x, handoff, 'session.ended')
   const cart = loadCart(x, s.cart_id)!
-  if (cart.status === 'OPEN' && !openOrderOf(x, cart.cartId)) saveCart(x, { ...cart, status: 'CLOSED', lines: [] })
+  if (cart.status === 'OPEN') saveCart(x, { ...cart, status: 'CLOSED', lines: [] })
 }
 
 export const sessionHandlers = {
@@ -66,6 +76,7 @@ export const sessionHandlers = {
       session_id: sessionId, cart_id: cartId, channel, device_id: kiosk?.id ?? null, owner_id: owner?.id ?? null, at_store: owner && Number(atStore ?? false), catalog_version: x.store.catalogVersion, layout_version: x.store.layoutVersion,
       status: 'ACTIVE', created_at: x.now, last_active_at: x.now,
     })
+    if (owner) x.keepRefs(owner.id, sessionId, cartId)
     return [201, sessionView(x, sessionOf(x, sessionId))]
   },
 

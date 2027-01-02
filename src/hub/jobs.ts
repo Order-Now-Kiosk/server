@@ -3,6 +3,7 @@ import { DAY, HOUR, SECOND } from '../lib/time'
 import { tellAccepting } from './accepting'
 import type { HubContext } from './context'
 import { OFFLINE_MS, setProblem, type DeviceStateRow } from './device'
+import { closePending, type HandoffRow } from './handoff'
 import { nudgeStaff } from './order'
 import { findOrder, type AttemptRow, type OrderRow } from './order-store'
 import { loseResult } from './payment'
@@ -21,10 +22,15 @@ export type NextJob = (sql: Sql) => Job | null
 const KEEP_EVENTS = 3 * DAY, KEEP_RECEIPTS = DAY
 
 const jobs: NextJob[] = [
-  /* 30분 동안 안 쓴 세션을 닫는다 */
+  /* 30분 동안 안 쓴 세션을 닫는다. 키오스크로 넘긴 것은 키오스크 쪽을 먼저 닫아 장바구니를 휴대폰으로 돌려준다 */
   sql => {
-    const s = sql.one<SessionRow>("SELECT * FROM sessions WHERE status = 'ACTIVE' ORDER BY last_active_at LIMIT 1")
+    const s = sql.one<SessionRow>("SELECT * FROM sessions WHERE status = 'ACTIVE' ORDER BY last_active_at, device_id IS NULL LIMIT 1")
     return s && { at: s.last_active_at + SESSION_MS, run: x => closeSession(x, s, 'EXPIRED', 'IDLE') }
+  },
+  /* 휴대폰에서 넘긴 것을 키오스크가 60초 동안 받지 않았다 */
+  sql => {
+    const h = sql.one<HandoffRow>("SELECT * FROM handoffs WHERE status = 'PENDING' ORDER BY expires_at LIMIT 1")
+    return h && { at: h.expires_at, run: x => closePending(x, h, 'expired_60s', 'EXPIRED') }
   },
   /* 카드를 읽었는데 30초 동안 결과가 없으면 '모름'으로 둔다 */
   sql => {
