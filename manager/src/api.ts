@@ -5,6 +5,7 @@ import { QueryClient, useQuery, useMutation } from "@tanstack/react-query";
 
 export type Model = components["schemas"];
 export type SettingsData = Model["StoreSettings"];
+export class AiKeyRequired extends Error {}
 export class RefundClosed extends Error {
   constructor() {
     super("영업일이 지나서 여기서는 환불할 수 없어요.");
@@ -105,6 +106,11 @@ async function unwrap<T>(
       retryAfterSec?: number;
       errors?: { field?: string; message: string }[];
     };
+    if (e?.code === "AI_KEY_REQUIRED")
+      throw new AiKeyRequired(
+        e.errors?.[0]?.message || "사용할 수 있는 AI 키가 없어요.",
+      );
+    if (e?.errors?.[0]?.field === "key") throw Error(e.errors[0].message);
     if (e?.code === "REFUND_CLOSED") throw new RefundClosed();
     if (e?.code === "PIN_REJECTED") throw new PinError(e.retryAfterSec);
     throw Error(
@@ -146,6 +152,25 @@ export function api(storeId: string) {
     header: write(),
   });
   return {
+    aiKey: () => unwrap(http.GET("/v1/stores/{storeId}/ai-key", { params })),
+    saveAiKey: (key: string | null) =>
+      unwrap(
+        http.PUT("/v1/stores/{storeId}/ai-key", {
+          params: { path, header: write() },
+          body: { key },
+        }),
+      ),
+    suggestAliases: (
+      body: paths["/v1/stores/{storeId}/aliases/suggest"]["post"]["requestBody"]["content"]["application/json"],
+      signal: AbortSignal,
+    ) =>
+      unwrap(
+        http.POST("/v1/stores/{storeId}/aliases/suggest", {
+          params: { path, header: write() },
+          body,
+          signal,
+        }),
+      ),
     easyNames: () =>
       unwrap(http.GET("/v1/stores/{storeId}/easy-names", { params })),
     saveName: (entry: Model["EasyLabel"], label: string | null) =>

@@ -416,6 +416,10 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await choose(tpl, initial);
   p.off("request", watch);
   expect(writes).toEqual([]);
+  // Route interception changes upload headers in Chromium. Enable it after checkPhotos.
+  await p.route("**/ai-key", (r) =>
+    r.fulfill({ json: { registered: false, last4: null, updatedAt: null } }),
+  );
   await go("매장 설정");
   await p.getByLabel("음식 받는 곳").fill("1번 창구");
   await click("저장하기");

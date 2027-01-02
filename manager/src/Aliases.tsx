@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { Link } from "react-router-dom";
+import { api, AiKeyRequired, useShop } from "./api";
+import { useState, useEffect, useRef } from "react";
 import { Sparkles } from "lucide-react";
 import { checkAliases } from "../../contracts/alias.mjs";
 import hints from "../../contracts/voice-hints.json";
@@ -21,38 +23,69 @@ export function validateAliases(
 export function Aliases({
   name,
   easy,
-  option = false,
+  itemId,
+  groupId,
+  optionId,
   text,
   change,
   result,
 }: {
   name: string;
   easy: string;
-  option?: boolean;
+  itemId?: string;
+  groupId?: string;
+  optionId?: string;
   text: string;
   change: (value: string) => void;
   result: ReturnType<typeof validateAliases>;
 }) {
-  const [shown, toggle] = useState(false);
+  const { storeId } = useShop();
+  const [suggestions, set] = useState<string[]>(),
+    [pending, wait] = useState(false),
+    [error, fail] = useState<Error>();
+  const request = useRef<AbortController | undefined>(undefined);
+  useEffect(() => {
+    set(undefined);
+    wait(false);
+    fail(undefined);
+    return () => {
+      request.current?.abort();
+      request.current = undefined;
+    };
+  }, [storeId, name, easy, itemId, groupId, optionId]);
+  async function suggest() {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    wait(true);
+    fail(undefined);
+    set(undefined);
+    try {
+      const data = await api(storeId).suggestAliases(
+        {
+          name: name.trim(),
+          easyName: easy.trim() || undefined,
+          aliases: result.aliases,
+          itemId,
+          groupId,
+          optionId,
+        },
+        controller.signal,
+      );
+      if (!controller.signal.aborted) set(data.aliases);
+    } catch (e) {
+      if (!controller.signal.aborted)
+        fail(e instanceof Error ? e : new Error("추천을 받지 못했어요."));
+    } finally {
+      if (!controller.signal.aborted) {
+        request.current = undefined;
+        wait(false);
+      }
+    }
+  }
   const normalized = (s: string) => nameKey(s).toLowerCase();
   const seen = new Set([name, easy, ...result.aliases].map(normalized));
-  const examples = option
-    ? [
-        ["아이스", "차갑게", "시원하게"],
-        ["핫", "따뜻하게", "뜨겁게"],
-        ["바닐라", "바닐라맛", "바닐라향"],
-      ]
-    : [
-        ["아메리카노", "아메리카노 커피", "아메", "블랙커피"],
-        ["라떼", "라테", "우유 커피"],
-        ["라테", "라떼", "우유 커피"],
-        ["크루아상", "크로와상", "크로아상"],
-      ];
-  const candidates =
-    examples
-      .find(([term]) => name.includes(term))
-      ?.slice(1)
-      .filter((x) => !seen.has(normalized(x))) ?? [];
+  const candidates = suggestions?.filter((x) => !seen.has(normalized(x)));
   const full = result.aliases.length >= 10;
   return (
     <div className="alias-editor">
@@ -61,8 +94,8 @@ export function Aliases({
         <button
           type="button"
           className="ai-open"
-          aria-expanded={shown}
-          onClick={() => toggle(!shown)}
+          disabled={pending || !name.trim() || full || !!result.problems.length}
+          onClick={suggest}
         >
           <Sparkles />+ AI
         </button>
@@ -76,35 +109,48 @@ export function Aliases({
       />
 
       <small>쉼표로 구분 · 이름당 16자 · {result.aliases.length}/10개</small>
-      {shown && (
-        <div className="ai-examples">
-          <b>추천 미리보기</b>
-          <small>
-            실제 AI 호출 없이 예시를 보여줘요. 선택한 이름은 초안을 저장할 때
-            반영돼요.
-          </small>
-          {!name.trim() ? (
-            <small>
-              {option ? "선택지" : "메뉴"} 이름을 먼저 입력해 주세요.
-            </small>
-          ) : full ? (
-            <small>다른 이름은 10개까지 넣을 수 있어요.</small>
-          ) : candidates.length ? (
-            <div className="actions">
-              {candidates.slice(0, 10 - result.aliases.length).map((x) => (
-                <button
-                  type="button"
-                  key={x}
-                  onClick={() =>
-                    change([text.trim(), x].filter(Boolean).join(", "))
-                  }
-                >
-                  + {x}
-                </button>
-              ))}
-            </div>
+      <small>+ AI는 매장 키로 요청하며 사용료가 발생할 수 있어요.</small>
+      {pending && (
+        <small role="status">
+          추천을 받고 있어요. 최대 20초 걸릴 수 있어요.
+        </small>
+      )}
+      {error && (
+        <small role="alert" className="danger">
+          {error.message}{" "}
+          {error instanceof AiKeyRequired && (
+            <Link to="/settings#ai-key">매장 설정에서 키 확인</Link>
+          )}{" "}
+          직접 입력해도 돼요.
+        </small>
+      )}
+      {candidates && !full && (
+        <div className="ai-examples" aria-live="polite">
+          {candidates.length ? (
+            <>
+              <small>
+                선택한 이름을 위에 추가해요. 초안을 저장할 때 반영돼요.
+              </small>
+              <div className="actions">
+                {candidates.map((x) => (
+                  <button
+                    type="button"
+                    key={x}
+                    onClick={() =>
+                      change(
+                        [text.trim().replace(/[,|]+$/, ""), x]
+                          .filter(Boolean)
+                          .join(", "),
+                      )
+                    }
+                  >
+                    + {x}
+                  </button>
+                ))}
+              </div>
+            </>
           ) : (
-            <small>더 추가할 예시가 없어요. 위에 직접 입력해 주세요.</small>
+            <small>더 추천할 이름이 없어요.</small>
           )}
         </div>
       )}

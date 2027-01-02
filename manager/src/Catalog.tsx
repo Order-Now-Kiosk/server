@@ -192,6 +192,7 @@ function EditItem({
           </small>
         )}
         <Aliases
+          itemId={(saved ?? revision) ? value.itemId : undefined}
           name={item.name}
           easy={item.easyName}
           text={aliases}
