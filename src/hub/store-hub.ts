@@ -260,6 +260,7 @@ export class StoreHub extends DurableObject<Env> {
       storeId, name: s.name, branch: s.branch, businessNo: s.business_no, settings: JSON.parse(s.settings) as StoreSettings,
       catalogVersion: s.catalog_version, layoutVersion: s.layout_version,
       devices: devices.map(d => ({ deviceId: d.device_id, kind: d.kind, label: d.label, paused: !!d.paused })),
+      appCards: isOn(this.env.MOCK_PAYMENT),
     }
     /* 나중에 읽기 시작한 쪽이 새것이다. 늦게 끝난 옛것으로 덮어쓰지 않는다 */
     if (turn > this.kept) {

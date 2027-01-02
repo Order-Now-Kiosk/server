@@ -8,7 +8,7 @@ export const reportHandlers = {
     /* 결제는 주문마다 성공한 것이 하나뿐이라 주문 수가 불어나지 않는다 */
     const day = x.sql.one<{ orders: number; cancelled: number; card: number; cash: number; took: number | null }>(
       `SELECT COUNT(*) AS orders, COALESCE(SUM(o.status = 'CANCELLED'), 0) AS cancelled,
-         COALESCE(SUM(a.amount_won) FILTER (WHERE a.method = 'TERMINAL_CARD'), 0) AS card, COALESCE(SUM(a.amount_won) FILTER (WHERE a.method = 'CASH'), 0) AS cash,
+         COALESCE(SUM(a.amount_won) FILTER (WHERE a.method IN ('TERMINAL_CARD', 'APP_CARD')), 0) AS card, COALESCE(SUM(a.amount_won) FILTER (WHERE a.method = 'CASH'), 0) AS cash,
          AVG(o.accepted_at - COALESCE(s.created_at, o.created_at)) AS took
        FROM orders o LEFT JOIN payment_attempts a ON a.order_id = o.order_id AND a.status = 'SUCCEEDED' LEFT JOIN sessions s ON s.session_id = o.session_id
        WHERE o.business_date = ? AND o.paid_at IS NOT NULL`, date,

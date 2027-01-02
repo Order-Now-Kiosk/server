@@ -10,7 +10,7 @@ export interface OrderRow {
   nudges: number; nudge_at: number | null; created_at: number; paid_at: number | null; accepted_at: number | null; ready_at: number | null
 }
 export interface AttemptRow {
-  attempt_id: string; order_id: string; method: 'TERMINAL_CARD' | 'CASH'; status: PaymentStatus; revision: number; amount_won: number
+  attempt_id: string; order_id: string; method: 'TERMINAL_CARD' | 'APP_CARD' | 'CASH'; status: PaymentStatus; revision: number; amount_won: number
   terminal_id: string | null; terminal_tx_id: string | null; approval_no: string | null; approved_at: number | null; card_name: string | null; masked_pan: string | null
   decline_code: string | null; created_at: number; read_at: number | null; unknown_at: number | null; finished_at: number | null
 }

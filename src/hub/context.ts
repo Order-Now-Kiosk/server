@@ -21,7 +21,11 @@ export interface StoreConfig {
   catalogVersion: number
   layoutVersion: number
   devices: StoreDevice[]
+  /** 앱에 등록한 카드로 낼 길이 있다. 지금은 모의 결제뿐이다 */
+  appCards: boolean
 }
+/** 앱에 등록한 카드. 앞에서 주인을 확인하고 넘긴다 */
+export interface AppCard { cardName: string; last4: string }
 
 /** 메뉴판의 그 판이 아직 메모리에 없다. StoreHub 가 D1 에서 읽어 온 뒤 처음부터 다시 한다 */
 export class NeedCatalog extends Error {
@@ -68,9 +72,9 @@ export class HubContext {
   }
   /** 화면에 켜 줄 기능. 점주가 켰더라도 서버가 아직 못 하는 것은 꺼진 것으로 답한다. 눌러도 안 되는 단추가 보이지 않게 한다 */
   get capabilities(): Capabilities {
-    const { flags, cashEnabled } = this.store.settings
-    /* 말로 주문, 이어서 주문, 미리 주문, 앱 결제는 다음 단계에서 만든다 */
-    return { voice: false, handoff: false, handoffWays: [], camera: flags.camera, newLayout: flags.newLayout, preorder: false, appPayment: false, cash: cashEnabled }
+    const { flags, cashEnabled, appPaymentEnabled } = this.store.settings
+    /* 말로 주문, 이어서 주문, 미리 주문은 다음 단계에서 만든다 */
+    return { voice: false, handoff: false, handoffWays: [], camera: flags.camera, newLayout: flags.newLayout, preorder: false, appPayment: appPaymentEnabled && this.store.appCards, cash: cashEnabled }
   }
 
   /** 키오스크와 앱 손님은 자기 것만, 직원은 우리 지점 것을 본다. 남의 것이면 있는지도 알려 주지 않는다 */
@@ -105,6 +109,8 @@ export interface HubRequest {
   query: Record<string, unknown>
   /** 계약의 모양인지는 이미 확인했다 */
   body: unknown
+  /** startPayment 가 APP_CARD 일 때. 쓸 수 없는 카드면 null */
+  card?: AppCard | null
 }
 export type HubAnswer = [status: number, body?: unknown]
 export type HubHandler = (x: HubContext, r: HubRequest) => HubAnswer
