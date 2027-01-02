@@ -1,5 +1,6 @@
 // 같은 요청이 두 번 와도 한 번만 한다.
 // 인터넷이 끊겨 답을 못 받은 화면은 같은 Idempotency-Key 로 다시 보낸다. 그러면 처음에 한 답을 그대로 준다
+import { isApp } from '../auth/actor'
 import type { ErrorCode } from '../generated/schema'
 import { fail, type ErrorExtra } from '../lib/errors'
 import type { HubContext } from './context'
@@ -14,7 +15,9 @@ const isHelp = (body: unknown): body is WithHelp => !!body && typeof body === 'o
 
 /** 전에 한 답. 처음 보는 요청이면 null */
 export function recall(x: HubContext, r: RequestKey): HubReply | null {
-  const old = x.sql.one<{ mark: string; reply: string }>('SELECT mark, reply FROM command_receipts WHERE actor_id = ? AND op = ? AND key = ?', x.actor.id, r.op, r.key)
+  /* 비회원으로 보내고 답을 못 받은 채 로그인해 다시 보낼 수 있다 */
+  const ids = isApp(x.actor) ? x.actor.owners ?? [x.actor.id] : [x.actor.id]
+  const old = x.sql.one<{ mark: string; reply: string }>('SELECT mark, reply FROM command_receipts WHERE actor_id IN (SELECT value FROM json_each(?)) AND op = ? AND key = ?', JSON.stringify(ids), r.op, r.key)
   if (!old) return null
   if (old.mark !== r.mark) fail('KEY_REUSED')
   const reply = JSON.parse(old.reply) as HubReply
