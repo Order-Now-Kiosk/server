@@ -2,6 +2,7 @@
 import { fail } from '../lib/errors'
 import { tellAccepting } from './accepting'
 import type { HubContext, HubHandler } from './context'
+import { dropDevices } from './handoff'
 import { myOrder, ticketOf } from './order-store'
 import { soldOutList } from './stock'
 
@@ -10,6 +11,7 @@ function syncDevices(x: HubContext): void {
   const devices = x.store.devices
   x.sql.run('DELETE FROM device_state WHERE device_id NOT IN (SELECT value FROM json_each(?))', JSON.stringify(devices.map(d => d.deviceId)))
   for (const d of devices) x.sql.run('UPDATE device_state SET label = ?2 WHERE device_id = ?1 AND label <> ?2', d.deviceId, d.label)
+  dropDevices(x, devices.map(d => d.deviceId))
 }
 
 const flagsOf = ({ capabilities: { voice, handoff, camera, newLayout } }: HubContext) => ({ voice, handoff, camera, newLayout })

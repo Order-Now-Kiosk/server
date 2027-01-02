@@ -8,7 +8,13 @@ export interface Line { lineId: string; itemId: string; options: Options; quanti
 export type Fulfillment = 'DINE_IN' | 'TAKEOUT'
 export interface CartData {
   cartId: string
+  /** 처음 만든 세션 */
   sessionId: string
+  /** 지금 고칠 수 있는 세션. 키오스크로 넘겼으면 그 키오스크의 것 */
+  heldBy: string
+  /** 키오스크로 넘기는 중이거나 넘긴 동안. 앱에서는 고칠 수 없다 */
+  lockedBy: string | null
+  /** 키오스크. 앱에서 담은 것은 넘겨받은 키오스크 */
   deviceId: string | null
   ownerId: string | null
   catalogVersion: number
@@ -20,15 +26,21 @@ export interface CartData {
   lines: Line[]
 }
 
-interface CartRow { cart_id: string; session_id: string; device_id: string | null; owner_id: string | null; catalog_version: number; fulfillment: Fulfillment | null; revision: number; status: CartData['status']; last_change: string | null }
+interface CartRow { cart_id: string; session_id: string; device_id: string | null; owner_id: string | null; catalog_version: number; fulfillment: Fulfillment | null; revision: number; status: CartData['status']; last_change: string | null
+  handoff_id: string | null; handoff_status: 'PENDING' | 'CLAIMED' | 'COMPLETED' | null; held_by: string | null; held_on: string | null }
 interface LineRow { line_id: string; item_id: string; options: string; quantity: number; unit_price_won: number }
 
 export function loadCart(x: HubContext, cartId: string): CartData | null {
-  const c = x.sql.one<CartRow>('SELECT c.*, s.device_id, s.owner_id FROM carts c JOIN sessions s ON s.session_id = c.session_id WHERE c.cart_id = ?', cartId)
+  const c = x.sql.one<CartRow>(
+    `SELECT c.*, s.device_id, s.owner_id, h.handoff_id, h.status AS handoff_status, h.session_id AS held_by, h.device_id AS held_on FROM carts c JOIN sessions s ON s.session_id = c.session_id
+     LEFT JOIN handoffs h ON h.cart_id = c.cart_id AND h.status IN ('PENDING', 'CLAIMED', 'COMPLETED') WHERE c.cart_id = ?`, cartId)
   if (!c) return null
+  /* 받기 전(PENDING)에는 아직 그 키오스크의 것이 아니다 */
+  const taken = c.handoff_status === 'CLAIMED' || c.handoff_status === 'COMPLETED'
   const lines = x.sql.all<LineRow>('SELECT * FROM cart_lines WHERE cart_id = ? ORDER BY position', cartId)
   return {
-    cartId: c.cart_id, sessionId: c.session_id, deviceId: c.device_id, ownerId: c.owner_id, catalogVersion: c.catalog_version, fulfillment: c.fulfillment,
+    cartId: c.cart_id, sessionId: c.session_id, heldBy: (taken && c.held_by) || c.session_id, lockedBy: c.handoff_status === 'COMPLETED' ? null : c.handoff_id,
+    deviceId: taken ? c.held_on : c.device_id, ownerId: c.owner_id, catalogVersion: c.catalog_version, fulfillment: c.fulfillment,
     revision: c.revision, status: c.status, lastChange: c.last_change ? JSON.parse(c.last_change) as LastChange : null,
     lines: lines.map(l => ({ lineId: l.line_id, itemId: l.item_id, options: JSON.parse(l.options) as Options, quantity: l.quantity, unitPriceWon: l.unit_price_won })),
   }
@@ -85,6 +97,6 @@ export function cartView(x: HubContext, c: CartData): Cart {
   })
   return {
     cartId: c.cartId, storeId: x.store.storeId, revision: c.revision, fulfillment: c.fulfillment, lines,
-    itemCount: itemCount(c.lines), totalWon: cartTotal(c), lastChange: c.lastChange, lockedByHandoffId: null,
+    itemCount: itemCount(c.lines), totalWon: cartTotal(c), lastChange: c.lastChange, lockedByHandoffId: c.lockedBy,
   }
 }

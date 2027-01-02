@@ -6,10 +6,11 @@ import { SECOND } from '../lib/time'
 import { accepting } from './accepting'
 import { itemCount, loadCart, saveCart } from './cart-store'
 import type { HubContext, HubHandler } from './context'
+import { claimedHandoff, completeHandoff, handedOver, release, tellCardRead } from './handoff'
 import { finishHelp, newHelp, openCashHelp } from './help'
-import { attemptView, cancelUnpaidOrder, emitPaid, findOrder, kioskOf, liveAttempt, moveOrderTo, myOrder, ownerOf, type AttemptRow, type OrderRow } from './order-store'
+import { attemptView, cancelUnpaidOrder, emitPaid, findOrder, kioskOf, liveAttempt, moveOrderTo, myOrder, openOrderOf, ownerOf, type AttemptRow, type OrderRow } from './order-store'
 import { sessionOf, touch } from './session-store'
-import { soldOutList, soldOutPart } from './stock'
+import { soldOutDiffs } from './stock'
 
 export const findAttempt = (x: HubContext, attemptId: string) => x.sql.one<AttemptRow>('SELECT * FROM payment_attempts WHERE attempt_id = ?', attemptId)
 export function myAttempt(x: HubContext, params: Record<string, string>): [OrderRow, AttemptRow] {
@@ -40,7 +41,11 @@ export function cancelAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: 
   const help = a.method === 'CASH' && openCashHelp(x, o.order_id)
   if (help) finishHelp(x, help, 'auto_resolved')
 }
-const readCard = (x: HubContext, o: OrderRow, a: AttemptRow) => move(x, o, a, 'bridge.card_read', 'PROCESSING', { read_at: x.now })
+function readCard(x: HubContext, o: OrderRow, a: AttemptRow): AttemptRow {
+  const read = move(x, o, a, 'bridge.card_read', 'PROCESSING', { read_at: x.now })
+  tellCardRead(x, o.cart_id)
+  return read
+}
 /** 30초 동안 결과가 없다. 실패로 치지 않는다. 손님 카드에서 돈이 나갔을 수 있다 */
 export const loseResult = (x: HubContext, o: OrderRow, a: AttemptRow) => move(x, o, a, 'no_result', 'UNKNOWN', { unknown_at: x.now })
 
@@ -49,6 +54,8 @@ export function failAttempt(x: HubContext, o: OrderRow, a: AttemptRow, event: st
   /* 결과를 기다리는 사이 손님이 떠났으면 주문과 장바구니도 닫는다 */
   if (sessionOf(x, o.session_id).status === 'ACTIVE') return
   cancelUnpaidOrder(x, o, 'session.ended', 'LEFT')
+  const handoff = claimedHandoff(x, o.cart_id)
+  if (handoff) return release(x, handoff, 'session.ended')
   const cart = loadCart(x, o.cart_id)!
   if (cart.status === 'OPEN') saveCart(x, { ...cart, status: 'CLOSED', lines: [] })
 }
@@ -60,6 +67,7 @@ export function succeed(x: HubContext, o: OrderRow, a: AttemptRow, event: string
   const paid = moveOrderTo(x, o, 'payment.succeeded', 'ACCEPTANCE_PENDING', { paid_at: x.now, nudges: 0, nudge_at: x.now + 2 * SECOND })
   const cart = loadCart(x, o.cart_id)!
   saveCart(x, { ...cart, status: 'ORDERED' })
+  completeHandoff(x, o.cart_id)
   const help = a.method === 'CASH' && openCashHelp(x, o.order_id)
   if (help) finishHelp(x, help, 'auto_resolved')
   emitPaid(x, paid)
@@ -122,6 +130,15 @@ function reported(x: HubContext, o: OrderRow, a: AttemptRow, r: Report): void {
   else if (r.result !== 'CARD_READ' && read.status === 'PROCESSING') loseResult(x, o, read)
 }
 
+/** 키오스크가 단말기를 거뒀다. 주문을 닫고 장바구니를 휴대폰으로 돌려준다 */
+function giveBack(x: HubContext, { order_id, cart_id }: OrderRow): void {
+  const open = openOrderOf(x, cart_id), handoff = claimedHandoff(x, cart_id)
+  /* 그사이 다시 주문했다. 늦게 온 옛 요청이다 */
+  if (open && open.order_id !== order_id) return
+  if (open) cancelUnpaidOrder(x, open, 'customer.changed', 'HANDOFF_RELEASED')
+  if (handoff) release(x, handoff, 'terminal.cancelled')
+}
+
 const answer = (x: HubContext, a: AttemptRow, status = 200): [number, unknown] => [status, attemptView(x, findAttempt(x, a.attempt_id)!)]
 
 /** 시도의 첫 상태. 앱 카드는 손님이 댈 것이 없어 바로 결제사에 보낸다 */
@@ -136,16 +153,13 @@ export const paymentHandlers = {
     if (liveAttempt(x, o.order_id)) fail('PAYMENT_IN_PROGRESS')
     if (!accepting(x).open) fail('STORE_CLOSED')
     /* 앱은 등록한 카드로만, 키오스크는 단말기와 현금으로만 낸다 */
+    if (handedOver(x, o)) fail('PAYMENT_METHOD_UNAVAILABLE')
     const usable = method === 'APP_CARD' ? !kiosk && card && x.capabilities.appPayment : kiosk && (method !== 'CASH' || x.capabilities.cash)
     if (!usable) fail('PAYMENT_METHOD_UNAVAILABLE')
     if (expectedAmountWon !== o.total_won) fail('QUOTE_CHANGED', { diffs: [] })
 
     /* 주문을 만든 뒤 카드를 대기 전에 품절됐을 수 있다 */
-    const cart = loadCart(x, o.cart_id)!, stock = soldOutList(x.sql)
-    const diffs = cart.lines.flatMap(l => {
-      const sold = soldOutPart(stock, l)
-      return sold ? [{ lineId: l.lineId, itemId: l.itemId, reason: sold.optionId ? 'OPTION_UNAVAILABLE' as const : 'SOLD_OUT' as const, beforeWon: l.unitPriceWon * l.quantity, afterWon: null, ...sold }] : []
-    })
+    const cart = loadCart(x, o.cart_id)!, diffs = soldOutDiffs(x, cart.lines)
     if (diffs.length) fail('SOLD_OUT', { diffs })
 
     touch(x, o.session_id)
@@ -174,12 +188,18 @@ export const paymentHandlers = {
 
   cancelPayment(x, { params, body }) {
     const [o, a] = myAttempt(x, params), { reason } = body as { reason: 'BACK' | 'CART_CHANGED' | 'TIMEOUT' | 'HOME' | 'HANDOFF_RELEASED' }
-    if (a.status === 'CANCELLED') return answer(x, a)
+    if (handedOver(x, o)) fail('FORBIDDEN')
+    if (a.status === 'CANCELLED') {
+      /* 기다리다 그만둔 바로 뒤에 앱이 돌려 달라고 했다 */
+      if (reason === 'HANDOFF_RELEASED' && !liveAttempt(x, o.order_id)) giveBack(x, o)
+      return answer(x, a)
+    }
     if (a.status === 'SUCCEEDED') fail('ALREADY_PAID')
     if (a.status !== 'AWAITING_CARD' && a.status !== 'AWAITING_CASH') fail('CARD_ALREADY_READ')
     const event = a.method === 'CASH' ? 'customer.back' : reason === 'CART_CHANGED' ? 'cart.changed' : reason === 'TIMEOUT' ? 'no_card_60s' : 'customer.back'
     cancelAttempt(x, o, a, event)
     if (reason === 'CART_CHANGED') cancelUnpaidOrder(x, findOrder(x, o.order_id)!, 'customer.changed', 'CART_CHANGED')
+    if (reason === 'HANDOFF_RELEASED') giveBack(x, o)
     return answer(x, a)
   },
 

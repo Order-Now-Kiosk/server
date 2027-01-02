@@ -11,6 +11,6 @@ export function sessionOf(x: HubContext, sessionId: string): SessionRow {
   if (!s) throw new Error(`세션이 없습니다: ${sessionId}`)
   return s
 }
-/** 손님이 쓰고 있다. 30분을 다시 센다 */
+/** 손님이 쓰고 있다. 30분을 다시 센다. 키오스크로 넘긴 동안에는 휴대폰과 키오스크의 세션이 같은 장바구니를 쓰므로 함께 센다 */
 export const touch = (x: HubContext, sessionId: string) =>
-  x.sql.run("UPDATE sessions SET last_active_at = ? WHERE session_id = ? AND status = 'ACTIVE'", x.now, sessionId)
+  x.sql.run("UPDATE sessions SET last_active_at = ? WHERE status = 'ACTIVE' AND cart_id = (SELECT cart_id FROM sessions WHERE session_id = ?)", x.now, sessionId)

@@ -249,4 +249,51 @@ ALTER TABLE orders ADD COLUMN owner_id TEXT;
 `, `
 -- 앱의 내 주문과 자주 시킨 메뉴
 CREATE INDEX orders_by_owner ON orders (owner_id, order_id) WHERE owner_id IS NOT NULL;
+`, `
+-- 휴대폰에서 담은 것을 키오스크로 넘기기
+-- 키오스크의 NFC 태그에 싣는 일회용 주소 (60초). 지난 것은 새로 만들 때 지운다
+CREATE TABLE connect_refs (
+  connect_ref     TEXT PRIMARY KEY,
+  device_id       TEXT NOT NULL,
+  device_label    TEXT NOT NULL,
+  expires_at      INTEGER NOT NULL,
+  used_at         INTEGER
+);
+CREATE INDEX connect_refs_by_expiry ON connect_refs (expires_at);
+-- 휴대폰이 QR코드로 보이는 일회용 번호 (60초)
+CREATE TABLE handoff_codes (
+  code            TEXT PRIMARY KEY,
+  handoff_id      TEXT NOT NULL,             -- 키오스크가 읽으면 이 번호로 인계를 만든다
+  cart_id         TEXT NOT NULL,
+  cart_revision   INTEGER NOT NULL,          -- 그 뒤에 장바구니가 바뀌었으면 쓸 수 없다
+  text_level      INTEGER,
+  expires_at      INTEGER NOT NULL,
+  used_at         INTEGER
+);
+CREATE INDEX handoff_codes_by_expiry ON handoff_codes (expires_at);
+CREATE TABLE handoffs (
+  handoff_id      TEXT PRIMARY KEY,
+  cart_id         TEXT NOT NULL,             -- 앱의 장바구니. 키오스크 세션도 이것을 가리킨다
+  owner_id        TEXT NOT NULL,
+  device_id       TEXT NOT NULL,
+  device_label    TEXT NOT NULL,
+  session_id      TEXT,                      -- 받은 키오스크 세션
+  status          TEXT NOT NULL,             -- PENDING, CLAIMED, COMPLETED, RELEASED, DECLINED, EXPIRED, CANCELLED
+  revision        INTEGER NOT NULL,
+  text_level      INTEGER,
+  connect_ref     TEXT,                      -- NFC 로 넘겼으면
+  code            TEXT,                      -- QR코드로 넘겼으면
+  release_asked   INTEGER NOT NULL DEFAULT 0, -- 1 이면 앱이 돌려 달라고 해서 키오스크가 단말기를 거두는 중
+  created_at      INTEGER NOT NULL,
+  expires_at      INTEGER NOT NULL,
+  closed_at       INTEGER
+);
+-- 장바구니 하나는 한 곳으로만 넘긴다. 결제까지 끝난 것은 다시 넘길 수 없다
+CREATE UNIQUE INDEX one_handoff_per_cart ON handoffs (cart_id) WHERE status IN ('PENDING', 'CLAIMED', 'COMPLETED');
+CREATE UNIQUE INDEX one_pending_handoff_per_device ON handoffs (device_id) WHERE status = 'PENDING';
+CREATE INDEX pending_handoffs ON handoffs (expires_at) WHERE status = 'PENDING';
+CREATE UNIQUE INDEX handoffs_by_code ON handoffs (code) WHERE code IS NOT NULL;
+ALTER TABLE orders ADD COLUMN handoff_id TEXT;
+CREATE INDEX orders_by_handoff ON orders (handoff_id) WHERE handoff_id IS NOT NULL;
+CREATE INDEX active_sessions_by_cart ON sessions (cart_id) WHERE status = 'ACTIVE';
 `]

@@ -247,9 +247,9 @@ describe('브라우저에서 부르기', () => {
   it('아직 안 만든 API 는 NOT_FOUND 이고 그렇다고 알려 준다', async () => {
     const r = await call('/v1/voice/resolve', { method: 'POST' })
     expect(r.status).toBe(404)
-    const later = contract.operations.find(o => o.id === 'claimHandoff')!
+    const later = contract.operations.find(o => o.id === 'resolveVoice')!
     const answer = await call(later.path.replace(/\{.*?\}/, 'hof_x'), { method: later.method })
-    expect(answer.headers.get('x-ordernow-note')).toBe('not-implemented-yet; claimHandoff')
+    expect(answer.headers.get('x-ordernow-note')).toBe('not-implemented-yet; resolveVoice')
     expect((await call('/nowhere')).status).toBe(404)
   })
   it('안내 파일로 키오스크가 스스로 등록할 번호를 준다', async () => {

@@ -7,6 +7,7 @@ import { accepting } from './accepting'
 import { editableCart } from './cart'
 import { cartTotal, labels, myCart, saveCart, type CartData, type Fulfillment } from './cart-store'
 import type { HubContext, HubHandler } from './context'
+import { handedOver } from './handoff'
 import {
   cancelUnpaidOrder, emitPaid, everyone, liveAttempt, moveOrderTo, myOrder, openOrderOf, orderView, ownerOf, paidAttempt, RETRY_SECONDS, ticketOf, type OrderRow,
 } from './order-store'
@@ -32,7 +33,7 @@ function placeOrder(x: HubContext, cart: CartData, session: SessionRow, fulfillm
   const orderId = x.id('ord'), catalog = x.catalog(cart.catalogVersion)
   const kiosk = session.channel === 'KIOSK' ? x.kiosk : null
   x.sql.insert('orders', {
-    order_id: orderId, session_id: cart.sessionId, cart_id: cart.cartId, cart_revision: cart.revision, channel: session.channel, device_id: kiosk?.id ?? null, device_label: kiosk?.label ?? null, owner_id: session.owner_id,
+    order_id: orderId, session_id: session.session_id, cart_id: cart.cartId, cart_revision: cart.revision, channel: session.channel, device_id: kiosk?.id ?? null, device_label: kiosk?.label ?? null, owner_id: cart.ownerId, handoff_id: cart.lockedBy,
     fulfillment, status: 'PAYMENT_PENDING', revision: 1, total_won: cartTotal(cart), business_date: x.businessDate, created_at: x.now,
   })
   cart.lines.forEach((l, i) => {
@@ -104,6 +105,11 @@ export function board(x: HubContext): Board {
 }
 
 const answer = (x: HubContext, orderId: string, status = 200): [number, Order] => [status, orderView(x, orderId)]
+/** 앱 손님의 것이면 앱이 번호만으로 찾을 수 있게 적어 둔다. 키오스크로 넘긴 것도 그 손님의 주문이다 */
+function ordered(x: HubContext, cart: CartData, orderId: string, status: number): [number, Order] {
+  if (cart.ownerId) x.keepRefs(cart.ownerId, orderId)
+  return answer(x, orderId, status)
+}
 /** 직원 화면이 보고 있는 주문이 지금 것과 같은지. 다르면 다시 읽게 한다 */
 function checkRevision(o: OrderRow, expected: number, allowed: boolean): void {
   if (!allowed || o.revision !== expected) fail('ORDER_STATE', { currentRevision: o.revision })
@@ -113,10 +119,11 @@ export const orderHandlers = {
   createOrder(x, { body }) {
     const b = body as { sessionId: string; cartId: string; expectedRevision: number; expectedTotalWon: number; fulfillment: Fulfillment; handoffId?: string }
     const session = x.mine(findSession(x, b.sessionId))
-    if (b.handoffId) invalid('handoffId', '받은 인계가 아니에요')
-    if (myCart(x, b.cartId).status === 'ORDERED') fail('ALREADY_PAID')
+    const before = myCart(x, b.cartId)
+    if (before.status === 'ORDERED') fail('ALREADY_PAID')
     if (session.status !== 'ACTIVE') fail('SESSION_EXPIRED')
     if (session.cart_id !== b.cartId) invalid('cartId', '이 세션의 장바구니가 아니에요')
+    if (b.handoffId && b.handoffId !== before.lockedBy) invalid('handoffId', '받은 인계가 아니에요')
     const cart = editableCart(x, b.cartId)
     if (b.expectedRevision !== cart.revision) fail('CART_CHANGED', { currentRevision: cart.revision })
     if (!cart.lines.length) fail('EMPTY_CART')
@@ -126,7 +133,7 @@ export const orderHandlers = {
 
     /* 단추를 두 번 눌렀거나 답을 못 받았다. 이미 만든 주문을 준다 */
     const old = openOrderOf(x, cart.cartId)
-    if (old && old.cart_revision === cart.revision && old.fulfillment === b.fulfillment && old.total_won === b.expectedTotalWon) return answer(x, old.order_id)
+    if (old && old.cart_revision === cart.revision && old.fulfillment === b.fulfillment && old.total_won === b.expectedTotalWon) return ordered(x, cart, old.order_id, 200)
 
     const diffs = differences(x, cart), has = (...reasons: LineDiff['reason'][]) => diffs.some(d => reasons.includes(d.reason))
     if (has('ITEM_REMOVED')) fail('MENU_CHANGED', { diffs, currentRevision: cart.revision })
@@ -149,7 +156,7 @@ export const orderHandlers = {
       if (liveAttempt(x, old.order_id)) fail('CART_CHANGED', { currentRevision: cart.revision })
       cancelUnpaidOrder(x, old, 'customer.changed', 'CART_CHANGED')
     }
-    return answer(x, placeOrder(x, cart, session, b.fulfillment), 201)
+    return ordered(x, cart, placeOrder(x, cart, session, b.fulfillment), 201)
   },
 
   getOrder: (x, { params }) => answer(x, myOrder(x, params.orderId!).order_id),
@@ -168,6 +175,7 @@ export const orderHandlers = {
 
   cancelUnpaidOrder(x, { params, body }) {
     const o = myOrder(x, params.orderId!)
+    if (handedOver(x, o)) fail('FORBIDDEN')
     if (o.paid_at !== null) fail('ALREADY_PAID')
     if (o.status !== 'PAYMENT_PENDING') fail('ORDER_STATE')
     if (liveAttempt(x, o.order_id)) fail('PAYMENT_IN_PROGRESS')

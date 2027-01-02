@@ -133,7 +133,7 @@ export class StoreHub extends DurableObject<Env> {
   private handle(x: HubContext, c: HubCommand): HubReply {
     try {
       const handler = hubHandlers[c.op] ?? (noticeHandlers as Record<string, HubHandler>)[c.op]!, [status, body] = handler(x, c)
-      return { status, body }
+      return { status, body, ...(x.refs.length && { refs: x.refs }) }
     } catch (e) {
       /* 오류로 답하지만 바꾼 것은 남긴다. 예: 값이 올라서 장바구니를 새 값으로 다시 매겼다 */
       if (e instanceof ApiError && e.keep) return { error: e.code, extra: e.extra }

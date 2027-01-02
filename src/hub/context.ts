@@ -5,7 +5,7 @@ import type { Capabilities, Catalog, StoreSettings as Settings } from '../genera
 import { contract, type Machine } from '../lib/contract'
 import { fail } from '../lib/errors'
 import { newId } from '../lib/ids'
-import { businessDate } from '../lib/time'
+import { businessDate, MINUTE } from '../lib/time'
 import type { Sql } from './sql'
 
 /** 점주가 정한 것. 계약의 StoreSettings 그대로다 */
@@ -26,6 +26,9 @@ export interface StoreConfig {
 }
 /** 앱에 등록한 카드. 앞에서 주인을 확인하고 넘긴다 */
 export interface AppCard { cardName: string; last4: string }
+
+/** 앱 손님의 것으로 적어 둘 번호들 */
+export interface AppRefs { ownerId: string; ids: string[] }
 
 /** 메뉴판의 그 판이 아직 메모리에 없다. StoreHub 가 D1 에서 읽어 온 뒤 처음부터 다시 한다 */
 export class NeedCatalog extends Error {
@@ -73,8 +76,28 @@ export class HubContext {
   /** 화면에 켜 줄 기능. 점주가 켰더라도 서버가 아직 못 하는 것은 꺼진 것으로 답한다. 눌러도 안 되는 단추가 보이지 않게 한다 */
   get capabilities(): Capabilities {
     const { flags, cashEnabled, appPaymentEnabled } = this.store.settings
-    /* 말로 주문, 이어서 주문, 미리 주문은 다음 단계에서 만든다 */
-    return { voice: false, handoff: false, handoffWays: [], camera: flags.camera, newLayout: flags.newLayout, preorder: false, appPayment: appPaymentEnabled && this.store.appCards, cash: cashEnabled }
+    /* 말로 주문과 미리 주문은 다음 단계에서 만든다 */
+    return { voice: false, handoff: flags.handoff, handoffWays: flags.handoff ? this.handoffWays() : [], camera: flags.camera, newLayout: flags.newLayout, preorder: false, appPayment: appPaymentEnabled && this.store.appCards, cash: cashEnabled }
+  }
+
+  /** 이 지점의 키오스크가 휴대폰 주문을 받는 방법. 모두에서 되는 것이 앞이고, 둘 다 그러면 NFC, 어느 것도 아니면 QR 이 앞이다 */
+  private handoffWays(): Capabilities['handoffWays'] {
+    const kiosks = this.store.devices.filter(d => d.kind === 'KIOSK'), working = kiosks.filter(d => !d.paused)
+    if (kiosks.length && !working.length) return []
+    const told = this.sql.all<{ health: string; last_seen_at: number }>('SELECT health, last_seen_at FROM device_state WHERE device_id IN (SELECT value FROM json_each(?))', JSON.stringify(working.map(d => d.deviceId)))
+    /* 켜져 있는 것만 본다. 모두 꺼졌으면 마지막으로 알려 온 것을 본다 */
+    const on = told.filter(d => this.now - d.last_seen_at < 3 * MINUTE), health = (on.length ? on : told).map(d => JSON.parse(d.health) as { nfc?: string; qr?: string })
+    if (!health.length) return ['QR', 'NFC']
+    const ready = (way: 'nfc' | 'qr') => health.filter(h => h[way] === 'READY').length
+    const ways: Capabilities['handoffWays'] = ready('nfc') === health.length ? ['NFC', 'QR'] : ['QR', 'NFC']
+    return ways.filter(w => ready(w === 'NFC' ? 'nfc' : 'qr') > 0)
+  }
+
+  /** 이 답에 함께 적을 것 (src/worker/app-refs.ts) */
+  readonly refs: AppRefs[] = []
+  /** 앱이 번호만 보내도 어느 지점 것인지 찾게, 만든 것의 번호와 주인을 D1 에 적으라고 한다 */
+  keepRefs(ownerId: string, ...ids: string[]): void {
+    this.refs.push({ ownerId, ids })
   }
 
   /** 키오스크와 앱 손님은 자기 것만, 직원은 우리 지점 것을 본다. 남의 것이면 있는지도 알려 주지 않는다 */
