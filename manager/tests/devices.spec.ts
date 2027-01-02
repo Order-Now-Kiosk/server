@@ -93,13 +93,24 @@ test("기기 상태와 원격 요청", async ({ page: p }) => {
   await expect(dialog).toContainText("2분");
   await click("화면 다시 켜기 요청");
   await expect(p.getByRole("status")).toContainText("화면 재시작 요청을 접수");
-  await card.getByRole("switch").click();
+  const toggle = card.getByRole("switch");
+  await toggle.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const position = () =>
+    toggle.evaluate((el) => [
+      el.getBoundingClientRect().x,
+      el.getBoundingClientRect().y,
+      scrollY,
+    ]);
+  const before = await position();
+  await toggle.click();
   await expect(dialog).toContainText("마지막 기기");
   await click("새 주문 중지 요청");
   await expect(card.getByRole("switch")).toHaveAttribute(
     "aria-checked",
     "false",
   );
+  await expect(dialog).toHaveCount(0);
+  expect(await position()).toEqual(before);
   await click("주문 중지 1대");
   await expect(p.locator(".device-card")).toHaveCount(1);
   await p.setViewportSize({ width: 390, height: 844 });

@@ -1,15 +1,19 @@
+import { Dropdown } from "./Dropdown";
 import { useRef, useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   api,
   queries,
   PinError,
+  RefundClosed,
+  useData,
+  type SettingsData,
   useShop,
   session,
   type Model,
   type RefundBody,
 } from "./api";
-import { Modal, won, ErrorBox } from "./common";
+import { Modal, won, ErrorBox, shopTime, useClock } from "./common";
 
 type Order = Model["Order"];
 export const methods = {
@@ -38,7 +42,7 @@ const states = {
   CANCELLED: "주문 취소",
 };
 
-export function actionFor(o: Order) {
+export function actionFor(o: Order, settings?: SettingsData, at = Date.now()) {
   const p = o.payment,
     r = o.refund;
   if (
@@ -49,6 +53,13 @@ export function actionFor(o: Order) {
     o.totalWon <= 0
   )
     return;
+  if (!r && o.status === "PICKED_UP")
+    return settings &&
+      Number.isFinite(Date.parse(o.createdAt)) &&
+      shopTime(settings, Date.parse(o.createdAt)).businessDate ===
+        shopTime(settings, at).businessDate
+      ? "refund"
+      : undefined;
   if (!r)
     return ["ACCEPTANCE_PENDING", "ACCEPTED", "READY"].includes(o.status)
       ? "refund"
@@ -97,7 +108,10 @@ export function RefundDialog({
       q.state.data?.refund?.status === "PENDING" ? 5000 : 30000,
   });
   const o = order.data;
-  const action = o && actionFor(o);
+  const settings = useData("settings", (a) => a.settings()),
+    clock = useClock();
+  const action =
+    o && actionFor(o, settings.error ? undefined : settings.data, clock);
   const mismatch = target.refundId && target.refundId !== o?.refund?.refundId;
   const version = [o?.orderId, o?.refund?.refundId, action].join(":");
   const uncertain = submitted === version;
@@ -107,6 +121,7 @@ export function RefundDialog({
     !!action &&
     !order.error &&
     !uncertain &&
+    !(error instanceof RefundClosed) &&
     (role === "OWNER" || role === "MANAGER");
   async function submit(form: HTMLFormElement) {
     if (
@@ -136,7 +151,7 @@ export function RefundDialog({
         latest.payment?.method !== o.payment?.method ||
         latest.totalWon !== o.totalWon ||
         latest.refund?.refundId !== o.refund?.refundId ||
-        actionFor(latest) !== action
+        actionFor(latest, settings.data) !== action
       )
         throw Error("주문 상태가 바뀌었어요. 최신 내용을 확인해 주세요.");
       sent = true;
@@ -154,7 +169,7 @@ export function RefundDialog({
       if (e instanceof PinError) {
         tick(Date.now());
         block(e.seconds ? Date.now() + e.seconds * 1000 : 0);
-      } else if (sent) mark(version);
+      } else if (sent && !(e instanceof RefundClosed)) mark(version);
       setError(
         e instanceof TypeError
           ? Error(
@@ -208,6 +223,9 @@ export function RefundDialog({
             </b>
             <strong>{won(o.totalWon)}</strong>
           </div>
+          {o.payment?.method === "APP_CARD" && (
+            <small>앱 카드 환불은 단말기 조작 없이 자동 처리돼요.</small>
+          )}
           {r && (
             <div className="stack line" role="status">
               <b>
@@ -236,7 +254,9 @@ export function RefundDialog({
             </p>
           )}
           {o.status === "PICKED_UP" && (
-            <small>수령 완료된 주문은 여기서 환불할 수 없어요.</small>
+            <small>
+              수령 완료된 주문은 주문한 영업일에만 전액 환불할 수 있어요.
+            </small>
           )}
           {allowed && (
             <form
@@ -256,14 +276,14 @@ export function RefundDialog({
                   </p>
                   <label>
                     환불 사유
-                    <select required name="reason" defaultValue="">
+                    <Dropdown required name="reason" defaultValue="">
                       <option value="">사유 선택</option>
                       {Object.entries(reasons).map(([k, v]) => (
                         <option key={k} value={k}>
                           {v}
                         </option>
                       ))}
-                    </select>
+                    </Dropdown>
                   </label>
                   <label>
                     메모 (선택)

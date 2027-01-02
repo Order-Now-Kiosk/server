@@ -1,3 +1,4 @@
+import { Dropdown } from "./Dropdown";
 import { useState } from "react";
 import { type Model, useSave } from "./api";
 import { Modal, Toggle, ErrorBox, won } from "./common";
@@ -194,7 +195,7 @@ function Editor({
         </button>
         <label>
           기본 선택지
-          <select
+          <Dropdown
             value={g.defaultOptionId ?? ""}
             onChange={(e) =>
               change({ defaultOptionId: e.target.value || null })
@@ -206,7 +207,7 @@ function Editor({
                 {o.name || "선택지 " + (i + 1)}
               </option>
             ))}
-          </select>
+          </Dropdown>
         </label>
         <ErrorBox error={save.error} />
         <button className="primary" disabled={invalid || save.isPending}>
