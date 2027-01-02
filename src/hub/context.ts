@@ -1,5 +1,5 @@
 // 요청 하나를 다루는 동안 쓰는 것을 한데 묶는다: 데이터베이스, 지금 시각, 부른 사람, 매장 설정
-import type { Actor, DeviceActor } from '../auth/actor'
+import { isApp, type Actor, type DeviceActor } from '../auth/actor'
 import type { DeviceKind } from '../auth/token'
 import type { Capabilities, Catalog, StoreSettings as Settings } from '../generated/schema'
 import { contract, type Machine } from '../lib/contract'
@@ -73,11 +73,12 @@ export class HubContext {
     return { voice: false, handoff: false, handoffWays: [], camera: flags.camera, newLayout: flags.newLayout, preorder: false, appPayment: false, cash: cashEnabled }
   }
 
-  /** 키오스크는 자기 것만, 직원은 우리 지점 것을 본다. 남의 것이면 있는지도 알려 주지 않는다 */
-  mine<T extends { device_id: string | null }>(row: T | null): T {
+  /** 키오스크와 앱 손님은 자기 것만, 직원은 우리 지점 것을 본다. 남의 것이면 있는지도 알려 주지 않는다 */
+  mine<T extends { device_id: string | null; owner_id?: string | null }>(row: T | null): T {
     if (!row) return fail('NOT_FOUND')
     const a = this.actor
     if (a.kind === 'DEVICE' && a.deviceKind === 'KIOSK' && row.device_id !== a.id) return fail('NOT_FOUND')
+    if (isApp(a) && !(row.owner_id && a.owners?.includes(row.owner_id))) return fail('NOT_FOUND')
     return row
   }
 

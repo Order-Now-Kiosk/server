@@ -10,7 +10,7 @@ import type { HubContext, HubHandler } from './context'
 import {
   cancelUnpaidOrder, emitPaid, everyone, liveAttempt, moveOrderTo, myOrder, openOrderOf, orderView, paidAttempt, RETRY_SECONDS, ticketOf, type OrderRow,
 } from './order-store'
-import { findSession } from './session-store'
+import { findSession, type SessionRow } from './session-store'
 import { soldOutList, soldOutPart } from './stock'
 
 /* ── 주문 만들기 ── */
@@ -28,10 +28,11 @@ function differences(x: HubContext, cart: CartData): LineDiff[] {
   })
 }
 
-function placeOrder(x: HubContext, cart: CartData, fulfillment: Fulfillment): string {
+function placeOrder(x: HubContext, cart: CartData, session: SessionRow, fulfillment: Fulfillment): string {
   const orderId = x.id('ord'), catalog = x.catalog(cart.catalogVersion)
+  const kiosk = session.channel === 'KIOSK' ? x.kiosk : null
   x.sql.insert('orders', {
-    order_id: orderId, session_id: cart.sessionId, cart_id: cart.cartId, cart_revision: cart.revision, channel: 'KIOSK', device_id: x.kiosk.id, device_label: x.kiosk.label,
+    order_id: orderId, session_id: cart.sessionId, cart_id: cart.cartId, cart_revision: cart.revision, channel: session.channel, device_id: kiosk?.id ?? null, device_label: kiosk?.label ?? null, owner_id: session.owner_id,
     fulfillment, status: 'PAYMENT_PENDING', revision: 1, total_won: cartTotal(cart), business_date: x.businessDate, created_at: x.now,
   })
   cart.lines.forEach((l, i) => {
@@ -120,6 +121,8 @@ export const orderHandlers = {
     if (b.expectedRevision !== cart.revision) fail('CART_CHANGED', { currentRevision: cart.revision })
     if (!cart.lines.length) fail('EMPTY_CART')
     if (!accepting(x).open) fail('STORE_CLOSED')
+    /* 매장에 오기 전에 하는 주문. 아직 못 한다 (src/hub/context.ts 의 capabilities) */
+    if (session.channel === 'APP' && !session.at_store && !x.capabilities.preorder) fail('PREORDER_UNAVAILABLE')
 
     /* 단추를 두 번 눌렀거나 답을 못 받았다. 이미 만든 주문을 준다 */
     const old = openOrderOf(x, cart.cartId)
@@ -146,7 +149,7 @@ export const orderHandlers = {
       if (liveAttempt(x, old.order_id)) fail('CART_CHANGED', { currentRevision: cart.revision })
       cancelUnpaidOrder(x, old, 'customer.changed', 'CART_CHANGED')
     }
-    return answer(x, placeOrder(x, cart, b.fulfillment), 201)
+    return answer(x, placeOrder(x, cart, session, b.fulfillment), 201)
   },
 
   getOrder: (x, { params }) => answer(x, myOrder(x, params.orderId!).order_id),

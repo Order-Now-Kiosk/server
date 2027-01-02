@@ -1,7 +1,7 @@
 import type { HubContext } from './context'
 
 export interface SessionRow {
-  session_id: string; cart_id: string; channel: 'KIOSK' | 'APP'; device_id: string | null; catalog_version: number; layout_version: number
+  session_id: string; cart_id: string; channel: 'KIOSK' | 'APP'; device_id: string | null; owner_id: string | null; at_store: number | null; catalog_version: number; layout_version: number
   status: 'ACTIVE' | 'ENDED' | 'EXPIRED'; created_at: number; last_active_at: number
 }
 

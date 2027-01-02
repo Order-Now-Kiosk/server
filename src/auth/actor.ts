@@ -2,6 +2,7 @@
 import { ApiError, fail } from '../lib/errors'
 import type { Operation } from '../lib/contract'
 import type { Env } from '../env'
+import { storeOfRef } from '../worker/app-refs'
 import { hubOf } from '../worker/hub'
 import { readToken, type Claims, type DeviceKind } from './token'
 
@@ -30,6 +31,8 @@ export interface StaffActor {
 export interface AppActor {
   kind: 'MEMBER' | 'GUEST'
   id: string
+  /** 이 가운데 하나가 주인이면 내 것이다: 나와, 내가 비회원일 때 쓰던 아이디. StoreHub 로 보낼 때만 채운다 (src/worker/app-refs.ts) */
+  owners?: string[]
   exp: number
 }
 /** 지점이 정해진 사람과 기기 */
@@ -87,6 +90,8 @@ async function memberOf(env: Env, op: Operation, claims: Extract<Claims, { epoch
   const member: AppActor = { kind: claims.kind, id: claims.sub, exp: claims.exp * 1000 }
   if (!op.roles.some(role => role in RANK)) return member
   const jobs = results.flatMap(r => (r.store_id === null ? [] : [{ ...r, store_id: r.store_id }]))
+  /* 직원도 손님으로 주문한다. 내가 앱에서 한 주문이면 어느 지점의 것이든 손님으로 본다 */
+  if (jobs.length && params.orderId && op.roles.includes('MEMBER') && await storeOfRef(env, claims.sub, params.orderId)) return member
   const storeId = await storeOf(env, params, jobs.map(j => j.store_id)), job = jobs.find(j => j.store_id === storeId)
   if (job) return { kind: 'STAFF', id: job.staff_id, storeId: job.store_id, role: job.role, name: job.display_name, exp: member.exp }
   /* 번호가 가리키는 것이 내가 일하는 지점에 없다. 다른 지점에 있는지는 알려 주지 않는다 */
