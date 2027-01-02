@@ -245,7 +245,7 @@ describe('브라우저에서 부르기', () => {
     expect(again.status).toBe(304)
   })
   it('아직 안 만든 API 는 NOT_FOUND 이고 그렇다고 알려 준다', async () => {
-    const r = await call('/v1/auth/guest', { method: 'POST' })
+    const r = await call('/v1/voice/resolve', { method: 'POST' })
     expect(r.status).toBe(404)
     const later = contract.operations.find(o => o.id === 'claimHandoff')!
     const answer = await call(later.path.replace(/\{.*?\}/, 'hof_x'), { method: later.method })
