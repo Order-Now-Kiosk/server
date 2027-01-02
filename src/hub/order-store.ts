@@ -91,7 +91,9 @@ export function orderView(x: HubContext, orderId: string): Order {
 
 /* ── 알리기 ── */
 export const kioskOf = (o: OrderRow): Audience | null => (o.device_id ? `kiosk:${o.device_id}` : null)
-export const everyone = (o: OrderRow): (Audience | null)[] => [kioskOf(o), 'staff', 'display']
+/** 앱으로 주문한 손님 */
+export const ownerOf = (o: OrderRow): Audience | null => (o.owner_id ? `owner:${o.owner_id}` : null)
+export const everyone = (o: OrderRow): (Audience | null)[] => [kioskOf(o), 'staff', 'display', ownerOf(o)]
 
 /** 직원 화면에 새 주문을 알린다. 직원 화면이 받았다고 답해야(acceptOrder) 번호가 나온다 */
 export function emitPaid(x: HubContext, o: OrderRow): void {
@@ -113,5 +115,5 @@ export function moveOrderTo(x: HubContext, o: OrderRow, event: string, to: Order
 /** 돈을 안 받은 주문을 닫는다 */
 export function cancelUnpaidOrder(x: HubContext, o: OrderRow, event: 'customer.changed' | 'session.ended', reason: string): void {
   const closed = moveOrderTo(x, o, event, 'CANCELLED', { cancel_reason: reason, cancelled_at: x.now })
-  x.emit('order.cancelled', o.order_id, closed.revision, [kioskOf(o)], { orderId: o.order_id, number: null, reason })
+  x.emit('order.cancelled', o.order_id, closed.revision, [kioskOf(o), ownerOf(o)], { orderId: o.order_id, number: null, reason })
 }

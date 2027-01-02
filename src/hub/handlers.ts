@@ -2,6 +2,7 @@ import type { HubHandler } from './context'
 import { cartHandlers } from './cart'
 import { deviceHandlers } from './device'
 import { helpHandlers } from './help'
+import { mineHandlers } from './mine'
 import { orderHandlers } from './order'
 import { paymentHandlers } from './payment'
 import { refundHandlers } from './refund'
@@ -11,5 +12,5 @@ import { stockHandlers } from './stock'
 
 /** StoreHub 가 맡은 API. 이름은 openapi.yaml 의 operationId 와 같다 */
 export const hubHandlers: Record<string, HubHandler> = {
-  ...sessionHandlers, ...cartHandlers, ...orderHandlers, ...paymentHandlers, ...refundHandlers, ...reportHandlers, ...helpHandlers, ...stockHandlers, ...deviceHandlers,
+  ...sessionHandlers, ...cartHandlers, ...orderHandlers, ...mineHandlers, ...paymentHandlers, ...refundHandlers, ...reportHandlers, ...helpHandlers, ...stockHandlers, ...deviceHandlers,
 }

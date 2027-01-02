@@ -246,4 +246,7 @@ CREATE INDEX help_by_time ON help_requests (created_at);
 ALTER TABLE sessions ADD COLUMN owner_id TEXT;
 ALTER TABLE sessions ADD COLUMN at_store INTEGER; -- 1 이면 손님이 지금 매장에 있다고 답했다
 ALTER TABLE orders ADD COLUMN owner_id TEXT;
+`, `
+-- 앱의 내 주문과 자주 시킨 메뉴
+CREATE INDEX orders_by_owner ON orders (owner_id, order_id) WHERE owner_id IS NOT NULL;
 `]

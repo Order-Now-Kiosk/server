@@ -7,7 +7,7 @@ import { accepting } from './accepting'
 import { itemCount, loadCart, saveCart } from './cart-store'
 import type { HubContext, HubHandler } from './context'
 import { finishHelp, newHelp, openCashHelp } from './help'
-import { attemptView, cancelUnpaidOrder, emitPaid, findOrder, kioskOf, liveAttempt, moveOrderTo, myOrder, type AttemptRow, type OrderRow } from './order-store'
+import { attemptView, cancelUnpaidOrder, emitPaid, findOrder, kioskOf, liveAttempt, moveOrderTo, myOrder, ownerOf, type AttemptRow, type OrderRow } from './order-store'
 import { sessionOf, touch } from './session-store'
 import { soldOutList, soldOutPart } from './stock'
 
@@ -24,7 +24,7 @@ const isPaid = (o: OrderRow) => ['ACCEPTANCE_PENDING', 'ACCEPTED', 'READY', 'PIC
 
 /* ── 시도의 상태 바꾸기 ── */
 function emitPayment(x: HubContext, o: OrderRow, a: AttemptRow): void {
-  x.emit('payment.changed', a.attempt_id, a.revision, [kioskOf(o), 'staff'],
+  x.emit('payment.changed', a.attempt_id, a.revision, [kioskOf(o), 'staff', ownerOf(o)],
     { orderId: o.order_id, attemptId: a.attempt_id, method: a.method, status: a.status, amountWon: a.amount_won, deviceLabel: o.device_label })
 }
 function move(x: HubContext, o: OrderRow, a: AttemptRow, event: string, to: PaymentStatus, more: Record<string, SqlStorageValue> = {}): AttemptRow {

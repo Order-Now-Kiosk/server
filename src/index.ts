@@ -25,6 +25,7 @@ import { finishPhoneLogin, getMe, refreshTokens, startGuest, startPhoneLogin, up
 import { getLayoutDraft, listLayouts, publishLayout, restoreLayout, saveLayoutDraft } from './worker/layout-draft'
 import { getCatalog, getLayout } from './worker/menu'
 import { getCatalogDraft, publishCatalog, saveAlternatives, saveCategories, saveItem, saveOptionGroup } from './worker/menu-draft'
+import { listMyOrders } from './worker/my-orders'
 import { once } from './worker/once'
 import { finishPhotoUpload, getPhoto, receiveFile, sendFile, startPhotoUpload } from './worker/photos'
 import { getSettings, saveSettings } from './worker/settings'
@@ -33,7 +34,7 @@ export { StoreHub } from './hub/store-hub'
 
 /** StoreHub 를 거치지 않는 API. 이름은 openapi.yaml 의 operationId */
 const workerHandlers: Record<string, WorkerHandler> = {
-  startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, listCards, startCardRegistration, getCardRegistration, deleteCard,
+  startGuest, startPhoneLogin, finishPhoneLogin, refreshTokens, getMe, updateMe, listCards, startCardRegistration, getCardRegistration, deleteCard, listMyOrders,
   registerDevice, issueDeviceToken, createDeviceCode, listDevices, updateDevice, revokeDevice, commandDevice, listStaff, unlockStaff, addStaff, updateStaff,
   getSettings, saveSettings, getCatalog, getLayout,
   getCatalogDraft, saveItem, saveOptionGroup, saveCategories, saveAlternatives, publishCatalog,
@@ -64,16 +65,29 @@ app.onError((e, c) => errorAnswer(c, e))
 app.notFound(c => errorAnswer(c, new ApiError('NOT_FOUND')))
 
 /* ── 실시간 연결. 브라우저는 여기에 헤더를 못 넣어서 토큰이 Sec-WebSocket-Protocol 로 온다 ── */
-app.get('/v1/stores/:storeId/events', async c => {
-  const op = contract.operations.find(o => o.id === 'openEvents')!, storeId = c.req.param('storeId')
+async function socketCaller(c: Ctx, opId: string, storeId: string) {
+  const op = contract.operations.find(o => o.id === opId)!, protocols = (c.req.header('sec-websocket-protocol') ?? '').split(',').map(p => p.trim())
   c.set('op', op.id)
-  const protocols = (c.req.header('sec-websocket-protocol') ?? '').split(',').map(p => p.trim())
   const actor = await authorize(c.env, op, protocols.find(p => p.startsWith('bearer.'))?.slice(7), { storeId }, Date.now())
-  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket' || !protocols.includes('ordernow.v1') || actor?.kind !== 'DEVICE') return fail('NOT_FOUND')
+  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket' || !protocols.includes('ordernow.v1')) return fail('NOT_FOUND')
+  return actor
+}
+const openSocket = (env: Env, request: SocketRequest) =>
+  hubOf(env, request.storeId).fetch('https://hub/events', { headers: { upgrade: 'websocket', [SOCKET_HEADER]: encodeURIComponent(JSON.stringify(request)) } })
+
+app.get('/v1/stores/:storeId/events', async c => {
+  const storeId = c.req.param('storeId'), actor = await socketCaller(c, 'openEvents', storeId)
+  if (actor?.kind !== 'DEVICE') return fail('NOT_FOUND')
   const after = c.req.query('after')
   if (after !== undefined && !/^\d{1,15}$/.test(after)) invalid('after', '숫자여야 해요')
-  const request: SocketRequest = { actor, storeId, after: after === undefined ? null : Number(after) }
-  return hubOf(c.env, storeId).fetch('https://hub/events', { headers: { upgrade: 'websocket', [SOCKET_HEADER]: encodeURIComponent(JSON.stringify(request)) } })
+  return openSocket(c.env, { actor, storeId, after: after === undefined ? null : Number(after) })
+})
+/* 앱 손님이 이 지점에서 한 주문의 소식 */
+app.get('/v1/me/events', async c => {
+  const storeId = c.req.query('storeId') || invalid('storeId', '지점을 적어 주세요'), actor = await socketCaller(c, 'openMyEvents', storeId)
+  if (!actor || !isApp(actor)) return fail('NOT_FOUND')
+  const app = await locate(c.env, actor, 'openMyEvents', { storeId }, null)
+  return openSocket(c.env, { actor: app.actor, storeId, after: null })
 })
 
 /* ── 다른 주소(키오스크 화면)의 브라우저가 부를 수 있게 한다. 쿠키를 쓰지 않고 토큰만 보므로 어느 주소든 받는다 ── */
@@ -108,7 +122,7 @@ app.get('/ordernow.json', c => (isOn(c.env.DEMO) ? c.json(guide, 200, { 'cache-c
 app.get('/mock/card', c => (isOn(c.env.MOCK_PAYMENT) ? c.html(MOCK_CARD_PAGE) : errorAnswer(c, new ApiError('NOT_FOUND'))))
 
 /* API 문서 화면. 체험용 번호로 토큰을 받으므로 운영에서는 없는 주소다 */
-const ready = new Set([...Object.keys(workerHandlers), ...Object.keys(hubHandlers), 'openEvents'])
+const ready = new Set([...Object.keys(workerHandlers), ...Object.keys(hubHandlers), 'openEvents', 'openMyEvents'])
 app.get('/docs', c => (isOn(c.env.DEMO) ? c.html(docsPage) : errorAnswer(c, new ApiError('NOT_FOUND'))))
 app.get('/openapi.json', c => (isOn(c.env.DEMO) ? c.json(apiDocs(ready), 200, { 'cache-control': 'no-store' }) : errorAnswer(c, new ApiError('NOT_FOUND'))))
 

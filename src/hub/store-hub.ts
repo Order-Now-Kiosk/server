@@ -1,10 +1,10 @@
 // StoreHub: 지점마다 하나씩 있는 작은 서버(Durable Object). 진행 중인 주문의 상태는 여기서만 바꾼다.
 // 요청을 한 번에 하나씩 처리하므로 두 사람이 동시에 눌러도 순서가 생긴다
 import { DurableObject } from 'cloudflare:workers'
-import type { Actor, DeviceActor } from '../auth/actor'
+import type { Actor, AppActor, DeviceActor } from '../auth/actor'
 import { readToken, type DeviceKind } from '../auth/token'
 import { isOn, type Env } from '../env'
-import type { Catalog, Stock } from '../generated/schema'
+import type { Catalog, Order, Stock } from '../generated/schema'
 import { ApiError, httpStatus } from '../lib/errors'
 import { SECOND } from '../lib/time'
 import { mockPaymentJobs } from '../providers/mock-payment'
@@ -14,6 +14,7 @@ import { HubContext, NeedCatalog, type HubHandler, type HubRequest, type StoreCo
 import type { DeviceStateRow } from './device'
 import { hubHandlers } from './handlers'
 import { nextJob } from './jobs'
+import { ordersOf, type MyOrdersQuery } from './mine'
 import { noticeHandlers, tellFlags, tellVersions } from './notice'
 import { recall, remember, type HubReply, type RequestKey } from './receipts'
 import { broadcast, noteOf, welcome } from './sockets'
@@ -90,6 +91,15 @@ export class StoreHub extends DurableObject<Env> {
     this.doOverdueJobs(await this.open(storeId))
     this.afterChange()
     return this.sql.all<DeviceStateRow>('SELECT * FROM device_state')
+  }
+  /** 이 손님이 여기서 한 주문 */
+  async ordersOf(storeId: string, owners: string[], query: MyOrdersQuery): Promise<Order[]> {
+    const store = await this.open(storeId)
+    return this.withCatalogs(() => {
+      this.doOverdueJobs(store)
+      this.afterChange()
+      return ordersOf(new HubContext(this.sql, store, this.catalogs, Date.now(), null, ''), owners, query)
+    })
   }
   /** 지금 품절인 것 */
   async soldOut(storeId: string): Promise<Stock[]> {
@@ -193,7 +203,8 @@ export class StoreHub extends DurableObject<Env> {
   /** 끊은 기기의 연결을 닫는다 */
   private closeRevoked(store: StoreConfig): void {
     for (const ws of this.ctx.getWebSockets()) {
-      if (ws.readyState === WebSocket.OPEN && !store.devices.some(d => d.deviceId === noteOf(ws).deviceId)) ws.close(CLOSE_EXPIRED, 'DEVICE_REVOKED')
+      const note = noteOf(ws)
+      if (ws.readyState === WebSocket.OPEN && 'deviceId' in note && !store.devices.some(d => d.deviceId === note.deviceId)) ws.close(CLOSE_EXPIRED, 'DEVICE_REVOKED')
     }
   }
   /** 우리 Worker 가 토큰을 확인하고 넘긴 WebSocket 연결만 온다 */
@@ -217,7 +228,8 @@ export class StoreHub extends DurableObject<Env> {
     }
     if (!m || typeof m !== 'object' || !('type' in m) || m.type !== 'auth') return
     const claims = await readToken(this.env.TOKEN_SECRET, 'accessToken' in m ? String(m.accessToken) : '', Date.now()), note = noteOf(ws)
-    if (claims?.kind === 'DEVICE' && claims.sub === note.deviceId) ws.serializeAttachment({ ...note, exp: claims.exp * 1000 })
+    const same = claims && ('userId' in note ? claims.kind === 'MEMBER' || claims.kind === 'GUEST' ? claims.sub === note.userId : false : claims.kind === 'DEVICE' && claims.sub === note.deviceId)
+    if (same) ws.serializeAttachment({ ...note, exp: claims.exp * 1000 })
     else ws.close(CLOSE_EXPIRED, 'UNAUTHENTICATED')
   }
   /** 화면이 끊겠다고 하면 알겠다고 답한다. 답하지 않으면 화면 쪽 연결이 한참 동안 안 닫힌다 */
@@ -286,5 +298,5 @@ export class StoreHub extends DurableObject<Env> {
   }
 }
 
-export interface SocketRequest { actor: DeviceActor; storeId: string; after: number | null }
+export interface SocketRequest { actor: DeviceActor | AppActor; storeId: string; after: number | null }
 export const SOCKET_HEADER = 'x-ordernow-socket'

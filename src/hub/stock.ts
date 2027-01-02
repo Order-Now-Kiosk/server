@@ -27,7 +27,7 @@ export function changeStock(x: HubContext, targetKey: string, soldOut: boolean, 
     targetKey, soldOut ? 1 : 0, soldOut ? until : null,
   )
   const s = view({ target_key: targetKey, sold_out: soldOut ? 1 : 0, until: soldOut ? until : null })
-  x.emit('stock.changed', targetKey, null, ['kiosk', 'staff'], s)
+  x.emit('stock.changed', targetKey, null, ['kiosk', 'staff', 'app'], s)
   return s
 }
 
