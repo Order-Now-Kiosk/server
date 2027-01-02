@@ -30,10 +30,10 @@ PDF에 없고 계약에 있는 API는 넷입니다: `updateDevice`(기기 멈추
 - [x] 휴대폰 앱에서 카드 등록과 결제. 진짜 결제사가 없어 모의로 승인합니다 (`MOCK_PAYMENT`)
 - [x] 휴대폰 앱의 내 주문, 자주 시킨 메뉴, 수령했어요, 실시간 알림
 - [x] 휴대폰에서 담고 키오스크에서 이어서 주문하기 (QR코드와 NFC)
+- [x] 건넨 주문 환불, 정한 시각에 매장 다시 열기, 날짜별 영업시간 ([API-CHANGES.md](API-CHANGES.md)). 계약 원본에는 아직 옮기지 않았습니다
 
 ## 다음에 할 것 (이 순서를 권합니다)
 
-- **먼저:** 건넨 주문 환불, 정한 시각에 다시 열기, 날짜별 영업시간. 계약 변경안은 [API-CHANGES.md](API-CHANGES.md)에 있고 팀의 동의를 기다립니다
 1. 개발 서버에 R2 와 Images 를 연결하고, 가장자리 자르기(`trim`)가 되는지 확인. 내 컴퓨터의 모의 Images 는 자르지 않습니다
 2. 쉬운 이름 도구와 CSV (`listEasyNames`, `saveEasyName`, `suggestEasyNames`, `importItems`)
 3. 지난 주문을 D1 로 옮기기 (Queues). 지금은 StoreHub 에 계속 쌓입니다
