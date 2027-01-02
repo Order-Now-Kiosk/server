@@ -134,3 +134,7 @@ AI로 ‘말로 부르는 다른 이름’ 짓기입니다. **새 주소 세 개
 - `getCatalogDraft`의 답에 `editRevision`(정수)
 - `publishCatalog`의 요청에 `editRevision`(없어도 됨), `importItems`의 주소에 `editRevision`(없어도 됨)
 - 두 API의 `x-errors`에 `DRAFT_CHANGED`, `errors.json`의 `DRAFT_CHANGED` 설명
+
+## AI가 쉬운 이름 권하기
+
+`suggestEasyNames`의 `x-errors`에 `AI_KEY_REQUIRED`, `RATE_LIMITED`를 더하고, 한 번에 40개까지만 짓는다는 설명과 `sourceKeys`의 `maxItems: 200`을 더했습니다.
