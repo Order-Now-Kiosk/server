@@ -998,6 +998,21 @@ export type EasyLabel = {
 /** 하루에 여는 시간들. 한 칸이 [여는 시각, 닫는 시각]이다. 닫는 시각이 여는 시각보다 이르거나 같으면 다음 날까지 연다. ["18:00", "02:00"]은 저녁 6시부터 다음 날 새벽 2시, ["00:00", "00:00"]은 하루 내내다. 쉬는 시간이 있으면 두 칸으로 적는다 */
 export type OpenHours = Array<Array<string>>
 
+export type StoreProfile = {
+  name: string
+  /** 지점이 하나뿐이면 빈 글 */
+  branch: string
+  address: string | null
+  addressDetail: string | null
+  lat: number | null
+  lng: number | null
+  /** 손님이 매장에 거는 번호 */
+  phone: string | null
+  /** 사업자등록번호. 000-00-00000 으로 돌려준다 */
+  businessNo: string
+  revision: number
+}
+
 export type StoreSettings = {
   businessDayStart: string
   /** 요일마다 여는 시간들. 없는 요일은 쉰다. 한국 시각(Asia/Seoul)이고 시간대를 고르는 칸은 없다 */

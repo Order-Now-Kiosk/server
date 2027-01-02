@@ -109,6 +109,20 @@ Workers는 `static/manager/`의 빌드 결과만 제공합니다. 화면 경로�
   - `averageOrderSec`은 손님이 첫 화면을 누르고 번호를 받을 때까지입니다.
 - 날짜는 달력이 아니라 **영업일**입니다. 설정의 `businessDayStart`(체험 매장은 05:00)에 바뀌므로 새벽 2시 주문은 어제 것입니다.
 
+## 매장 정보
+
+| 할 일 | API |
+|---|---|
+| 보기 (점장) | `GET /v1/stores/{storeId}/profile` |
+| 고치기 (점주) | `PUT /v1/stores/{storeId}/profile`, `If-Match: revision` |
+| 지금 주문을 받는지 (점장) | `GET /v1/stores/{storeId}/accepting` |
+
+- 고칠 때는 모든 칸을 보냅니다. `address`, `addressDetail`, `phone`은 빈 글을 보내면 `null`이 됩니다. `lat`과 `lng`는 함께 적거나 함께 `null`입니다.
+- 그사이 다른 사람이 고쳤으면 `DRAFT_CHANGED`와 `currentRevision`입니다. 매장 설정(`settings`)의 `revision`과는 따로입니다.
+- 사업자등록번호는 마지막 숫자까지 맞는지 봅니다. 줄표는 없어도 되고, 답에는 `000-00-00000` 꼴로 있습니다.
+- **이름과 사업자등록번호를 바꾸면 지난 주문의 영수증을 다시 뽑을 때도 새것이 나옵니다.** 저장하기 전에 알려 주세요.
+- `accepting`의 `reason`은 `STORE_PAUSED`(멈춤), `CLOSED_DATE`(쉬는 날), `OUT_OF_HOURS`(영업시간 밖)입니다. 키오스크 하나만 멈춘 것은 기기 목록의 `paused`에 있습니다.
+
 ## 메뉴 편집과 공개
 
 저장은 **편집본(초안)** 에만 합니다. 공개(`publishCatalog`)해야 손님에게 보이고, 그때도 지금 고르던 손님은 보던 메뉴판을 그대로 씁니다. 품절(`setStock`)만 공개 없이 바로 바뀝니다.

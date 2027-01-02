@@ -68,7 +68,7 @@ export class HubContext {
     return c
   }
   get storeLabel(): string {
-    return `${this.store.name} ${this.store.branch}`
+    return `${this.store.name} ${this.store.branch}`.trim()
   }
   get businessDate(): string {
     return businessDate(this.now, this.store.settings.businessDayStart)
