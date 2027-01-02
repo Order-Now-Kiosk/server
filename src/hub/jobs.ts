@@ -67,7 +67,7 @@ const jobs: NextJob[] = [
   },
 ]
 
-/** 다음에 할 일. more 는 모의 직원처럼 더 넣는 일 */
+/** 다음에 할 일. more 는 모의 결제와 모의 직원처럼 더 넣는 일 */
 export function nextJob(sql: Sql, more: NextJob[]): Job | null {
   let first: Job | null = null
   for (const find of [...jobs, ...more]) {

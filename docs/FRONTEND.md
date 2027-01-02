@@ -67,6 +67,18 @@
 
 점장이 환불을 누르면 **결제한 그 키오스크**에 `refund.changed`(`PENDING`)가 가고, 카드 결제면 `terminal`에 처음 승인 정보가 들어 있습니다. 단말기에 취소를 보낸 뒤 `POST /v1/refunds/{refundId}/result`로 `REFUNDED`나 `REJECTED`를 올립니다. 꺼져 있었으면 다시 붙을 때 `snapshot.refunds`에 남은 것이 옵니다. 같은 `refundId`를 두 번 받아도 단말기에는 한 번만 보내야 합니다.
 
+## 모의 결제
+
+진짜 결제는 하지 않습니다. 서버가 대신 승인합니다(`MOCK_PAYMENT=on`).
+
+1. `POST /v1/orders/{orderId}/payments`로 결제를 시작합니다.
+2. 손님이 카드를 넣거나 대면 `POST …/payments/{attemptId}/result`에 `CARD_READ`를 올립니다.
+3. **4초 뒤** 서버가 승인하고 `payment.changed`(`SUCCEEDED`)를 보냅니다. 이어서 매장이 받으면 `order.accepted`로 번호가 옵니다.
+
+- `APPROVED`는 올리지 않아도 됩니다. 지금 키오스크의 모의 단말기처럼 4초 안에 `APPROVED`, `DECLINED`, `NO_RESULT`를 올리면 그 결과를 따릅니다. 승인이 4초를 넘겨 와도 두 번 결제로 보지 않습니다.
+- `CARD_READ`를 올리기 전에는 승인하지 않습니다. 결제 방법 화면에서 손님이 아직 고르는 중일 수 있습니다.
+- 서버가 승인한 것은 환불도 3초 뒤 서버가 끝냅니다.
+
 ## 모의 직원
 
 직원 태블릿 화면이 아직 없어서 서버가 직원 일을 대신합니다(`MOCK_STAFF=on`).

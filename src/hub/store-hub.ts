@@ -7,6 +7,7 @@ import { isOn, type Env } from '../env'
 import type { Catalog, Stock } from '../generated/schema'
 import { ApiError, httpStatus } from '../lib/errors'
 import { SECOND } from '../lib/time'
+import { mockPaymentJobs } from '../providers/mock-payment'
 import { mockStaffJobs } from '../providers/mock-staff'
 import { planAccepting } from './accepting'
 import { HubContext, NeedCatalog, type HubHandler, type HubRequest, type StoreConfig, type StoreSettings } from './context'
@@ -141,7 +142,7 @@ export class StoreHub extends DurableObject<Env> {
 
   /* ── 시간이 지나면 하는 일 ── */
   private nextJob() {
-    return nextJob(this.sql, isOn(this.env.MOCK_STAFF) ? mockStaffJobs : [])
+    return nextJob(this.sql, [...(isOn(this.env.MOCK_PAYMENT) ? mockPaymentJobs : []), ...(isOn(this.env.MOCK_STAFF) ? mockStaffJobs : [])])
   }
   private doOverdueJobs(store: StoreConfig): void {
     if (Date.now() < this.jobsRestUntil) return

@@ -13,6 +13,7 @@
   "vars": {
     "DEMO": "off",
     "MOCK_STAFF": "off",
+    "MOCK_PAYMENT": "off",
     "PHOTO_BASE_URL": "https://order-now-kiosk.github.io/dummy-api/"
   },
 
@@ -36,6 +37,7 @@
       "vars": {
         "DEMO": "on",
         "MOCK_STAFF": "on",
+        "MOCK_PAYMENT": "on",
         "PHOTO_BASE_URL": "https://order-now-kiosk.github.io/dummy-api/"
       },
       "durable_objects": { "bindings": [{ "name": "STORE_HUB", "class_name": "StoreHub" }] },

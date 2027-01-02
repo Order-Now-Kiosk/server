@@ -15,7 +15,7 @@ const ROLES: Record<string, string> = {
   PUBLIC: '누구나(토큰 없이)', DEVICE_KIOSK: '키오스크', DEVICE_STAFF: '직원 태블릿', DEVICE_DISPLAY: '번호판',
   STAFF: '직원', MANAGER: '점장', OWNER: '점주', GUEST: '휴대폰 앱 손님', MEMBER: '휴대폰 앱 회원',
 }
-const ORDER = '**주문 하나를 해 보는 순서**(키오스크 토큰): startSession → getCatalog → changeCart → createOrder → startPayment → reportPaymentResult(CARD_READ, 그다음 APPROVED) → getOrder. '
+const ORDER = '**주문 하나를 해 보는 순서**(키오스크 토큰): startSession → getCatalog → changeCart → createOrder → startPayment → reportPaymentResult(CARD_READ, 4초 뒤 서버가 승인) → getOrder. '
   + '앞의 답에 나온 아이디와 revision 을 다음 요청에 옮겨 적습니다. 한 번 쓴 actionId 로 다른 내용을 보내면 KEY_REUSED 가 오므로 담을 때마다 끝 글자를 바꿉니다.'
 export const NOT_READY = '🚧 준비 중 · '
 

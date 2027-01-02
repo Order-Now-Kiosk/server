@@ -13,6 +13,8 @@ export interface Env {
   DEMO: string
   /** on 이면 직원 화면이 없어도 서버가 접수, 나왔어요, 현금 받기를 대신한다 */
   MOCK_STAFF: string
+  /** on 이면 카드를 읽고 몇 초 뒤 서버가 스스로 승인한다. 진짜 돈은 오가지 않는다 */
+  MOCK_PAYMENT: string
   /** 메뉴 사진 (R2). 연결하지 않은 서버에서는 사진을 올릴 수 없다 */
   PHOTOS?: R2Bucket
   /** 사진 크기 바꾸기 (Cloudflare Images) */
