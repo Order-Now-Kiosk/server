@@ -5,6 +5,18 @@ import { QueryClient, useQuery, useMutation } from "@tanstack/react-query";
 
 export type Model = components["schemas"];
 export type SettingsData = Model["StoreSettings"];
+export class ProfileError extends Error {
+  constructor(
+    readonly fields: { field?: string; message: string }[],
+    readonly conflict: boolean,
+  ) {
+    super(
+      conflict
+        ? "다른 곳에서 매장 정보를 바꿨어요. 최신 정보를 확인해 주세요."
+        : "입력한 내용을 다시 확인해 주세요.",
+    );
+  }
+}
 export class AiKeyRequired extends Error {}
 export class RefundClosed extends Error {
   constructor() {
@@ -152,6 +164,21 @@ export function api(storeId: string) {
     header: write(),
   });
   return {
+    profile: () => unwrap(http.GET("/v1/stores/{storeId}/profile", { params })),
+    accepting: () =>
+      unwrap(http.GET("/v1/stores/{storeId}/accepting", { params })),
+    saveProfile: async (body: Model["StoreProfile"]) => {
+      const result = await http.PUT("/v1/stores/{storeId}/profile", {
+        params: { path, header: version(body.revision) },
+        body,
+      });
+      const e = result.error as
+        | { code?: string; errors?: { field?: string; message: string }[] }
+        | undefined;
+      if (e?.code === "INVALID_REQUEST" || e?.code === "DRAFT_CHANGED")
+        throw new ProfileError(e.errors ?? [], e.code === "DRAFT_CHANGED");
+      return unwrap<Model["StoreProfile"]>(Promise.resolve(result));
+    },
     aiKey: () => unwrap(http.GET("/v1/stores/{storeId}/ai-key", { params })),
     saveAiKey: (key: string | null) =>
       unwrap(
