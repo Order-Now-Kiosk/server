@@ -219,6 +219,13 @@
       "client": "요청 목록을 새로 읽는다."
     },
     {
+      "code": "REFUND_CLOSED",
+      "http": 409,
+      "when": "건네 드린 주문인데 주문한 영업일이 지났다.",
+      "screen": "영업일이 지나서 여기서는 환불할 수 없어요.",
+      "client": "환불 단추를 감춘다."
+    },
+    {
       "code": "REFUND_IN_PROGRESS",
       "http": 409,
       "when": "이미 환불했거나 환불하고 있다.",

@@ -47,8 +47,8 @@ export function finishRefund(x: HubContext, r: RefundRow, event: 'provider.refun
   emitRefund(x, findOrder(x, r.order_id)!, findRefund(x, r.refund_id)!)
 }
 
-/** 돈을 돌려줄 수 있는 주문. 이미 건네 드린 주문(PICKED_UP)은 계약에서 되돌릴 수 없다 */
-const REFUNDABLE = ['ACCEPTANCE_PENDING', 'ACCEPTED', 'READY', 'CANCELLED']
+/** 돈을 돌려줄 수 있는 주문. 이미 건네 드린 주문(PICKED_UP)은 주문한 영업일이 끝나기 전까지만 */
+const REFUNDABLE = ['ACCEPTANCE_PENDING', 'ACCEPTED', 'READY', 'PICKED_UP', 'CANCELLED']
 /** 이만큼 지나도 결과가 없는 환불은 확인할 것에 넣는다 */
 const SILENT_MS = 10 * MINUTE
 
@@ -59,6 +59,8 @@ export const refundHandlers = {
     /* 하고 있거나 끝난 환불이 있으면 또 하지 않는다. 데이터베이스(one_refund_per_attempt)도 막는다 */
     if (x.sql.one("SELECT 1 FROM refunds WHERE attempt_id = ? AND conflict_id IS NULL AND status <> 'FAILED'", a.attempt_id)) fail('REFUND_IN_PROGRESS')
     if (a.status !== 'SUCCEEDED' || !REFUNDABLE.includes(o.status)) fail('ORDER_STATE', { currentRevision: o.revision })
+    /* 영업일이 바뀌는 시각을 늦추면 오늘 주문의 영업일이 지금보다 뒤일 수 있다. 그것은 지난 것이 아니다 */
+    if (o.status === 'PICKED_UP' && o.business_date < x.businessDate) fail('REFUND_CLOSED')
     if (b.amountWon !== a.amount_won) invalid('amountWon', '전액만 돌려줄 수 있어요')
 
     /* 앞선 환불이 거절돼 다시 하는 것이면 주문은 이미 취소돼 있다. 취소를 또 알리지 않는다 */
