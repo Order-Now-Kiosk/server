@@ -4,6 +4,15 @@ import { create } from "zustand";
 import { QueryClient, useQuery, useMutation } from "@tanstack/react-query";
 
 export type Model = components["schemas"];
+export type SettingsData = Model["StoreSettings"] & {
+  pausedUntil?: string | null;
+  specialHours?: { date: string; hours: string[][] }[];
+};
+export class RefundClosed extends Error {
+  constructor() {
+    super("영업일이 지나서 여기서는 환불할 수 없어요.");
+  }
+}
 export type Membership = Model["Me"]["memberships"][number];
 type Session = {
   token: string;
@@ -99,6 +108,7 @@ async function unwrap<T>(
       retryAfterSec?: number;
       errors?: { message: string }[];
     };
+    if (e?.code === "REFUND_CLOSED") throw new RefundClosed();
     if (e?.code === "PIN_REJECTED") throw new PinError(e.retryAfterSec);
     throw Error(
       response.status === 409 || e?.code === "DRAFT_CHANGED"
@@ -124,6 +134,10 @@ export const verify = (challengeId: string, code: string) =>
       body: { challengeId, code },
     }),
   );
+export type StaffInput =
+  paths["/v1/stores/{storeId}/staff"]["post"]["requestBody"]["content"]["application/json"];
+export type StaffChange =
+  paths["/v1/staff/{staffId}"]["patch"]["requestBody"]["content"]["application/json"];
 export function api(storeId: string) {
   const path = { storeId },
     params = { path, header: client };
@@ -132,6 +146,21 @@ export function api(storeId: string) {
     header: write(),
   });
   return {
+    staff: () => unwrap(http.GET("/v1/stores/{storeId}/staff", { params })),
+    addStaff: (body: StaffInput) =>
+      unwrap(
+        http.POST("/v1/stores/{storeId}/staff", {
+          params: { path, header: write() },
+          body,
+        }),
+      ),
+    updateStaff: (staffId: string, body: StaffChange) =>
+      unwrap(
+        http.PATCH("/v1/staff/{staffId}", {
+          params: { path: { staffId }, header: write() },
+          body,
+        }),
+      ),
     startPhoto: (
       body: paths["/v1/stores/{storeId}/photos"]["post"]["requestBody"]["content"]["application/json"],
       signal: AbortSignal,
@@ -158,8 +187,10 @@ export function api(storeId: string) {
         }),
       ),
     settings: () =>
-      unwrap(http.GET("/v1/stores/{storeId}/settings", { params })),
-    saveSettings: (body: Model["StoreSettings"]) =>
+      unwrap<SettingsData>(
+        http.GET("/v1/stores/{storeId}/settings", { params }),
+      ),
+    saveSettings: (body: SettingsData) =>
       unwrap(
         http.PUT("/v1/stores/{storeId}/settings", {
           params: { path, header: version(body.revision) },

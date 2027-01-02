@@ -1,3 +1,7 @@
+import { Dropdown } from "./Dropdown";
+import { SpecialHours } from "./Hours";
+import type { SettingsData } from "./api";
+import { StaffPanel } from "./StaffPanel";
 import { DevicePanel } from "./DevicePanel";
 import { RefundDialog, refundLabel, methods } from "./Refunds";
 import { Link } from "react-router-dom";
@@ -18,8 +22,9 @@ export function Settings() {
   const q = useData("settings", (a) => a.settings()),
     save = useSave(),
     owner = useShop().role === "OWNER";
-  const [draft, set] = useState<Model["StoreSettings"]>(),
+  const [draft, set] = useState<SettingsData>(),
     [date, setDate] = useState("");
+  const [savedSlots, remember] = useState<Record<string, string[][]>>({});
   const s = draft || q.data;
   if (!s) return <Wait list={[q]} />;
   const change = (diff: Partial<typeof s>) => set({ ...s, ...diff });
@@ -39,6 +44,7 @@ export function Settings() {
             <button
               disabled={!draft || save.isPending}
               onClick={() => {
+                remember({});
                 set(undefined);
                 save.reset();
               }}
@@ -50,7 +56,10 @@ export function Settings() {
               disabled={!draft || changed || save.isPending}
               onClick={() =>
                 save.mutate((a) => a.saveSettings(s), {
-                  onSuccess: () => set(undefined),
+                  onSuccess: () => {
+                    remember({});
+                    set(undefined);
+                  },
                 })
               }
             >
@@ -66,7 +75,13 @@ export function Settings() {
         </p>
       )}
       <ErrorBox error={save.error} />
-      {save.isSuccess && !draft && <p role="status">저장했어요.</p>}
+      <div className="save-note" role="status">
+        {save.isSuccess && !draft
+          ? "저장했어요."
+          : draft
+            ? "저장 전 변경 사항이 있어요."
+            : ""}
+      </div>
       <fieldset className="grid2" disabled={!owner || save.isPending}>
         <section>
           <h2>영업시간</h2>
@@ -74,6 +89,9 @@ export function Settings() {
           {days.map((key, i) => {
             const slots = s.hours[key] || [],
               day = "월화수목금토일"[i] + "요일";
+            const shown = slots.length
+              ? slots
+              : (savedSlots[key] ?? [["09:00", "21:00"]]);
             function update(next: string[][]) {
               const hours = { ...s!.hours };
               if (next.length) hours[key] = next;
@@ -87,23 +105,22 @@ export function Settings() {
                   <Toggle
                     label={day + " 영업"}
                     on={!!slots.length}
-                    toggle={() =>
-                      update(slots.length ? [] : [["09:00", "21:00"]])
-                    }
+                    toggle={() => {
+                      if (slots.length)
+                        remember({ ...savedSlots, [key]: slots });
+                      update(slots.length ? [] : shown);
+                    }}
                   />
-                  {!slots.length ? (
-                    <small>쉬는 날</small>
-                  ) : (
-                    <button
-                      disabled={slots.length >= 4}
-                      onClick={() => update([...slots, ["18:00", "22:00"]])}
-                    >
-                      시간 추가
-                    </button>
-                  )}
+                  <button
+                    className="day-action"
+                    disabled={!slots.length || slots.length >= 4}
+                    onClick={() => update([...slots, ["18:00", "22:00"]])}
+                  >
+                    {slots.length ? "시간 추가" : "쉬는 날"}
+                  </button>
                 </div>
-                {slots.map((pair, n) => (
-                  <div className="time" key={n}>
+                {shown.map((pair, n) => (
+                  <fieldset className="time" disabled={!slots.length} key={n}>
                     {pair.map((value, j) => (
                       <input
                         key={j}
@@ -118,14 +135,14 @@ export function Settings() {
                         }}
                       />
                     ))}
-                    {slots.length > 1 && (
+                    {shown.length > 1 && (
                       <button
                         onClick={() => update(slots.filter((_, l) => l !== n))}
                       >
                         삭제
                       </button>
                     )}
-                  </div>
+                  </fieldset>
                 ))}
               </div>
             );
@@ -181,11 +198,12 @@ export function Settings() {
               />
             </label>
           </section>
+          <SpecialHours s={s} change={change} />
           <section>
             <h2>손님 화면</h2>
             <label>
               처음 글자 크기
-              <select
+              <Dropdown
                 value={s.baseLevel}
                 onChange={(e) => change({ baseLevel: +e.target.value })}
               >
@@ -194,7 +212,7 @@ export function Settings() {
                     {l}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             </label>
             {switches.map((k, i) => {
               const t = [
@@ -205,8 +223,12 @@ export function Settings() {
               ][i];
               return (
                 <div key={k} className="row line">
-                  {t}
+                  <span>
+                    {t}{" "}
+                    {k === "voice" && <small className="soon">준비 중</small>}
+                  </span>
                   <Toggle
+                    disabled={k === "voice"}
                     label={t}
                     on={s.flags[k]}
                     toggle={() =>
@@ -225,8 +247,14 @@ export function Settings() {
               const t = ["앱 결제", "현금 결제", "방문 전 주문"][i];
               return (
                 <div className="row line" key={k}>
-                  {t}
+                  <span>
+                    {t}{" "}
+                    {k === "preorderEnabled" && (
+                      <small className="soon">준비 중</small>
+                    )}
+                  </span>
                   <Toggle
+                    disabled={k === "preorderEnabled"}
                     label={t}
                     on={s[k]}
                     toggle={() => change({ [k]: !s[k] })}
@@ -237,6 +265,7 @@ export function Settings() {
           </section>
         </div>
       </fieldset>
+      <StaffPanel />
     </>
   );
 }
@@ -341,7 +370,7 @@ export function Devices() {
           >
             <label>
               기기 종류
-              <select
+              <Dropdown
                 value={kind}
                 disabled={!!d}
                 onChange={(e) => setKind(e.target.value as Device["kind"])}
@@ -351,7 +380,7 @@ export function Devices() {
                     {t}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             </label>
             <label>
               기기 이름
@@ -459,6 +488,38 @@ function Details({ day }: { day: string }) {
           환불 지연{" "}
           {u.data.failedRefunds.filter((r) => r.status === "PENDING").length}건
         </small>
+        <small>접수 대기 {u.data.unaccepted.length}건 · 30초마다 확인</small>
+        <ErrorBox error={u.error} />
+        {u.data.unaccepted.map((o) => (
+          <div className="row line" key={o.orderId}>
+            <b>접수 대기 · {o.ticket?.number ?? o.orderId}</b>
+            <button onClick={() => show({ id: o.orderId })}>
+              대기 주문 확인
+            </button>
+          </div>
+        ))}
+        {u.data.conflicts.map((c) => (
+          <div className="row line" key={c.conflictId}>
+            <div>
+              <b className="danger">
+                {
+                  {
+                    DUPLICATE_TX: "거래 번호 중복",
+                    LATE_APPROVAL: "취소 후 승인",
+                    TERMINAL_MISMATCH: "단말기 불일치",
+                    AMOUNT_MISMATCH: "금액 불일치",
+                  }[c.kind]
+                }
+              </b>{" "}
+              · {won(c.amountWon)}
+              <br />
+              <small>{c.terminalId} · 단말기 매출 대조 필요</small>
+            </div>
+            <button onClick={() => show({ id: c.orderId })}>
+              충돌 주문 확인
+            </button>
+          </div>
+        ))}
         {u.data.failedRefunds.map((r) => (
           <div key={r.refundId} className="row line">
             <div>
@@ -496,7 +557,7 @@ function Details({ day }: { day: string }) {
       <section>
         <div className="row">
           <h2>주문 {orders.data.orders.length}건</h2>
-          <select
+          <Dropdown
             aria-label="주문 상태"
             value={status}
             onChange={(e) => setStatus(e.target.value as typeof status)}
@@ -504,7 +565,7 @@ function Details({ day }: { day: string }) {
             <option value="ACTIVE">진행 중</option>
             <option value="PICKED_UP">수령 완료</option>
             <option value="CANCELLED">취소</option>
-          </select>
+          </Dropdown>
         </div>
         {orders.data.orders.map((o) => (
           <div className="line" key={o.orderId}>
@@ -558,11 +619,16 @@ function Details({ day }: { day: string }) {
                 );
             }}
           >
-            <select name="outcome" required defaultValue="">
+            <Dropdown
+              aria-label="처리 결과"
+              name="outcome"
+              required
+              defaultValue=""
+            >
               <option value="">처리 결과 선택</option>
               <option value="SUCCEEDED">승인됐어요</option>
               <option value="FAILED">결제 안 됨</option>
-            </select>
+            </Dropdown>
             <label>
               단말기 거래 번호
               <input name="tx" />

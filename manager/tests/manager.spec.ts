@@ -1,3 +1,4 @@
+import { choose } from "./choose";
 import { test, expect } from "@playwright/test";
 test("매장 전환과 관리 API", async ({ page: p }) => {
   test.setTimeout(90000);
@@ -62,11 +63,11 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
     p.getByRole("heading", { name: "모은커피 시청점" }),
   ).toBeVisible();
   await shot("home");
-  await p.getByLabel("매장 선택").selectOption("burger", { timeout: 3000 });
+  await choose(p.getByLabel("매장 선택"), "burger");
   await expect(
     p.getByRole("heading", { name: "모은버거 강남역점" }),
   ).toBeVisible();
-  await p.getByLabel("매장 선택").selectOption("coffee");
+  await choose(p.getByLabel("매장 선택"), "coffee");
   await go("메뉴 관리");
   await p.getByRole("switch").first().waitFor();
   await expect(p).toHaveURL(/\/manager\/menu$/);
@@ -83,8 +84,17 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await shot("menu");
   const sw = p.getByRole("switch").first(),
     was = await sw.getAttribute("aria-checked");
+  await sw.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const stockPosition = () =>
+    sw.evaluate((el) => [
+      el.getBoundingClientRect().x,
+      el.getBoundingClientRect().y,
+      scrollY,
+    ]);
+  const origin = await stockPosition();
   await sw.click();
   await expect(sw).not.toHaveAttribute("aria-checked", was!);
+  expect(await stockPosition()).toEqual(origin);
   await sw.click();
   await expect(sw).toHaveAttribute("aria-checked", was!);
   await p.locator(".open").first().click();
@@ -173,9 +183,9 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await click("메뉴 화면");
   const screen = p.locator(".screen");
   const tpl = p.getByRole("combobox", { name: "메뉴 배치", exact: true });
-  const initial = await tpl.inputValue();
+  const initial = (await tpl.getAttribute("data-value"))!;
   const mode = p.getByRole("combobox", { name: "글자 크기", exact: true });
-  await tpl.selectOption("top");
+  await choose(tpl, "top");
   await expect(screen.locator(".tabs button").first()).toBeVisible();
   await screen.locator(".tabs button").nth(1).click();
   await expect(screen.locator(".tabs button").nth(1)).toHaveClass("on");
@@ -184,16 +194,16 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
     ["side", 3],
     ["list", 1],
   ] as const) {
-    await tpl.selectOption(name);
+    await choose(tpl, name);
     await expect(screen.locator("#grid")).toHaveCSS(
       "grid-template-columns",
       new RegExp("^([^ ]+ ){" + (cols - 1) + "}[^ ]+$"),
     );
     await screen.screenshot({ path: ".local/menu-" + name + ".png" });
   }
-  await tpl.selectOption(initial);
+  await choose(tpl, initial);
   for (const level of ["2", "3", "4", "1"]) {
-    await mode.selectOption(level);
+    await choose(mode, level);
     await expect(screen.locator(".l" + level)).toHaveCount(1);
     await expect(screen.locator("#grid button").first()).toBeVisible();
     if (level === "4") {
@@ -220,11 +230,11 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await expect(p.getByRole("button", { name: "초안 저장" })).toBeDisabled();
   await p.getByLabel("문구", { exact: true }).last().fill("오늘의 추천");
   const connected = p.getByRole("combobox", { name: "연결 메뉴" }).last();
-  await connected.selectOption({ index: 2 });
-  await p.getByRole("combobox", { name: "배너 크기" }).last().selectOption("s");
+  await choose(connected, { index: 2 });
+  await choose(p.getByRole("combobox", { name: "배너 크기" }).last(), "s");
   await expect(banners).toHaveCount(n + 1);
   await expect(banners.last()).toHaveClass(/\bs\b/);
-  await connected.selectOption({ index: 2 });
+  await choose(connected, { index: 2 });
   await expect(banners.last()).toContainText("오늘의 추천");
   await p.getByRole("button", { name: "배너 지우기" }).last().click();
   await expect(banners).toHaveCount(n);
@@ -234,22 +244,20 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await click("추천 영역 삭제");
   await expect(cards).toHaveCount(0);
   await click("추천 메뉴 추가");
-  await p
-    .getByRole("combobox", { name: "직접 고르기" })
-    .selectOption({ index: 1 });
+  await choose(p.getByRole("combobox", { name: "직접 고르기" }), { index: 1 });
   await expect(cards).toHaveCount(1);
   const more = p.getByRole("combobox", { name: "추천에 더하기" });
-  await more.selectOption({ index: 1 });
-  await more.selectOption({ index: 1 });
+  await choose(more, { index: 1 });
+  await choose(more, { index: 1 });
   await expect(more).toHaveCount(0);
   const names = await cards.locator("span b").allTextContents();
   await click("추천 2 위로");
   await expect(cards.nth(0)).toContainText(names[1]);
   await click("추천 3 빼기");
   await expect(cards).toHaveCount(2);
-  await mode.selectOption("2");
+  await choose(mode, "2");
   await expect(cards).toHaveCount(0);
-  await mode.selectOption("1");
+  await choose(mode, "1");
   await screen.screenshot({ path: ".local/picks.png" });
   await click("안내 문구 추가");
   const firstNote = p.getByLabel("안내 1", { exact: true });
@@ -296,11 +304,11 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   };
   p.on("request", watch);
   await click("주문 확인 화면");
-  await mode.selectOption("1");
+  await choose(mode, "1");
   await expect(p.locator(".notice-editor")).toBeHidden();
   const example = p.getByRole("combobox", { name: "예시 메뉴" });
-  await example.selectOption({ index: 1 });
-  await example.selectOption({ index: 0 });
+  await choose(example, { index: 1 });
+  await choose(example, { index: 0 });
   await expect(screen.locator(".qty button").first()).toHaveText("−");
   await click("하나 빼기");
   await expect(screen.getByText("담은 메뉴가 없어요")).toBeVisible();
@@ -324,7 +332,7 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   ).toHaveAttribute("aria-pressed", "true");
   await click("결제 화면");
   await click("이전");
-  await mode.selectOption("4");
+  await choose(mode, "4");
   await click("아니요, 결제할게요");
   await screen.screenshot({ path: ".local/pay-big.png" });
   await screen.locator(".payc").click();
@@ -337,18 +345,18 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await expect(screen.locator(".idle")).toBeVisible();
   await p.setViewportSize({ width: 390, height: 844 });
   await click("결제 화면");
-  await mode.selectOption("2");
+  await choose(mode, "2");
   await screen.locator(".wide").first().click();
   await shot("card-mobile");
   await click("다른 방법으로 낼게요");
-  await mode.selectOption("3");
+  await choose(mode, "3");
   await click("주문 완료 화면");
   await expect(screen.locator(".done")).toContainText("주문이 들어갔어요");
   await p.setViewportSize({ width: 1440, height: 930 });
   await click("마치기");
   await screen.getByRole("button", { name: "포장하기" }).click();
-  await mode.selectOption("1");
-  await tpl.selectOption("top");
+  await choose(mode, "1");
+  await choose(tpl, "top");
   const products = screen.locator("#grid button:enabled");
   const add = screen.locator(".of .cta");
   await products.first().click();
@@ -372,7 +380,7 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await expect(screen.locator(".li")).toHaveCount(3);
   const sum = await screen.locator(".sum .price").innerText();
   await screen.screenshot({ path: ".local/order-cart.png" });
-  await tpl.selectOption("side");
+  await choose(tpl, "side");
   await expect(screen.locator(".strip .it")).toHaveCount(3);
   await screen.locator("#cart .cta").click();
   await expect(screen.locator(".rv .ln")).toHaveCount(3);
@@ -396,16 +404,16 @@ test("매장 전환과 관리 API", async ({ page: p }) => {
   await click("결제 완료로 가정하기");
   await click("마치기");
   await screen.getByRole("button", { name: "먹고 가기" }).click();
-  await mode.selectOption("1");
+  await choose(mode, "1");
   await expect(screen.locator("#cart .cta")).toBeDisabled();
-  await mode.selectOption("4");
+  await choose(mode, "4");
   await products.first().click();
   await screen.screenshot({ path: ".local/order-slow.png" });
   await add.click();
   await expect(screen.locator(".rv .ln")).toHaveCount(1);
   await click("네, 더 고를래요");
-  await mode.selectOption("1");
-  await tpl.selectOption(initial);
+  await choose(mode, "1");
+  await choose(tpl, initial);
   p.off("request", watch);
   expect(writes).toEqual([]);
   await go("매장 설정");

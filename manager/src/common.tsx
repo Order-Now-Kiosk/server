@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import { queries, type Model } from "./api";
+import { queries, type Model, type SettingsData } from "./api";
 export const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 export function ErrorBox({ error }: { error: Error | null }) {
   return error ? (
@@ -45,7 +45,13 @@ export function Modal({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
-        <Dialog.Content className="modal stack" aria-describedby={undefined}>
+        <Dialog.Content
+          className="modal stack"
+          aria-describedby={undefined}
+          onEscapeKeyDown={(e) => {
+            if (document.querySelector(".choices")) e.preventDefault();
+          }}
+        >
           <div className="row">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close aria-label="닫기">
@@ -59,21 +65,27 @@ export function Modal({
   );
 }
 export const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
-export const shopTime = (s: Model["StoreSettings"], now = Date.now()) => {
+export const koreaTime = (ms: number) =>
+  new Date(ms + 540 * 60000).toISOString().slice(0, 16);
+export const paused = (s: SettingsData, now: number) =>
+  s.paused && (!s.pausedUntil || Date.parse(s.pausedUntil) > now);
+export const shopTime = (s: SettingsData, now = Date.now()) => {
   const date = new Date(now + 540 * 60000),
     today = date.toISOString().slice(0, 10),
     time = date.toISOString().slice(11, 16),
     day = (date.getUTCDay() + 6) % 7;
   const prior = new Date(+date - 86400000).toISOString().slice(0, 10);
-  const current = s.hours[days[day]] || [],
-    previous = s.hours[days[(day + 6) % 7]] || [];
+  const slots = (d: string, i: number) =>
+    s.specialHours?.find((x) => x.date === d)?.hours ?? s.hours[days[i]] ?? [];
+  const current = slots(today, day),
+    previous = slots(prior, (day + 6) % 7);
   const active =
     current.some(([a, b]) => a <= time && (b <= a || time < b)) ||
     (!s.closedDates.includes(prior) &&
       previous.some(([a, b]) => a >= b && time < b));
   return {
     businessDate: time < s.businessDayStart ? prior : today,
-    reason: s.paused
+    reason: paused(s, now)
       ? "주문 받기를 멈췄어요"
       : s.closedDates.includes(today) || (!current.length && !active)
         ? "오늘은 쉬는 날이에요"
